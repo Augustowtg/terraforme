@@ -169,6 +169,9 @@ pub struct Chat {
     /// mensagem em [`Chat::take_relayed`] para ir aos bots.
     relay: bool,
     relayed: Option<String>,
+    /// A resposta acabou no limite de uso: quando mandar o `continue`
+    /// (segundos Unix). Uma mensagem do usuário antes disso cancela.
+    resume_at: Option<i64>,
 }
 
 /// O provedor de uma aba de execução: o nome e como ele mostra os modelos.
@@ -234,6 +237,7 @@ impl Default for Chat {
             role_prompt: None,
             relay: false,
             relayed: None,
+            resume_at: None,
         }
     }
 }
@@ -764,6 +768,12 @@ impl Chat {
         }
     }
 
+    /// Uma informação de fora do chat (ex.: o `continue` mandado a um terra
+    /// antigo).
+    pub fn note(&mut self, message: String) {
+        self.history.push(Entry::Info(message));
+    }
+
     /// O agente `agent` da execução despachada `run` pede para usar a
     /// ferramenta `name`: o pedido entra na fila com os do agente deste
     /// chat, e a resposta sai em [`Chat::take_remote_answers`]. Um pedido
@@ -808,6 +818,7 @@ impl Chat {
         for event in events {
             self.apply(event);
         }
+        self.resume_after_limit(crate::agent::limit::now());
         for request in self.sudo.as_ref().map(|s| s.poll()).unwrap_or_default() {
             self.agent_activity = Some("Aguardando a senha do sudo...".to_string());
             self.prompts.push(permission::Request {
