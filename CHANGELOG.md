@@ -4,6 +4,14 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.40] - 2026-12-01
+
+### Corrigido
+
+- Perguntas do agente: as de múltipla escolha deixam marcar várias opções com Espaço (`[x]`); a resposta são as marcadas e o texto do "Outro", separados por vírgula (#128).
+- Perguntas do agente: a caixa cresce com as opções que quebram em mais de uma linha; antes ela cortava as últimas (#128).
+- Input: a dica mostra Alt+Enter para pular linha. No Ptyxis e no GNOME Terminal o Shift+Enter chega igual ao Enter e envia a mensagem (#128).
+
 ## [0.14.36] - 2026-11-28
 
 ### Corrigido

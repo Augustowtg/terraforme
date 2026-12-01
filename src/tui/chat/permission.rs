@@ -59,9 +59,11 @@ pub enum Kind {
 pub struct Prompts {
     queue: VecDeque<Request>,
     allow: bool,
-    /// Na pergunta da frente: a opção escolhida (a última é "Outro"), o texto
-    /// do "Outro" sendo digitado e as respostas já dadas.
+    /// Na pergunta da frente: a opção escolhida (a última é "Outro"), as
+    /// marcadas (na de múltipla escolha), o texto do "Outro" sendo digitado e
+    /// as respostas já dadas.
     choice: usize,
+    checked: Vec<usize>,
     typing: Option<String>,
     answers: Vec<(String, String)>,
     /// A senha sendo digitada no pedido do `sudo`.
@@ -184,18 +186,31 @@ impl Prompts {
         self.question().is_some()
     }
 
+    /// A pergunta da frente aceita várias opções.
+    pub fn is_multi(&self) -> bool {
+        self.question().is_some_and(|q| q.multi)
+    }
+
     /// As respostas da pergunta que acabou de ser respondida.
     pub fn take_answers(&mut self) -> Vec<(String, String)> {
         std::mem::take(&mut self.answers)
     }
 
-    /// Teclas de uma pergunta: `↑`/`↓` escolhem, `Enter` confirma (no
-    /// "Outro", abre o texto) e `Esc` recusa.
+    /// Teclas de uma pergunta: `↑`/`↓` escolhem, `Espaço` marca (na de
+    /// múltipla escolha), `Enter` confirma (no "Outro", abre o texto) e `Esc`
+    /// recusa. Na de múltipla escolha a resposta são as marcadas (ou, sem
+    /// nenhuma, a escolhida) e o texto do "Outro", separados por vírgula.
     fn question_key(&mut self, key: KeyEvent) -> Option<(Request, bool)> {
         let question = self.question()?;
         let count = question.options.len() + 1;
         let text = question.text.clone();
+        let multi = question.multi;
         let picked = question.options.get(self.choice).map(|o| o.0.clone());
+        let mut marked: Vec<String> = self
+            .checked
+            .iter()
+            .filter_map(|&i| question.options.get(i).map(|o| o.0.clone()))
+            .collect();
         let answer = match (&mut self.typing, key.code) {
             (Some(_), KeyCode::Esc) => {
                 self.typing = None;
@@ -209,7 +224,10 @@ impl Prompts {
                 typed.pop();
                 return None;
             }
-            (Some(typed), KeyCode::Enter) if !typed.trim().is_empty() => typed.trim().to_string(),
+            (Some(typed), KeyCode::Enter) if !typed.trim().is_empty() => {
+                marked.push(typed.trim().to_string());
+                marked.join(", ")
+            }
             (Some(_), _) => return None,
             (None, KeyCode::Up) => {
                 self.choice = (self.choice + count - 1) % count;
@@ -219,7 +237,18 @@ impl Prompts {
                 self.choice = (self.choice + 1) % count;
                 return None;
             }
+            (None, KeyCode::Char(' ')) if multi && picked.is_some() => {
+                match self.checked.iter().position(|&i| i == self.choice) {
+                    Some(at) => _ = self.checked.remove(at),
+                    None => {
+                        self.checked.push(self.choice);
+                        self.checked.sort_unstable();
+                    }
+                }
+                return None;
+            }
             (None, KeyCode::Enter) => match picked {
+                Some(_) if !marked.is_empty() => marked.join(", "),
                 Some(label) => label,
                 None => {
                     self.typing = Some(String::new());
@@ -244,6 +273,7 @@ impl Prompts {
 
     fn reset_question(&mut self) {
         self.choice = 0;
+        self.checked.clear();
         self.typing = None;
     }
 
@@ -372,7 +402,15 @@ impl Prompts {
                 .chain([(OTHER_LABEL, "")]);
             for (i, (label, description)) in labels.enumerate() {
                 let on = i == self.choice;
-                let mut text = format!("{} {label}", if on { "›" } else { " " });
+                let mark = match (
+                    question.multi && i < question.options.len(),
+                    self.checked.contains(&i),
+                ) {
+                    (false, _) => "",
+                    (true, true) => "[x] ",
+                    (true, false) => "[ ] ",
+                };
+                let mut text = format!("{} {mark}{label}", if on { "›" } else { " " });
                 if let (true, Some(typed)) = (on, &self.typing) {
                     text = format!("› Outro: {typed}▌");
                 } else if !description.is_empty() {
@@ -396,7 +434,16 @@ impl Prompts {
             ]));
         }
 
-        let height = (lines.len() as u16 + 2).min(input.y);
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(theme::variant(Variant::Warning))
+            .padding(Padding::horizontal(1))
+            .style(theme::screen());
+        let paragraph = Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .block(block);
+        // As linhas que quebram também contam (borda e margem: 4 colunas).
+        let height = (paragraph.line_count(input.width.saturating_sub(4)) as u16).min(input.y);
         if height < 3 {
             return;
         }
@@ -405,18 +452,8 @@ impl Prompts {
             height,
             ..input
         };
-        let block = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(theme::variant(Variant::Warning))
-            .padding(Padding::horizontal(1))
-            .style(theme::screen());
         frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new(lines)
-                .wrap(Wrap { trim: false })
-                .block(block),
-            area,
-        );
+        frame.render_widget(paragraph, area);
     }
 }
 
@@ -513,6 +550,7 @@ mod tests {
         let ask = |text: &str| Question {
             text: text.to_string(),
             options: vec![("A".to_string(), String::new())],
+            multi: false,
         };
         let mut prompts = Prompts::default();
         prompts.push(Request {
@@ -536,6 +574,33 @@ mod tests {
                 ("um?".to_string(), "A".to_string()),
                 ("dois?".to_string(), "x".to_string())
             ]
+        );
+    }
+
+    #[test]
+    fn a_multi_select_question_answers_every_checked_option() {
+        let options = ["A", "B", "C"].map(|o| (o.to_string(), String::new()));
+        let mut prompts = Prompts::default();
+        prompts.push(Request {
+            name: "AskUserQuestion".to_string(),
+            detail: String::new(),
+            kind: Kind::Question {
+                id: "q".to_string(),
+                questions: vec![Question {
+                    text: "quais?".to_string(),
+                    options: options.to_vec(),
+                    multi: true,
+                }],
+            },
+        });
+        prompts.handle_key(key(KeyCode::Char(' ')));
+        prompts.handle_key(key(KeyCode::Down));
+        prompts.handle_key(key(KeyCode::Down));
+        prompts.handle_key(key(KeyCode::Char(' ')));
+        assert!(prompts.handle_key(key(KeyCode::Enter)).is_some());
+        assert_eq!(
+            prompts.take_answers(),
+            vec![("quais?".to_string(), "A, C".to_string())]
         );
     }
 

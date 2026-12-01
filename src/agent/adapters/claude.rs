@@ -484,7 +484,6 @@ pub(crate) fn tool_request(line: &str) -> Option<(String, String, Value)> {
 
 /// As perguntas de um `AskUserQuestion`; `None` em outra ferramenta ou sem
 /// perguntas válidas (aí vale o pedido de permissão comum).
-// shortcut: a pergunta de múltipla escolha vira de escolha única; trocar se pedirem.
 fn ask_questions(name: &str, input: &Value) -> Option<Vec<Question>> {
     if name != "AskUserQuestion" {
         return None;
@@ -502,6 +501,7 @@ fn ask_questions(name: &str, input: &Value) -> Option<Vec<Question>> {
                         Some((o["label"].as_str()?.to_string(), text(&o["description"])))
                     })
                     .collect(),
+                multi: q["multiSelect"].as_bool().unwrap_or(false),
             })
         })
         .collect();
