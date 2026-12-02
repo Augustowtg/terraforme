@@ -741,6 +741,19 @@ impl Chat {
         self.run.is_some()
     }
 
+    /// Um emoji do que o agente faz agora (vazio parado).
+    pub fn activity_emoji(&self) -> &'static str {
+        if !self.is_running() {
+            return "";
+        }
+        match self.agent_activity.as_deref() {
+            _ if self.permission_mode == PermissionMode::Plan => "📋",
+            Some(a) if a.starts_with("Usando") => "🛠️",
+            Some(a) if a.starts_with("Respondendo") => "💬",
+            _ => "🤔",
+        }
+    }
+
     /// O agente `agent` da execução despachada `run` pede para usar a
     /// ferramenta `name`: o pedido entra na fila com os do agente deste
     /// chat, e a resposta sai em [`Chat::take_remote_answers`]. Um pedido

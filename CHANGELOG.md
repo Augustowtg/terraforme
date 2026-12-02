@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.45] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: a sidebar mostra um emoji do que cada bot está fazendo (🤔 pensando, 📋 planejando, 🛠️ desenvolvendo, 💬 respondendo) (#142).
+
 ## [0.14.44] - 2026-12-02
 
 ### Alterado
