@@ -4,6 +4,7 @@
 mod app;
 mod chat;
 mod config;
+mod docs;
 mod extensions;
 mod history;
 mod input;

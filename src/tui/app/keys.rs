@@ -82,6 +82,9 @@ impl App {
         if self.tab == Tab::Teams && self.focus == Focus::Tabs && self.teams.handle_key(key) {
             return false;
         }
+        if self.tab == Tab::Docs && self.focus == Focus::Tabs && self.docs.handle_key(key) {
+            return false;
+        }
         if self.tab == Tab::Config && self.focus == Focus::Tabs && self.handle_config_key(key) {
             return false;
         }
@@ -112,7 +115,9 @@ impl App {
             return false;
         }
         match (self.focus, key.code) {
-            (Focus::Tabs, KeyCode::Tab) => self.tab = self.tab.next(self.update_view.available()),
+            (Focus::Tabs, KeyCode::Tab) => {
+                self.tab = self.tab.next(self.update_view.available(), self.docs_on())
+            }
             (Focus::Tabs, KeyCode::Esc) => self.focus = Focus::Quit,
             (Focus::Quit, KeyCode::Enter) => self.focus = Focus::Confirm(true),
             (Focus::Quit, KeyCode::Tab | KeyCode::Esc) => self.focus = Focus::Tabs,
@@ -193,7 +198,7 @@ impl App {
             Tab::Chat => self.current_chat_mut().handle_mouse(mouse),
             Tab::Teams => self.teams.current_mut().handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
-            Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
+            Tab::Extensoes | Tab::Docs | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
         }
     }
 }

@@ -32,7 +32,8 @@ use crate::agent::adapters::ProviderOption;
 use crate::agent::{AccountOption, Catalog, ModelInfo, ModelOption};
 use crate::extension::Status;
 use crate::settings::{
-    AgentSettings, ContextSettings, ExtensionMode, ExtensionSettings, Interface, StartMode, TeamBot,
+    AgentSettings, ContextSettings, DOCS_TAB, ExtensionMode, ExtensionSettings, Interface,
+    StartMode, TeamBot,
 };
 use crate::theme::{self, Variant};
 
@@ -72,10 +73,12 @@ enum Field {
     TeamActive,
     TeamProvider,
     TeamModel,
+    /// A aba Docs aparece ou não.
+    DocsTab,
     Skills,
 }
 
-const FIELDS: [Field; 19] = [
+const FIELDS: [Field; 20] = [
     Field::Provider,
     Field::Account,
     Field::AddAccount,
@@ -94,6 +97,7 @@ const FIELDS: [Field; 19] = [
     Field::TeamActive,
     Field::TeamProvider,
     Field::TeamModel,
+    Field::DocsTab,
     Field::Skills,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
@@ -105,7 +109,7 @@ const SUBAGENTS_START: usize = 12;
 /// Onde começa a seção Teams em [`FIELDS`].
 const TEAMS_START: usize = 14;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 18;
+const SKILLS_START: usize = 19;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), contas e modelos (e o catálogo, para o menu do `/model`), e
@@ -615,6 +619,7 @@ fn field_label(field: Field) -> &'static str {
         Field::TeamActive => "Ativo",
         Field::TeamProvider => "Provedor",
         Field::TeamModel => "Modelo",
+        Field::DocsTab => "Aba Docs",
         Field::Interface => "Interface",
         Field::ContextDisplay => "Display",
         Field::AutoCompact => "Auto compactação",
@@ -707,6 +712,12 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
         Field::SubagentModel => model_label(&settings.subagent_model, subagent_models(choices)),
         Field::TeamBot => teams::BOTS[choices.team_bot].name.to_string(),
         Field::TeamActive => if team_bot(settings, choices).disabled {
+            "Não"
+        } else {
+            "Sim"
+        }
+        .to_string(),
+        Field::DocsTab => if settings.docs_tab_off() {
             "Não"
         } else {
             "Sim"
@@ -814,6 +825,10 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
         Field::TeamActive => {
             let id = teams::BOTS[choices.team_bot].id;
             let bot = settings.teams.entry(id.to_string()).or_default();
+            bot.disabled = !bot.disabled;
+        }
+        Field::DocsTab => {
+            let bot = settings.teams.entry(DOCS_TAB.to_string()).or_default();
             bot.disabled = !bot.disabled;
         }
         Field::TeamBot => {}
@@ -1529,8 +1544,9 @@ mod tests {
         assert_eq!(row(25), "   Ativo               Sim");
         assert_eq!(row(26), "   Provedor            Do chat");
         assert_eq!(row(27), "   Modelo              Padrão");
-        assert_eq!(row(28), "");
-        assert_eq!(row(29), "  Skills");
+        assert_eq!(row(28), "   Aba Docs            Sim");
+        assert_eq!(row(29), "");
+        assert_eq!(row(30), "  Skills");
     }
 
     #[test]
@@ -1601,7 +1617,7 @@ mod tests {
         assert_eq!(view.focus, SKILLS_START, "a última fica");
         assert_eq!(FIELDS[view.focus], Field::Skills);
         assert_eq!(press(&mut view, KeyCode::Up), Outcome::Moved);
-        assert_eq!(FIELDS[view.focus], Field::TeamModel);
+        assert_eq!(FIELDS[view.focus], Field::DocsTab);
     }
 
     #[test]
