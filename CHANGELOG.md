@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.58] - 2026-12-02
+
+### Corrigido
+
+- Windows: o provider não inicia mais travado; o executável falso usado para criar o workstream do ai-memory era o `cmd.exe` sem `/C` (shell interativo) e agora é o `hostname.exe`, que sai na hora (#169).
+
 ## [0.14.57] - 2026-12-02
 
 ### Adicionado
