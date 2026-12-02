@@ -741,16 +741,17 @@ impl Chat {
         self.run.is_some()
     }
 
-    /// Um emoji do que o agente faz agora (vazio parado).
-    pub fn activity_emoji(&self) -> &'static str {
+    /// Um símbolo de uma cor só do que o agente faz agora, para o terra
+    /// pintar (● parado).
+    pub fn activity_symbol(&self) -> &'static str {
         if !self.is_running() {
-            return "";
+            return "●";
         }
         match self.agent_activity.as_deref() {
-            _ if self.permission_mode == PermissionMode::Plan => "📋",
-            Some(a) if a.starts_with("Usando") => "🛠️",
-            Some(a) if a.starts_with("Respondendo") => "💬",
-            _ => "🤔",
+            _ if self.permission_mode == PermissionMode::Plan => "⚒",
+            Some(a) if a.starts_with("Usando") => "⚒",
+            Some(a) if a.starts_with("Respondendo") => "✎",
+            _ => "☼",
         }
     }
 

@@ -449,6 +449,11 @@ impl TeamsView {
                     Some(c) if c.is_running() => theme::variant(Variant::Success),
                     _ => theme::muted(),
                 };
+                let symbol = match chat {
+                    Some(c) if !off => c.activity_symbol(),
+                    _ if off => "○",
+                    _ => "●",
+                };
                 let selected = i == self.selected;
                 let marker = if selected { theme::FOCUS_MARKER } else { " " };
                 let style = if selected {
@@ -458,12 +463,8 @@ impl TeamsView {
                 };
                 Line::from(vec![
                     Span::styled(format!("{marker} "), style),
-                    Span::styled(if off { "○ " } else { "● " }, dot),
+                    Span::styled(format!("{} ", symbol), dot),
                     Span::styled(name.to_string(), style),
-                    Span::raw(match chat {
-                        Some(c) if !off => format!(" {}", c.activity_emoji()),
-                        _ => String::new(),
-                    }),
                 ])
             })
             .collect()
@@ -637,9 +638,9 @@ mod tests {
     }
 
     #[test]
-    fn so_o_bot_rodando_ganha_emoji_de_atividade() {
+    fn bot_parado_mostra_a_bolinha() {
         let (view, _) = team("feito");
-        assert_eq!(view.members[0].chat.activity_emoji(), "");
+        assert_eq!(view.members[0].chat.activity_symbol(), "●");
     }
 
     #[test]
