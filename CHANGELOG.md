@@ -4,6 +4,17 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.49] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: novo bot Revisor, depois do Versionador, que revisa o diff do PR (#150).
+
+### Alterado
+
+- Aba Teams: bot desativado nunca é chamado; a tarefa volta ao Diretor, que a repassa a outro bot ou pede ao usuário que ative o bot (#150).
+- Aba Teams: o Versionador é especialista em Git e o QA testa a aplicação e a função específica da mudança (#150).
+
 ## [0.14.48] - 2026-12-02
 
 ### Alterado
