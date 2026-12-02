@@ -5,8 +5,8 @@
 //! Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral:
 //! ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os
 //! bots que ele não chama ficam parados. A resposta de cada bot volta ao
-//! Geral e ao Diretor, que decide o próximo passo, até [`MAX_ROUNDS`]
-//! rodadas por mensagem. Com `#Nome` na mensagem, ela vai só a esse bot. O
+//! Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas.
+//! Com `#Nome` na mensagem, ela vai só a esse bot. O
 //! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
 //! Configurações.
 
@@ -131,9 +131,6 @@ termine com aprovado ou reprovado. Só leia; não edite arquivos.",
 
 /// A posição do Diretor em [`BOTS`].
 const DIRETOR: usize = 0;
-/// Quantas vezes o Diretor lê as respostas dos bots por mensagem do usuário;
-/// passou disso, o time para e espera o usuário.
-const MAX_ROUNDS: u32 = 3;
 
 /// As tarefas que o Diretor passou: linhas `@Nome: tarefa` da resposta, uma
 /// por bot (várias linhas do mesmo bot se juntam). Ele não chama a si mesmo.
@@ -206,8 +203,6 @@ pub struct TeamsView {
     selected: usize,
     /// As respostas dos bots que o Diretor ainda não leu (o bot e o texto).
     inbox: Vec<(usize, String)>,
-    /// Quantas vezes o Diretor leu o `inbox` desde a mensagem do usuário.
-    rounds: u32,
 }
 
 impl TeamsView {
@@ -290,7 +285,6 @@ impl TeamsView {
         self.geral.tick();
         if let Some(message) = self.geral.take_relayed() {
             self.inbox.clear();
-            self.rounds = 0;
             let (targets, text) = mentions(&message);
             if targets.is_empty() {
                 self.send(DIRETOR, &format!("[Chat geral] Usuário: {message}"), false);
@@ -327,14 +321,7 @@ impl TeamsView {
             }
         }
         // O Diretor lê as respostas dos bots quando termina o que está fazendo.
-        if !self.inbox.is_empty() && self.rounds >= MAX_ROUNDS {
-            self.inbox.clear();
-            self.geral.post(Entry::Info(
-                "O Diretor chegou ao limite de rodadas; mande outra mensagem para continuar."
-                    .into(),
-            ));
-        } else if !self.inbox.is_empty() && !self.members[DIRETOR].chat.is_running() {
-            self.rounds += 1;
+        if !self.inbox.is_empty() && !self.members[DIRETOR].chat.is_running() {
             let text: String = std::mem::take(&mut self.inbox)
                 .iter()
                 .map(|(i, text)| format!("[{}]: {text}\n\n", BOTS[*i].name))
@@ -658,17 +645,6 @@ mod tests {
         view.tick();
         view.tick();
         assert!(sent[0].borrow()[1].0.contains("[Analista]: (desativado"));
-    }
-
-    #[test]
-    fn o_diretor_para_depois_do_limite_de_rodadas() {
-        let (mut view, sent) = team("@Analista: de novo");
-        view.geral.remote_input("oi");
-        for _ in 0..20 {
-            view.tick();
-        }
-        // 1 mensagem do usuário + MAX_ROUNDS leituras das respostas.
-        assert_eq!(sent[0].borrow().len(), 1 + MAX_ROUNDS as usize);
     }
 
     #[test]
