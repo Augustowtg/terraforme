@@ -439,6 +439,8 @@ impl App {
                 tab.chat.set_session_usage(window.clone());
             }
         }
+        self.teams
+            .set_session_usage(self.session_usage.window().cloned());
         // O relatório das extensões, também só com a aba aberta.
         if self.tab == Tab::Extensoes {
             self.extensions_view.refresh_if_stale(&self.registry);
