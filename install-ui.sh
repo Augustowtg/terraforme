@@ -42,6 +42,8 @@ UI_FAILED=0
 UI_NOTES=()
 UI_VERSION=""
 UI_LOG=""
+UI_WHAT_FILE=""
+UI_TICKER=""
 UI_INTERACTIVE=0
 
 ui_init() {
@@ -50,6 +52,7 @@ ui_init() {
   UI_STEPS=("$@")
   UI_VERSION="$(grep -m1 '^version' "$dir/Cargo.toml" | cut -d'"' -f2)"
   UI_LOG="$(mktemp)"
+  UI_WHAT_FILE="$(mktemp)"
   if [ -t 0 ] && [ -t 1 ]; then
     UI_INTERACTIVE=1
   fi
@@ -59,8 +62,11 @@ ui_init() {
 ui_on_exit() {
   local rc=$?
   printf '\033[?25h\033[?7h'
+  ui_tick_stop
+  rm -f "$UI_WHAT_FILE"
   if [ "$rc" -ne 0 ] && [ "$UI_CURRENT" -lt "${#UI_STEPS[@]}" ]; then
     UI_FAILED=1
+    ui_log "falhou: ${UI_STEPS[$UI_CURRENT]} (${SECONDS}s desde o início)"
     ui_render
     echo "${C_RED}${C_BOLD}Falha em: ${UI_STEPS[$UI_CURRENT]}${C_RESET}"
     echo
@@ -110,6 +116,7 @@ ui_render() {
   done
   echo
   echo "  ${C_DIM}versão${C_RESET} ${C_CYAN}${C_BOLD}v${UI_VERSION}${C_RESET}"
+  echo "  ${C_DIM}log: tail -f $UI_LOG${C_RESET}"
   echo
   ui_progress_bar
   echo
@@ -299,11 +306,52 @@ ui_add_step() {
   UI_STEPS+=("$1")
 }
 
-# Roda o próximo passo com a saída no log. Se falhar, o set -e encerra o
-# script e o trap de saída mostra o passo com erro e o fim do log.
+# Linha com hora no log (fora da saída do passo).
+ui_log() {
+  printf '[%s] %s\n' "$(date +%H:%M:%S)" "$1" >>"$UI_LOG"
+}
+
+# O que o passo está fazendo agora: vai para o log e para a linha de
+# progresso da tela (lida pelo ticker).
+ui_what() {
+  printf '%s' "$1" >"$UI_WHAT_FILE"
+  ui_log "$1"
+}
+
+# Mostra "<o que> — há Ns" na linha abaixo da lista, a cada segundo.
+ui_tick_start() {
+  [ "$UI_INTERACTIVE" -eq 1 ] || return 0
+  : >"$UI_WHAT_FILE"
+  (
+    start=$SECONDS
+    while :; do
+      printf '\r\033[K  %s%s — há %ds%s' "$C_DIM" "$(cat "$UI_WHAT_FILE")" "$((SECONDS - start))" "$C_RESET"
+      sleep 1
+    done
+  ) &
+  UI_TICKER=$!
+  disown "$UI_TICKER"
+}
+
+ui_tick_stop() {
+  if [ -n "$UI_TICKER" ]; then
+    kill "$UI_TICKER" 2>/dev/null || true
+    UI_TICKER=""
+    printf '\r\033[K'
+  fi
+}
+
+# Roda o próximo passo com a saída no log e o tempo dele no log. Se falhar, o
+# set -e encerra o script e o trap de saída mostra o passo com erro e o fim
+# do log.
 ui_step() {
+  local name="${UI_STEPS[$UI_CURRENT]}" start=$SECONDS
   ui_render
+  ui_log "início: $name"
+  ui_tick_start
   "$@" >>"$UI_LOG" 2>&1
+  ui_tick_stop
+  ui_log "fim: $name ($((SECONDS - start))s)"
   UI_CURRENT=$((UI_CURRENT + 1))
 }
 

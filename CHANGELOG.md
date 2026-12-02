@@ -4,11 +4,109 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [0.14.37] - 2026-11-28
+## [0.14.54] - 2026-12-02
 
 ### Corrigido
 
 - Chat: a falha de um comando Bash mostra o `Exit code N` junto da última linha da saída, que diz o porquê; antes aparecia só o código (#122).
+
+## [0.14.53] - 2026-12-02
+
+### Removido
+
+- Aba Terraforme (#155).
+
+## [0.14.52] - 2026-12-02
+
+### Corrigido
+
+- Aba Teams: o Diretor não para mais no limite de rodadas; enquanto houver resposta de bot no Geral, ele continua (#162).
+
+## [0.14.51] - 2026-12-02
+
+### Corrigido
+
+- Aba Teams: bot desativado não aparece mais na lista do chat (#160).
+
+## [0.14.50] - 2026-12-02
+
+### Corrigido
+
+- Chamar outro modelo derrubava o run do agente que já estava aberto, e o início falhava com `linking the managed native session; the agent was not started` / `409 Conflict: managed run is not active`: todos os provedores usavam o mesmo workstream do ai-memory, que só deixa um run ativo por workstream, e o `--force-unlock` do segundo expirava o do primeiro. Cada provedor passa a ter o seu (`terra-claude`, `terra-antigravity`, `terra-opencode`), criado na primeira vez; a memória (páginas e wiki) segue compartilhada (#153).
+
+## [0.14.49] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: novo bot Revisor, depois do Versionador, que revisa o diff do PR (#150).
+
+### Alterado
+
+- Aba Teams: bot desativado nunca é chamado; a tarefa volta ao Diretor, que a repassa a outro bot ou pede ao usuário que ative o bot (#150).
+- Aba Teams: o Versionador é especialista em Git e o QA testa a aplicação e a função específica da mudança (#150).
+
+## [0.14.48] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: o Analista monta a lista de tarefas em ASD-STE100 e a distribui aos bots; se o usuário não responde uma dúvida em 5 minutos, ele invoca a skill llm-council e adota a melhor resposta (#148).
+
+## [0.14.47] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: o rodapé da sidebar mostra, abaixo dos tokens, quanto resta da cota de 5 horas, igual ao Consumo (#146).
+
+## [0.14.46] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: a bolinha de cada bot na sidebar vira um símbolo de uma cor só do que ele faz (☼ pensando, ⚒ planejando e desenvolvendo, ✎ respondendo), verde rodando, amarelo com pedido e cinza ● parado (#144).
+
+## [0.14.45] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: a sidebar mostra um emoji do que cada bot está fazendo (🤔 pensando, 📋 planejando, 🛠️ desenvolvendo, 💬 respondendo) (#142).
+
+## [0.14.44] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: a sidebar passa a se chamar "Chat" e o rodapé de cada chat mostra a barra de consumo das 5 horas, a mesma do chat (#140).
+
+## [0.14.43] - 2026-12-01
+
+### Adicionado
+
+- Aba Teams: o total de tokens usados (input e output, sem cache) aparece no canto inferior esquerdo da box de Teams (#138).
+
+## [0.14.42] - 2026-12-01
+
+### Adicionado
+
+- Instalador do Linux: a tela mostra o caminho do log (para o `tail -f`) e, em cada passo, o que está rodando e há quanto tempo (baixando o binário, compilando com o cargo, instalando o graphify etc.); o log ganha a hora de início e o tempo de cada passo (#132).
+- Instalador: quando cai na compilação com o cargo, avisa o motivo (asset ausente na release, arquitetura sem binário ou falha no download), que o `2>/dev/null` escondia (#132).
+
+### Alterado
+
+- Instalador: todos os `curl` ganham `--connect-timeout` e `--max-time`, para não travar numa rede parada (#132).
+
+## [0.14.41] - 2026-12-01
+
+### Adicionado
+
+- Aba Teams, ao lado da Terraforme: o chat Geral e os bots Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment e Versionador, cada um com o prompt da sua função. À direita, a conversa com o selecionado e o input embaixo; `Alt+↑/↓` troca de chat e `Alt+S` para todos os bots (#130).
+- Teams: a mensagem do Geral vai para todos os bots e as respostas voltam para ele com o nome de quem respondeu; na mensagem seguinte, cada bot recebe o que os outros responderam (#130).
+- Configurações: a seção Teams escolhe o provedor e o modelo de cada bot; sem escolha, ele usa os do chat (#130).
+
+## [0.14.40] - 2026-12-01
+
+### Corrigido
+
+- Perguntas do agente: as de múltipla escolha deixam marcar várias opções com Espaço (`[x]`); a resposta são as marcadas e o texto do "Outro", separados por vírgula (#128).
+- Perguntas do agente: a caixa cresce com as opções que quebram em mais de uma linha; antes ela cortava as últimas (#128).
+- Input: a dica mostra Alt+Enter para pular linha. No Ptyxis e no GNOME Terminal o Shift+Enter chega igual ao Enter e envia a mensagem (#128).
 
 ## [0.14.36] - 2026-11-28
 

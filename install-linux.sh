@@ -32,7 +32,7 @@ RELEASE=""
 # A última release: o /releases/latest redireciona para /releases/tag/<tag>.
 latest_release() {
   local url
-  url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  url="$(curl -fsSLI --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
   case "$url" in
     */releases/tag/*) echo "${url##*/}" ;;
   esac
@@ -64,16 +64,19 @@ fi
 
 build() {
   if [ -n "$RELEASE" ]; then
-    curl -fsSL -o "$PREBUILT" "https://github.com/$REPO/releases/download/$RELEASE/$ASSET"
+    ui_what "baixando o binário da release $RELEASE"
+    curl -fsSL --connect-timeout 15 --max-time 300 -o "$PREBUILT" "https://github.com/$REPO/releases/download/$RELEASE/$ASSET"
     return
   fi
   if [ -n "$PREBUILT" ]; then
     return
   fi
+  ui_what "compilando com o cargo${TERRAFORME_FALLBACK_REASON:+ ($TERRAFORME_FALLBACK_REASON)}"
   cargo build --release --manifest-path "$SCRIPT_DIR/Cargo.toml"
 }
 
 install_bin() {
+  ui_what "instalando o binário em $BIN_DIR"
   mkdir -p "$BIN_DIR"
   install -m 755 "${PREBUILT:-$BUILT}" "$BIN_DIR/terra"
   # A pasta temporária do binário baixado da release.
@@ -126,6 +129,7 @@ write_block() {
 }
 
 setup_shells() {
+  ui_what "adicionando a função terra aos shells"
   write_block "$HOME/.bashrc" "$POSIX_FUNC"
 
   if [ -f "$HOME/.zshrc" ] || command -v zsh >/dev/null 2>&1; then
@@ -159,12 +163,13 @@ need_curl() {
 # O RTK pelo instalador oficial, que baixa o binário da release (não precisa
 # do Rust); com o cargo, compila só se o instalador falhar.
 install_rtk() {
+  ui_what "instalando o RTK"
   if command -v rtk >/dev/null 2>&1; then
     ui_note "RTK já instalado: $(rtk --version)"
     return
   fi
   need_curl RTK
-  if curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | RTK_INSTALL_DIR="$BIN_DIR" sh; then
+  if curl -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | RTK_INSTALL_DIR="$BIN_DIR" sh; then
     ui_note "RTK instalado em $BIN_DIR/rtk"
   elif command -v cargo >/dev/null 2>&1; then
     cargo install --locked --git https://github.com/rtk-ai/rtk rtk
@@ -178,10 +183,11 @@ install_rtk() {
 
 install_ai_memory() {
   local bin
+  ui_what "instalando o ai-memory"
   bin="$(command -v ai-memory || true)"
   if [ -z "$bin" ]; then
     need_curl ai-memory
-    curl -fsSL https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh | sh
+    curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh | sh
     bin="$(command -v ai-memory || echo "$BIN_DIR/ai-memory")"
     ui_note "ai-memory instalado em $bin"
   else
@@ -195,14 +201,17 @@ install_ai_memory() {
 # nenhum dos dois, instala o uv pelo instalador oficial (em ~/.local/bin,
 # sem mexer nos arquivos do shell).
 install_graphify() {
+  ui_what "instalando o graphify"
   if command -v graphify >/dev/null 2>&1; then
     ui_note "Graphify já instalado: $(graphify --version)"
   else
     if ! command -v uv >/dev/null 2>&1 && ! command -v pipx >/dev/null 2>&1; then
       need_curl uv
-      curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$BIN_DIR" UV_NO_MODIFY_PATH=1 sh
+      ui_what "instalando o uv (para o graphify)"
+      curl -LsSf --connect-timeout 15 --max-time 120 https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$BIN_DIR" UV_NO_MODIFY_PATH=1 sh
       ui_note "uv instalado em $BIN_DIR/uv (para o Graphify)"
     fi
+    ui_what "instalando o graphify (uv tool install graphifyy)"
     if command -v uv >/dev/null 2>&1; then
       uv tool install graphifyy
     else
@@ -210,6 +219,7 @@ install_graphify() {
     fi
     ui_note "Graphify instalado em $(command -v graphify || echo "$BIN_DIR/graphify")"
   fi
+  ui_what "configurando o graphify (graphify install)"
   graphify install
   ui_note "Graphify configurado: a skill /graphify nos agentes"
 }
@@ -268,7 +278,7 @@ elif [ -n "$PREBUILT" ]; then
   BUILD_SUMMARY="baixado do GitHub; não precisa compilar"
 else
   BUILD_LABEL="Compilar em modo release"
-  BUILD_SUMMARY="cargo build --release; pode levar alguns minutos"
+  BUILD_SUMMARY="cargo build --release; pode levar alguns minutos${TERRAFORME_FALLBACK_REASON:+ ($TERRAFORME_FALLBACK_REASON)}"
 fi
 
 ui_init "$SCRIPT_DIR" \

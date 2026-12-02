@@ -17,11 +17,13 @@ pub enum ReportedMode {
 /// escrevendo: o uso de verdade só vem no fim de cada chamada.
 pub const CHARS_PER_TOKEN: u64 = 4;
 
-/// Uma pergunta do agente: o texto e as opções (rótulo e descrição).
+/// Uma pergunta do agente: o texto, as opções (rótulo e descrição) e se
+/// aceita várias delas.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
     pub text: String,
     pub options: Vec<(String, String)>,
+    pub multi: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

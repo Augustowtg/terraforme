@@ -481,67 +481,6 @@ pub fn final_text(output: &str) -> Option<String> {
         .filter(|text| !text.trim().is_empty())
 }
 
-/// O andamento de uma execução rodando, pela saída do `claude`.
-#[derive(Debug, Default, PartialEq)]
-pub struct Live {
-    /// Os tokens de entrada e de saída até agora, sem o cache.
-    pub tokens: u64,
-    /// O que o agente fez por último: a ferramenta (com o detalhe) ou a
-    /// primeira linha do texto.
-    pub activity: Option<String>,
-}
-
-/// O [`Live`] da saída. O `claude` repete a mensagem (com o mesmo uso) a
-/// cada bloco dela, por isso o uso conta uma vez por id de mensagem.
-/// shortcut: só lê a saída do `claude`; a do `agy` fica sem andamento até
-/// alguém despachar no Antigravity.
-pub fn live(output: &str) -> Live {
-    let mut usage = std::collections::BTreeMap::new();
-    let mut activity = None;
-    for line in output.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if value["type"] != "assistant" {
-            continue;
-        }
-        let message = &value["message"];
-        let tokens = |key: &str| message["usage"][key].as_u64().unwrap_or(0);
-        if let Some(id) = message["id"].as_str() {
-            usage.insert(
-                id.to_string(),
-                tokens("input_tokens") + tokens("output_tokens"),
-            );
-        }
-        for item in message["content"].as_array().into_iter().flatten() {
-            match item["type"].as_str() {
-                Some("tool_use") => {
-                    let name = item["name"].as_str().unwrap_or("ferramenta");
-                    let detail = claude::permission_detail(&item["input"]);
-                    activity = Some(if detail.is_empty() {
-                        name.to_string()
-                    } else {
-                        format!("{name}: {detail}")
-                    });
-                }
-                Some("text") => {
-                    if let Some(text) = item["text"]
-                        .as_str()
-                        .and_then(|t| t.lines().find(|l| !l.trim().is_empty()))
-                    {
-                        activity = Some(text.trim().to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    Live {
-        tokens: usage.values().sum(),
-        activity,
-    }
-}
-
 /// O [`outcome`] do `agy`: o `result` tem `status` e `error`, e o uso da
 /// execução é a soma dos `usage` das respostas do modelo (os passos
 /// `agent_response` em `DONE`; o do `result` é o da conversa inteira). O
@@ -875,17 +814,5 @@ mod tests {
 {"type":"result","subtype":"success","result":"achei em src/a.rs"}"#;
         assert_eq!(final_text(output).as_deref(), Some("achei em src/a.rs"));
         assert_eq!(final_text(r#"{"type":"result","result":"  "}"#), None);
-    }
-
-    #[test]
-    fn live_counts_each_message_once_and_keeps_the_last_activity() {
-        let output = r#"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":900},"content":[{"type":"text","text":"Vou procurar.\nDepois leio."}]}}
-{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"subagent"}}]}}
-{"type":"user","message":{"content":[]}}
-{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":3,"output_tokens":7},"content":[{"type":"tool_use","name":"Read","input":{"file_path":"src/a.rs"}}]}}"#;
-        let live = live(output);
-        assert_eq!(live.tokens, 25);
-        assert_eq!(live.activity.as_deref(), Some("Read: src/a.rs"));
-        assert_eq!(super::live("").activity, None);
     }
 }

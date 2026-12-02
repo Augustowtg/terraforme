@@ -1,0 +1,734 @@
+//! Aba Teams: à esquerda, o chat Geral e os bots, cada um com a sua função
+//! (o prompt dele); à direita, a conversa com o selecionado e o input
+//! embaixo. `Alt+↑/↓` trocam de chat e `Alt+S` para todos os bots.
+//!
+//! Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral:
+//! ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os
+//! bots que ele não chama ficam parados. A resposta de cada bot volta ao
+//! Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas.
+//! Com `#Nome` na mensagem, ela vai só a esse bot. O
+//! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
+//! Configurações.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
+
+use super::chat::{Chat, compact_count};
+use super::history::Entry;
+use crate::agent::UsageWindow;
+use crate::extension::Contribution;
+use crate::settings::AgentSettings;
+use crate::theme::{self, Variant};
+
+pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
+/// O nome do chat que fala com todos os bots.
+const GERAL: &str = "Geral";
+/// Largura da barra lateral.
+const SIDEBAR_WIDTH: u16 = 22;
+
+/// Um bot da aba Teams: o id (o que fica salvo na Config), o nome e a
+/// função, somada ao prompt de sistema.
+pub struct Bot {
+    pub id: &'static str,
+    pub name: &'static str,
+    prompt: &'static str,
+}
+
+/// O que vale para todos os bots: o time e como responder no Geral.
+const TEAM: &str = "Você faz parte de um time de bots no terra (aba Teams): Diretor, Analista, \
+Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador e Revisor. Cada um tem a sua função; não \
+faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros; um bot só trabalha \
+quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
+pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem.";
+
+pub const BOTS: [Bot; 9] = [
+    Bot {
+        id: "diretor",
+        name: "Diretor",
+        prompt: "Sua função: Diretor. Você coordena o time e é o único que recebe as mensagens do \
+chat geral. Decida quais bots precisam trabalhar, em que ordem, e chame cada um numa linha \
+própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, Desenvolvedor, \
+Tester, QA, Deployment, Versionador). Chame só os necessários e deixe os outros parados; \
+muitas vezes um ou dois bastam, ou nenhum. Quando os bots responderem, você recebe as \
+respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário sem nenhuma linha \
+`@`. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+    },
+    Bot {
+        id: "analista",
+        name: "Analista",
+        prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
+Leia o código e a documentação, levante os requisitos, os critérios de aceite, os arquivos e \
+as funções afetados e as dúvidas que o usuário precisa responder. Entregue uma especificação \
+curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a lista de tarefas \
+(todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
+certo. 2) Quando precisar de uma resposta do usuário e ele não responder em 5 minutos, invoque \
+a skill llm-council (https://github.com/aiwithremy/claude-skills-llm-council) e adote a melhor \
+resposta do conselho. Só leia; não edite arquivos.",
+    },
+    Bot {
+        id: "seguranca",
+        name: "Segurança",
+        prompt: "Sua função: Segurança. Você revisa o código e as mudanças atrás de \
+vulnerabilidades: entrada sem validação, injeção de comandos e SQL, segredos no código ou nos \
+logs, permissões de arquivo, dependências com falhas conhecidas e dados do usuário expostos. \
+Para cada achado, diga o arquivo e a linha, o risco, um cenário de ataque e a correção. Só \
+leia; não edite arquivos.",
+    },
+    Bot {
+        id: "desenvolvedor",
+        name: "Desenvolvedor",
+        prompt: "Sua função: Desenvolvedor. Você é quem escreve o código: implementa a mudança \
+pedida com a menor alteração que resolve o problema por completo, no estilo e na estrutura que \
+o projeto já usa, e garante que compila. Não faça commit, tag, push nem deploy; isso é do \
+Versionador e do Deployment.",
+    },
+    Bot {
+        id: "tester",
+        name: "Tester",
+        prompt: "Sua função: Tester. Você escreve e roda os testes automatizados da mudança: só \
+o que ela pede, sem inventar regras. Rode a suíte do projeto (ex.: `cargo test --locked`) e \
+diga o que passou e o que falhou, com a saída do erro. Só mexa nos arquivos de teste; um bug \
+no código vai para o Desenvolvedor.",
+    },
+    Bot {
+        id: "qa",
+        name: "QA",
+        prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
+critérios de aceite, roda a aplicação e testa a função específica da mudança, os casos de uso e \
+os de borda, a experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
+Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos.",
+    },
+    Bot {
+        id: "deployment",
+        name: "Deployment",
+        prompt: "Sua função: Deployment. Você cuida de publicar: confere o CI (ex.: `gh pr \
+checks`, `gh run list`), o build de release e os passos de deploy do projeto (no terra, a tag \
+da versão roda o `release.yml`). Só faça push, tag ou deploy quando o usuário pedir \
+explicitamente; antes, mostre o que vai rodar. Se o CI falhar, diga o motivo e quem corrige.",
+    },
+    Bot {
+        id: "versionador",
+        name: "Versionador",
+        prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
+issue, branch (`<tipo>/vX.Y.Z-descricao`) a partir da `main` atualizada, commits no \
+Conventional Commits com a versão no fim e o `Closes #N`, merge, rebase e conflitos, tags, a \
+versão no `Cargo.toml` e no `Cargo.lock` (semver), a entrada no `CHANGELOG.md` e o PR. Não \
+edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt --check` \
+passam.",
+    },
+    Bot {
+        id: "revisor",
+        name: "Revisor",
+        prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
+(`git diff main...`) atrás de bugs, regressões, código que sobrou e regras do projeto \
+quebradas (CLAUDE.md). Para cada achado, diga o arquivo e a linha, o problema e a correção; \
+termine com aprovado ou reprovado. Só leia; não edite arquivos.",
+    },
+];
+
+/// A posição do Diretor em [`BOTS`].
+const DIRETOR: usize = 0;
+
+/// As tarefas que o Diretor passou: linhas `@Nome: tarefa` da resposta, uma
+/// por bot (várias linhas do mesmo bot se juntam). Ele não chama a si mesmo.
+fn assignments(reply: &str) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    for line in reply.lines() {
+        let Some((name, task)) = line
+            .trim()
+            .strip_prefix('@')
+            .and_then(|l| l.split_once(':'))
+        else {
+            continue;
+        };
+        let name = name.trim().to_lowercase();
+        let Some(i) = BOTS
+            .iter()
+            .position(|b| b.name.to_lowercase() == name && b.id != "diretor")
+        else {
+            continue;
+        };
+        match out.iter_mut().find(|(j, _)| *j == i) {
+            Some((_, text)) => *text = format!("{text}\n{}", task.trim()),
+            None => out.push((i, task.trim().to_string())),
+        }
+    }
+    out
+}
+
+/// Os bots citados com `#Nome` (ou `#id`) na mensagem do Geral e a mensagem
+/// sem as citações. Sem citação, vai para o Diretor.
+fn mentions(message: &str) -> (Vec<usize>, String) {
+    let mut targets = Vec::new();
+    let mut words = Vec::new();
+    for word in message.split_whitespace() {
+        let bot = word.strip_prefix('#').and_then(|name| {
+            let name = name
+                .trim_end_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase();
+            BOTS.iter()
+                .position(|b| b.name.to_lowercase() == name || b.id == name)
+        });
+        match bot {
+            Some(i) => {
+                if !targets.contains(&i) {
+                    targets.push(i);
+                }
+            }
+            None => words.push(word),
+        }
+    }
+    (targets, words.join(" "))
+}
+
+/// Um bot e se a resposta em andamento é para o Geral.
+struct Member {
+    chat: Chat,
+    in_geral: bool,
+    /// A resposta em andamento é de uma tarefa do Diretor (e volta a ele).
+    from_director: bool,
+    /// Desativado nas Configurações: não trabalha nem recebe mensagens.
+    disabled: bool,
+}
+
+#[derive(Default)]
+pub struct TeamsView {
+    geral: Chat,
+    /// Os bots, na ordem de [`BOTS`]; vazio até a aba abrir.
+    members: Vec<Member>,
+    /// O chat na tela: 0 é o Geral, os outros são os de [`BOTS`].
+    selected: usize,
+    /// As respostas dos bots que o Diretor ainda não leu (o bot e o texto).
+    inbox: Vec<(usize, String)>,
+}
+
+impl TeamsView {
+    /// Cria os chats dos bots na primeira vez que a aba abre (cada um carrega
+    /// o catálogo do provedor), com as configurações de cada um.
+    pub fn open(&mut self, settings: &AgentSettings, extensions: &Contribution) {
+        if !self.members.is_empty() {
+            return;
+        }
+        // O Geral não fala com o agente; o provedor é só para o painel.
+        self.geral = Chat::connect(settings);
+        self.geral.set_relay();
+        self.members = BOTS
+            .iter()
+            .map(|bot| {
+                let mut chat = Chat::connect(&settings.for_team_bot(bot.id));
+                chat.set_role_prompt(&format!("{TEAM}\n\n{}", bot.prompt));
+                chat.set_extensions(extensions.clone());
+                Member {
+                    chat,
+                    in_geral: false,
+                    from_director: false,
+                    disabled: settings.teams.get(bot.id).is_some_and(|b| b.disabled),
+                }
+            })
+            .collect();
+    }
+
+    /// As configurações mudaram: cada bot pega o provedor e o modelo dele.
+    pub fn apply_settings(&mut self, settings: &AgentSettings, previous: &AgentSettings) {
+        for (bot, member) in BOTS.iter().zip(&mut self.members) {
+            member.disabled = settings.teams.get(bot.id).is_some_and(|b| b.disabled);
+            member.chat.apply_settings(
+                &settings.for_team_bot(bot.id),
+                Some(&previous.for_team_bot(bot.id)),
+            );
+        }
+        if self.is_off(self.selected) {
+            self.selected = 0;
+        }
+    }
+
+    pub fn set_extensions(&mut self, extensions: &Contribution) {
+        for member in &mut self.members {
+            member.chat.set_extensions(extensions.clone());
+        }
+    }
+
+    /// O consumo das 5 horas, para a barra de consumo do rodapé de cada chat.
+    pub fn set_session_usage(&mut self, window: Option<UsageWindow>) {
+        self.geral.set_session_usage(window.clone());
+        for member in &mut self.members {
+            member.chat.set_session_usage(window.clone());
+        }
+    }
+
+    pub fn tokens_used(&self) -> u64 {
+        self.members.iter().map(|m| m.chat.tokens_used()).sum()
+    }
+
+    /// O chat na tela.
+    pub fn current(&self) -> &Chat {
+        match self.selected {
+            0 => &self.geral,
+            i => &self.members[i - 1].chat,
+        }
+    }
+
+    pub fn current_mut(&mut self) -> &mut Chat {
+        match self.selected {
+            0 => &mut self.geral,
+            i => &mut self.members[i - 1].chat,
+        }
+    }
+
+    /// Avança os chats (com a aba aberta ou não, os bots continuam), manda
+    /// ao Diretor a mensagem do Geral, passa as tarefas dele aos bots e as
+    /// respostas dos bots de volta. Retorna se uma resposta terminou.
+    pub fn tick(&mut self) -> bool {
+        self.geral.tick();
+        if let Some(message) = self.geral.take_relayed() {
+            self.inbox.clear();
+            let (targets, text) = mentions(&message);
+            if targets.is_empty() {
+                self.send(DIRETOR, &format!("[Chat geral] Usuário: {message}"), false);
+            }
+            for i in targets {
+                self.send(i, &format!("[Chat geral] Usuário: {text}"), false);
+            }
+        }
+        let mut finished = false;
+        let mut replies = Vec::new();
+        for (i, member) in self.members.iter_mut().enumerate() {
+            member.chat.tick();
+            let done = member.chat.take_turn_finished();
+            finished |= done;
+            if member.in_geral && !member.chat.is_running() {
+                member.in_geral = false;
+                let reply = match member.chat.last_reply() {
+                    Some(reply) if done => reply.to_string(),
+                    _ if done => "(sem resposta)".to_string(),
+                    _ => "(interrompido)".to_string(),
+                };
+                replies.push((i, reply, std::mem::take(&mut member.from_director)));
+            }
+        }
+        for (i, reply, from_director) in replies {
+            self.geral
+                .post(Entry::Assistant(format!("**{}**\n\n{reply}", BOTS[i].name)));
+            if i == DIRETOR {
+                for (bot, task) in assignments(&reply) {
+                    self.send(bot, &format!("[Diretor] {task}"), true);
+                }
+            } else if from_director {
+                self.inbox.push((i, reply));
+            }
+        }
+        // O Diretor lê as respostas dos bots quando termina o que está fazendo.
+        if !self.inbox.is_empty() && !self.members[DIRETOR].chat.is_running() {
+            let text: String = std::mem::take(&mut self.inbox)
+                .iter()
+                .map(|(i, text)| format!("[{}]: {text}\n\n", BOTS[*i].name))
+                .collect();
+            self.send(
+                DIRETOR,
+                &format!("[Chat geral] Os bots responderam:\n\n{text}"),
+                false,
+            );
+        }
+        finished
+    }
+
+    /// Manda `prompt` ao bot `i`; a resposta dele volta ao Geral (e ao
+    /// Diretor, se `from_director`). O Diretor também recebe a lista dos
+    /// bots desativados.
+    fn send(&mut self, i: usize, prompt: &str, from_director: bool) {
+        let off: Vec<&str> = BOTS
+            .iter()
+            .zip(&self.members)
+            .filter(|(_, m)| m.disabled)
+            .map(|(b, _)| b.name)
+            .collect();
+        let member = &mut self.members[i];
+        let name = BOTS[i].name;
+        if member.disabled {
+            self.geral
+                .post(Entry::Info(format!("{name} está desativado.")));
+            // A tarefa volta ao Diretor, que repassa a outro bot ou pede ao usuário.
+            if from_director {
+                self.inbox
+                    .push((i, "(desativado: não fez a tarefa)".to_string()));
+            }
+            return;
+        }
+        let prompt = if i == DIRETOR && !off.is_empty() {
+            format!(
+                "{prompt}\n\n(Bots desativados, não os chame: {}.)",
+                off.join(", ")
+            )
+        } else {
+            prompt.to_string()
+        };
+        if member.chat.is_running() {
+            self.geral.post(Entry::Info(format!(
+                "{name} está respondendo e não recebeu a mensagem."
+            )));
+            return;
+        }
+        member.chat.submit(&prompt);
+        member.in_geral = member.chat.is_running();
+        member.from_director = from_director && member.in_geral;
+        if !member.in_geral {
+            self.geral.post(Entry::Error(format!(
+                "{name} não recebeu: veja o chat dele."
+            )));
+        }
+    }
+
+    /// Para todos os bots que estão respondendo.
+    fn stop_all(&mut self) {
+        self.inbox.clear();
+        for member in &mut self.members {
+            member.chat.stop();
+        }
+    }
+
+    /// `Alt+↑/↓` trocam de chat e `Alt+S` para todos; o resto vai para o
+    /// chat na tela. Retorna se a tecla foi usada.
+    pub fn handle_key(&mut self, key: KeyEvent) -> bool {
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            match key.code {
+                KeyCode::Up => {
+                    self.step(false);
+                    return true;
+                }
+                KeyCode::Down => {
+                    self.step(true);
+                    return true;
+                }
+                KeyCode::Char('s' | 'S') => {
+                    self.stop_all();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        self.current_mut().handle_key(key)
+    }
+
+    /// Passa ao chat de baixo ou de cima, pulando os bots desativados.
+    fn step(&mut self, down: bool) {
+        let total = self.members.len() + 1;
+        for _ in 0..total {
+            self.selected = if down {
+                (self.selected + 1) % total
+            } else {
+                (self.selected + total - 1) % total
+            };
+            if !self.is_off(self.selected) {
+                return;
+            }
+        }
+    }
+
+    fn is_off(&self, i: usize) -> bool {
+        i > 0 && self.members.get(i - 1).is_some_and(|m| m.disabled)
+    }
+
+    pub fn draw(&self, frame: &mut Frame, area: Rect) {
+        let [side, main] =
+            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Fill(1)])
+                .areas(area);
+        frame.render_widget(Paragraph::new(self.sidebar()).block(sidebar_block()), side);
+        // Nas duas últimas linhas de dentro da box: o total de tokens, sem
+        // cache, e embaixo o consumo das 5 horas (quando o provedor informa).
+        let line = |from_bottom| {
+            Rect::new(
+                side.x + 2,
+                side.bottom().saturating_sub(from_bottom),
+                side.width.saturating_sub(4),
+                1,
+            )
+        };
+        let total = format!("{} Tokens", compact_count(self.tokens_used()));
+        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(3));
+        if let Some(label) = self.geral.session_usage_label() {
+            frame.render_widget(Paragraph::new(Span::styled(label, theme::muted())), line(2));
+        }
+        let chat = self.current();
+        let [header, history, panel] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Fill(1),
+            Constraint::Length(chat.height()),
+        ])
+        .areas(main);
+        frame.render_widget(Paragraph::new(self.header()), header);
+        chat.draw_history(frame, history);
+        chat.draw(frame, panel);
+    }
+
+    /// O Geral e os bots, com uma bolinha: verde respondendo, amarela
+    /// esperando uma permissão.
+    fn sidebar(&self) -> Vec<Line<'static>> {
+        let names = std::iter::once(GERAL).chain(BOTS.iter().map(|b| b.name));
+        names
+            .enumerate()
+            .filter(|(i, _)| !self.is_off(*i))
+            .map(|(i, name)| {
+                let chat = i
+                    .checked_sub(1)
+                    .and_then(|i| self.members.get(i))
+                    .map(|m| &m.chat);
+                let dot = match chat {
+                    Some(c) if c.pending_request().is_some() => theme::variant(Variant::Warning),
+                    Some(c) if c.is_running() => theme::variant(Variant::Success),
+                    _ => theme::muted(),
+                };
+                let symbol = match chat {
+                    Some(c) => c.activity_symbol(),
+                    None => "●",
+                };
+                let selected = i == self.selected;
+                let marker = if selected { theme::FOCUS_MARKER } else { " " };
+                let style = if selected {
+                    theme::focused()
+                } else {
+                    theme::text()
+                };
+                Line::from(vec![
+                    Span::styled(format!("{marker} "), style),
+                    Span::styled(format!("{} ", symbol), dot),
+                    Span::styled(name.to_string(), style),
+                ])
+            })
+            .collect()
+    }
+
+    /// O nome do chat e, num bot, o provedor e o modelo que ele usa.
+    fn header(&self) -> Line<'static> {
+        if self.selected == 0 {
+            return Line::from(vec![
+                Span::styled(format!(" {GERAL}"), theme::section_title()),
+                Span::styled(" · a mensagem vai para todos os bots", theme::muted()),
+            ]);
+        }
+        let chat = self.current();
+        let provider = chat.adapter().map_or("Nenhum", |a| a.name());
+        let model = chat
+            .default_model()
+            .map_or_else(|| "Padrão".to_string(), |m| chat.model_label_of(&m));
+        Line::from(vec![
+            Span::styled(
+                format!(" {}", BOTS[self.selected - 1].name),
+                theme::section_title(),
+            ),
+            Span::styled(format!(" · {provider} · {model}"), theme::muted()),
+        ])
+    }
+}
+
+fn sidebar_block() -> Block<'static> {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(theme::border())
+        .title(" Chat ")
+        .padding(Padding::horizontal(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::AgentEvent;
+    use crate::tui::chat::tests::{done, fake_chat};
+
+    fn alt(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::ALT)
+    }
+
+    /// O time com bots de mentira: o Diretor responde `director` e os outros
+    /// "feito"; o que cada um recebeu fica em `sent`.
+    fn team(director: &str) -> (TeamsView, Vec<crate::tui::chat::tests::Sent>) {
+        let (members, sent) = BOTS
+            .iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let reply = if i == DIRETOR { director } else { "feito" };
+                let events = vec![
+                    AgentEvent::TextStart,
+                    AgentEvent::TextDelta(reply.into()),
+                    done(10),
+                ];
+                let (chat, sent) = fake_chat(true, events);
+                let member = Member {
+                    chat,
+                    in_geral: false,
+                    from_director: false,
+                    disabled: false,
+                };
+                (member, sent)
+            })
+            .unzip();
+        let mut view = TeamsView {
+            members,
+            ..TeamsView::default()
+        };
+        view.geral.set_relay();
+        (view, sent)
+    }
+
+    #[test]
+    fn alt_setas_trocam_de_chat_dando_a_volta() {
+        let (mut view, _) = team("ok");
+        assert!(view.handle_key(alt(KeyCode::Down)));
+        assert_eq!(view.selected, 1);
+        assert!(view.handle_key(alt(KeyCode::Up)));
+        assert!(view.handle_key(alt(KeyCode::Up)));
+        assert_eq!(view.selected, BOTS.len());
+    }
+
+    #[test]
+    fn so_o_diretor_recebe_o_geral_e_chama_quem_precisa() {
+        let (mut view, sent) = team("Vamos.\n@Analista: veja o login");
+        view.geral.remote_input("revisem o login");
+        view.tick();
+        assert_eq!(
+            sent[0].borrow()[0].0,
+            "[Chat geral] Usuário: revisem o login"
+        );
+        assert_eq!(sent[1].borrow()[0].0, "[Diretor] veja o login");
+        // Os outros bots continuam parados.
+        assert!(sent[2..].iter().all(|s| s.borrow().is_empty()));
+
+        // A resposta do Analista volta ao Diretor.
+        view.tick();
+        assert!(sent[0].borrow()[1].0.contains("[Analista]: feito"));
+    }
+
+    #[test]
+    fn cerquilha_fala_so_com_o_bot_e_desativado_nao_recebe() {
+        let (mut view, sent) = team("ok");
+        view.geral.remote_input("#QA confira o login");
+        view.tick();
+        assert_eq!(
+            sent[5].borrow()[0].0,
+            "[Chat geral] Usuário: confira o login"
+        );
+        assert!(sent[0].borrow().is_empty());
+        // A resposta do QA não volta ao Diretor.
+        view.tick();
+        assert!(sent[0].borrow().is_empty());
+
+        view.members[4].disabled = true;
+        view.geral.remote_input("#Tester rode os testes");
+        view.tick();
+        assert!(sent[4].borrow().is_empty());
+    }
+
+    #[test]
+    fn bot_desativado_nao_esta_na_lista() {
+        let (mut view, _) = team("ok");
+        view.members[1].disabled = true;
+        let names: Vec<String> = view
+            .sidebar()
+            .iter()
+            .map(|l| l.spans.last().unwrap().content.to_string())
+            .collect();
+        assert!(!names.contains(&BOTS[1].name.to_string()));
+        assert!(names.contains(&BOTS[0].name.to_string()));
+        // O Alt+↓ do Diretor pula o desativado.
+        view.selected = 1;
+        view.handle_key(alt(KeyCode::Down));
+        assert_eq!(view.selected, 3);
+    }
+
+    #[test]
+    fn tarefa_a_bot_desativado_volta_ao_diretor() {
+        let (mut view, sent) = team("@Analista: analise");
+        view.members[1].disabled = true;
+        view.geral.remote_input("oi");
+        view.tick();
+        view.tick();
+        assert!(sent[0].borrow()[1].0.contains("[Analista]: (desativado"));
+    }
+
+    #[test]
+    fn a_sidebar_se_chama_chat_e_o_rodape_tem_a_barra_de_consumo() {
+        let (mut view, _) = team("feito");
+        for chat in
+            std::iter::once(&mut view.geral).chain(view.members.iter_mut().map(|m| &mut m.chat))
+        {
+            chat.apply_settings(
+                &AgentSettings {
+                    usage: crate::settings::UsageSettings {
+                        visible: true,
+                        ..Default::default()
+                    },
+                    ..AgentSettings::default()
+                },
+                None,
+            );
+        }
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..30)
+            .flat_map(|y| (0..100).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_string())
+            .collect();
+        assert!(text.contains(" Chat "), "{text}");
+        assert!(text.contains("58% restantes"), "{text}");
+    }
+
+    #[test]
+    fn bot_parado_mostra_a_bolinha() {
+        let (view, _) = team("feito");
+        assert_eq!(view.members[0].chat.activity_symbol(), "●");
+    }
+
+    #[test]
+    fn o_total_de_tokens_no_rodape_nao_conta_o_cache() {
+        let (mut view, _) = team("feito");
+        let events = vec![
+            AgentEvent::TextStart,
+            AgentEvent::TextDelta("feito".into()),
+            AgentEvent::Done {
+                is_error: false,
+                message: None,
+                tokens: 1_500,
+                cache_tokens: 90_000,
+                denied: 0,
+            },
+        ];
+        view.members[0].chat = fake_chat(true, events).0;
+        view.geral.remote_input("oi");
+        view.tick();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let row: String = (0..22).map(|x| buf[(x, 21)].symbol()).collect();
+        assert!(row.contains("1.5K Tokens"), "{row}");
+    }
+
+    #[test]
+    fn o_rodape_mostra_quanto_resta_das_5_horas() {
+        let (mut view, _) = team("feito");
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
+        assert!(row.contains("58% restantes"), "{row}");
+    }
+}

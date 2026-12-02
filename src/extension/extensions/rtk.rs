@@ -74,6 +74,7 @@ impl Extension for Rtk {
                 program: "rtk".to_string(),
                 args: Vec::new(),
                 fresh: Vec::new(),
+                create: Vec::new(),
             }],
         })
     }

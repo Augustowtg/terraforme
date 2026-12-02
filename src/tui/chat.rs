@@ -16,7 +16,7 @@ mod permission;
 mod record;
 mod slash;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod turn;
 
 use std::path::PathBuf;
@@ -163,6 +163,12 @@ pub struct Chat {
     /// Na aba de uma execução: o modo informado pelo agente, mesmo sem
     /// equivalente no terra (ex.: `dontAsk`).
     viewer_mode: Option<String>,
+    /// A função de um bot da aba Teams, somada ao prompt de sistema.
+    role_prompt: Option<String>,
+    /// O chat Geral da aba Teams: o Enter não fala com o agente, guarda a
+    /// mensagem em [`Chat::take_relayed`] para ir aos bots.
+    relay: bool,
+    relayed: Option<String>,
 }
 
 /// O provedor de uma aba de execução: o nome e como ele mostra os modelos.
@@ -225,6 +231,9 @@ impl Default for Chat {
             read_only: false,
             viewer_provider: None,
             viewer_mode: None,
+            role_prompt: None,
+            relay: false,
+            relayed: None,
         }
     }
 }
@@ -351,6 +360,15 @@ impl Chat {
 
     pub fn set_session_usage(&mut self, window: Option<UsageWindow>) {
         self.session_usage = window;
+    }
+
+    /// O texto do consumo da sessão (o mesmo da barra), se já foi informado.
+    pub fn session_usage_label(&self) -> Option<String> {
+        let window = self.session_usage.as_ref()?;
+        Some(super::usage::session_label(
+            window,
+            &jiff::tz::TimeZone::system(),
+        ))
     }
 
     /// Nome da conta escolhida, como o provedor a mostra.
@@ -692,6 +710,60 @@ impl Chat {
         self.history.push(Entry::Error(message));
     }
 
+    /// A função do bot da aba Teams, somada ao prompt de sistema.
+    pub fn set_role_prompt(&mut self, prompt: &str) {
+        self.role_prompt = Some(prompt.to_string());
+    }
+
+    /// Faz deste o chat Geral da aba Teams (veja [`Chat::take_relayed`]).
+    pub fn set_relay(&mut self) {
+        self.relay = true;
+    }
+
+    /// A mensagem enviada no chat Geral, para ir aos bots.
+    pub fn take_relayed(&mut self) -> Option<String> {
+        self.relayed.take()
+    }
+
+    /// Põe `entry` no histórico (as respostas dos bots no chat Geral).
+    pub fn post(&mut self, entry: Entry) {
+        self.history.push(entry);
+        self.history.follow();
+    }
+
+    /// A resposta do agente à última mensagem: o último texto dele depois da
+    /// última mensagem do usuário.
+    pub fn last_reply(&self) -> Option<&str> {
+        self.history
+            .entries()
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e, Entry::User(_)))
+            .find_map(|e| match e {
+                Entry::Assistant(text) => Some(text.as_str()),
+                _ => None,
+            })
+    }
+
+    /// O agente está respondendo.
+    pub fn is_running(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Um símbolo de uma cor só do que o agente faz agora, para o terra
+    /// pintar (● parado).
+    pub fn activity_symbol(&self) -> &'static str {
+        if !self.is_running() {
+            return "●";
+        }
+        match self.agent_activity.as_deref() {
+            _ if self.permission_mode == PermissionMode::Plan => "⚒",
+            Some(a) if a.starts_with("Usando") => "⚒",
+            Some(a) if a.starts_with("Respondendo") => "✎",
+            _ => "☼",
+        }
+    }
+
     /// O agente `agent` da execução despachada `run` pede para usar a
     /// ferramenta `name`: o pedido entra na fila com os do agente deste
     /// chat, e a resposta sai em [`Chat::take_remote_answers`]. Um pedido
@@ -712,12 +784,6 @@ impl Chat {
             detail,
             kind: permission::Kind::Remote { run, id, agent },
         });
-    }
-
-    /// As execuções esperando a resposta a um pedido de permissão (ver
-    /// [`permission::Prompts::remote`]).
-    pub fn waiting_runs(&self) -> Vec<(String, String)> {
-        self.prompts.remote()
     }
 
     /// A execução `run` terminou: os pedidos dela sem resposta saem.

@@ -24,8 +24,8 @@ use super::chat::Chat;
 use super::config::ConfigView;
 use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
+use super::teams::TeamsView;
 use super::term::Term;
-use super::terraforme::TerraformeView;
 use super::update::UpdateView;
 use super::usage::{SessionUsage, UsageView};
 use crate::agent::adapters::ProviderOption;
@@ -43,8 +43,8 @@ const MAIN_CHAT_TITLE: &str = "Principal";
 pub enum Tab {
     #[default]
     Chat,
-    /// O agente que vai orquestrar o terra (por enquanto, só o input).
-    Terraforme,
+    /// Os bots com uma função cada e o chat Geral.
+    Teams,
     /// Só com uma versão nova do terra no GitHub.
     Atualizacao,
     Consumo,
@@ -57,7 +57,7 @@ pub enum Tab {
 impl Tab {
     const ALL: [Tab; 7] = [
         Tab::Chat,
-        Tab::Terraforme,
+        Tab::Teams,
         Tab::Atualizacao,
         Tab::Consumo,
         Tab::Extensoes,
@@ -68,7 +68,7 @@ impl Tab {
     fn title(self) -> &'static str {
         match self {
             Tab::Chat => "Chat",
-            Tab::Terraforme => "Terraforme",
+            Tab::Teams => "Teams",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
             Tab::Extensoes => "Extensões",
@@ -178,8 +178,8 @@ pub struct App {
     /// de [`App::chats`].
     active_chat: usize,
     config_view: ConfigView,
-    /// A aba Terraforme, com o input do agente orquestrador.
-    terraforme: TerraformeView,
+    /// A aba Teams, com os bots e o chat Geral.
+    teams: TeamsView,
     usage: UsageView,
     /// O consumo da sessão, para a barra de consumo do chat.
     session_usage: SessionUsage,
@@ -389,14 +389,17 @@ impl App {
         let caps_lock = keyboard::caps_lock().unwrap_or(false);
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
-        self.terraforme.tick(self.tab == Tab::Terraforme);
-        let mut turn_finished = self.chat.take_turn_finished();
+        if self.tab == Tab::Teams {
+            self.teams.open(&self.settings, self.chat.extensions());
+        }
+        let mut turn_finished = self.chat.take_turn_finished() | self.teams.tick();
         for tab in &mut self.chats {
             tab.chat.tick();
             turn_finished |= tab.chat.take_turn_finished();
         }
         let total = self.closed_tokens
             + self.chat.tokens_used()
+            + self.teams.tokens_used()
             + self.chats.iter().map(|c| c.chat.tokens_used()).sum::<u64>();
         let total = self.settings.usage.total_visible.then_some(total);
         self.chat.workspace_tokens = total;
@@ -428,6 +431,8 @@ impl App {
                 tab.chat.set_session_usage(window.clone());
             }
         }
+        self.teams
+            .set_session_usage(self.session_usage.window().cloned());
         // O relatório das extensões, também só com a aba aberta.
         if self.tab == Tab::Extensoes {
             self.extensions_view.refresh_if_stale(&self.registry);
@@ -436,13 +441,9 @@ impl App {
         self.update_view.tick();
         self.report_to_hub();
         self.receive_from_hub();
-        // No Orquestrador e no Terraforme, a aba assina a lista do hub (só
-        // com o hub ligado: não nos testes); no Orquestrador ela também relê
-        // o arquivo e as execuções.
-        if matches!(self.tab, Tab::Orquestrador | Tab::Terraforme)
-            && self.hub.is_some()
-            && self.hub_monitor.is_none()
-        {
+        // No Orquestrador, a aba assina a lista do hub (só
+        // com o hub ligado: não nos testes) e relê o arquivo e as execuções.
+        if self.tab == Tab::Orquestrador && self.hub.is_some() && self.hub_monitor.is_none() {
             self.hub_monitor = Monitor::start();
         }
         if self.tab == Tab::Orquestrador {

@@ -64,7 +64,7 @@ pub struct Tab {
     /// numa aba manual.
     pub run: Option<String>,
     /// A pergunta ou o pedido de permissão que espera o usuário nesta aba,
-    /// numa linha; as outras janelas o mostram na aba Terraforme.
+    /// numa linha; é o que as outras janelas recebem do hub.
     pub ask: Option<String>,
     /// A conversa desta aba no histórico do workspace; `None` antes da
     /// primeira mensagem.

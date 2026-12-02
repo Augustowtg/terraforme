@@ -341,6 +341,7 @@ mod tests {
             program: program.to_string(),
             args: Vec::new(),
             fresh: Vec::new(),
+            create: Vec::new(),
         };
         let extensions = Contribution {
             launchers: vec![launcher("rtk"), launcher("headroom")],

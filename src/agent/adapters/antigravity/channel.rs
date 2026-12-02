@@ -203,7 +203,6 @@ const DENIED: &str = "negado pelo usuário no terra";
 
 /// As perguntas de uma `ask_question` (`questions[].question` e as
 /// `options`, só os textos); `None` em outra ferramenta ou sem perguntas.
-// shortcut: a de múltipla escolha (`is_multi_select`) vira de escolha única, como no Claude.
 fn questions(tool: &str, input: &Value) -> Option<Vec<Question>> {
     if tool != QUESTION_TOOL {
         return None;
@@ -219,6 +218,7 @@ fn questions(tool: &str, input: &Value) -> Option<Vec<Question>> {
                     .iter()
                     .filter_map(|o| Some((o.as_str()?.to_string(), String::new())))
                     .collect(),
+                multi: q["is_multi_select"].as_bool().unwrap_or(false),
             })
         })
         .collect();

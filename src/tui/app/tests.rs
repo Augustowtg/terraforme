@@ -19,7 +19,7 @@ fn press(app: &mut App, code: KeyCode) -> Tab {
 fn tab_key_cycles_tabs() {
     let mut app = App::default();
     assert_eq!(app.tab, Tab::Chat);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terraforme);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Extensoes);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Orquestrador);
@@ -34,7 +34,7 @@ fn aba_atualizacao_so_com_versao_nova_e_enter_pede_instalar() {
         version: "9.9.9".into(),
         notes: "## [9.9.9] - 2099-01-01\n\n- novo".into(),
     }));
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terraforme);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Atualizacao);
     assert!(!app.take_update_install());
     press(&mut app, KeyCode::Enter);
@@ -52,9 +52,9 @@ fn orquestrador_tab_is_always_between_extensions_and_config() {
     assert_eq!(Tab::Extensoes.next(false), Tab::Orquestrador);
     assert_eq!(Tab::Orquestrador.next(false), Tab::Config);
     assert_eq!(Tab::Config.next(false), Tab::Chat);
-    assert_eq!(Tab::Chat.next(false), Tab::Terraforme);
-    assert_eq!(Tab::Terraforme.next(false), Tab::Consumo);
-    assert_eq!(Tab::Terraforme.next(true), Tab::Atualizacao);
+    assert_eq!(Tab::Chat.next(false), Tab::Teams);
+    assert_eq!(Tab::Teams.next(false), Tab::Consumo);
+    assert_eq!(Tab::Teams.next(true), Tab::Atualizacao);
     assert_eq!(Tab::Atualizacao.next(true), Tab::Consumo);
 }
 
@@ -88,7 +88,7 @@ fn esc_backs_out_of_confirm_and_quit() {
     assert_eq!(app.focus, Focus::Quit);
     assert!(!key(&mut app, KeyCode::Esc));
     assert_eq!(app.focus, Focus::Tabs);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terraforme);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
 }
 
 #[test]
@@ -115,10 +115,9 @@ fn config_tab_changes_settings_and_tab_still_switches() {
     use crate::settings::StartMode;
 
     let mut app = App::default();
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Tab);
+    }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
     // Provedor, Conta e Nova conta são as primeiras; ↓↓↓ vai para o Modo
     // inicial.
@@ -283,11 +282,7 @@ fn provider_interface_opens_with_enter_and_chat_keys_are_not_used() {
     assert!(app.term.is_none());
     assert!(!app.open_provider);
     assert!(matches!(app.provider_result, Some(Err(_))));
-    assert_eq!(
-        press(&mut app, KeyCode::Tab),
-        Tab::Terraforme,
-        "Tab troca a aba"
-    );
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams, "Tab troca a aba");
 }
 
 #[cfg(unix)]
@@ -477,7 +472,6 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     let mut terminal = Terminal::new(TestBackend::new(100, 8)).unwrap();
     let mut app = App::default();
     press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
     terminal.draw(|frame| app.draw(frame)).unwrap();
 
     let buffer = terminal.backend().buffer();
@@ -490,15 +484,15 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     assert_eq!(
         row(1),
         format!(
-            "│  Chat   Terraforme   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
-            " ".repeat(19)
+            "│  Chat   Teams   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
+            " ".repeat(24)
         )
     );
     assert_eq!(row(2), format!("╰{}╯", "─".repeat(98)));
 
-    // O pill " Consumo " (x = 22..31) usa o estilo da aba ativa; "Chat" não.
+    // O pill " Teams " (x = 9..16) usa o estilo da aba ativa; "Chat" não.
     let active_bg = theme::tab_active().bg;
-    assert!((22..31).all(|x| buffer[(x, 1)].bg == active_bg.unwrap()));
+    assert!((9..16).all(|x| buffer[(x, 1)].bg == active_bg.unwrap()));
     assert_ne!(buffer[(3, 1)].bg, active_bg.unwrap());
 
     // "Sair" (x = 92..98) é vermelho, sem fundo até receber foco.
@@ -619,45 +613,6 @@ fn confirm_box_shows_question_and_buttons() {
     assert!(screen.contains(CONFIRM_TEXT));
     assert!(screen.contains("Sim"));
     assert!(screen.contains("Não"));
-}
-
-#[test]
-fn aba_terraforme_tem_a_conversa_as_sessoes_e_o_input() {
-    use ratatui::{Terminal, backend::TestBackend};
-
-    let mut terminal = Terminal::new(TestBackend::new(140, 40)).unwrap();
-    let mut app = App::default();
-    press(&mut app, KeyCode::Tab);
-    // O input da aba recebe o texto; o Tab no modo NORMAL ainda troca a aba.
-    key(&mut app, KeyCode::Char('i'));
-    key(&mut app, KeyCode::Char('o'));
-    key(&mut app, KeyCode::Char('i'));
-    assert_eq!(app.tab, Tab::Terraforme);
-    terminal.draw(|frame| app.draw(frame)).unwrap();
-    let buffer = terminal.backend().buffer();
-    let row = |y: u16| {
-        (0..140)
-            .map(|x| buffer[(x, y)].symbol())
-            .collect::<String>()
-    };
-    let rows: Vec<String> = (0..40).map(row).collect();
-    // O chat (o mesmo da aba Chat, com o texto digitado) fica à esquerda,
-    // antes das sessões, que ficam mais para a direita; a árvore de sub
-    // agentes só aparece embaixo delas quando algum está trabalhando (não é
-    // o caso aqui, sem hub).
-    let input_col = rows
-        .iter()
-        .position(|r| r.contains("oi"))
-        .map(|y| rows[y].find("oi").unwrap());
-    let sessions_col = rows
-        .iter()
-        .position(|r| r.contains("Sessões abertas"))
-        .map(|y| rows[y].find("Sessões").unwrap());
-    assert!(input_col.is_some() && sessions_col.is_some());
-    assert!(input_col.unwrap() < sessions_col.unwrap());
-    assert!(!rows.iter().any(|r| r.contains("OPUS 5.5")));
-    key(&mut app, KeyCode::Esc);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
 }
 
 #[test]
