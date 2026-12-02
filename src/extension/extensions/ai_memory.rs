@@ -151,7 +151,8 @@ fn launcher() -> Launcher {
             Launcher::WORKSTREAM,
             "--executable",
             if cfg!(windows) {
-                "cmd.exe"
+                // sai na hora; `cmd.exe` sem `/C` abriria um shell interativo
+                "hostname.exe"
             } else {
                 "/bin/false"
             },
