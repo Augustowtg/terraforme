@@ -362,6 +362,15 @@ impl Chat {
         self.session_usage = window;
     }
 
+    /// O texto do consumo da sessão (o mesmo da barra), se já foi informado.
+    pub fn session_usage_label(&self) -> Option<String> {
+        let window = self.session_usage.as_ref()?;
+        Some(super::usage::session_label(
+            window,
+            &jiff::tz::TimeZone::system(),
+        ))
+    }
+
     /// Nome da conta escolhida, como o provedor a mostra.
     pub fn account_label(&self) -> String {
         let accounts = self
@@ -739,6 +748,20 @@ impl Chat {
     /// O agente está respondendo.
     pub fn is_running(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// Um símbolo de uma cor só do que o agente faz agora, para o terra
+    /// pintar (● parado).
+    pub fn activity_symbol(&self) -> &'static str {
+        if !self.is_running() {
+            return "●";
+        }
+        match self.agent_activity.as_deref() {
+            _ if self.permission_mode == PermissionMode::Plan => "⚒",
+            Some(a) if a.starts_with("Usando") => "⚒",
+            Some(a) if a.starts_with("Respondendo") => "✎",
+            _ => "☼",
+        }
     }
 
     /// O agente `agent` da execução despachada `run` pede para usar a

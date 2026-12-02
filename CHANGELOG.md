@@ -4,6 +4,47 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.49] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: novo bot Revisor, depois do Versionador, que revisa o diff do PR (#150).
+
+### Alterado
+
+- Aba Teams: bot desativado nunca é chamado; a tarefa volta ao Diretor, que a repassa a outro bot ou pede ao usuário que ative o bot (#150).
+- Aba Teams: o Versionador é especialista em Git e o QA testa a aplicação e a função específica da mudança (#150).
+
+## [0.14.48] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: o Analista monta a lista de tarefas em ASD-STE100 e a distribui aos bots; se o usuário não responde uma dúvida em 5 minutos, ele invoca a skill llm-council e adota a melhor resposta (#148).
+
+## [0.14.47] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: o rodapé da sidebar mostra, abaixo dos tokens, quanto resta da cota de 5 horas, igual ao Consumo (#146).
+
+## [0.14.46] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: a bolinha de cada bot na sidebar vira um símbolo de uma cor só do que ele faz (☼ pensando, ⚒ planejando e desenvolvendo, ✎ respondendo), verde rodando, amarelo com pedido e cinza ● parado (#144).
+
+## [0.14.45] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: a sidebar mostra um emoji do que cada bot está fazendo (🤔 pensando, 📋 planejando, 🛠️ desenvolvendo, 💬 respondendo) (#142).
+
+## [0.14.44] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: a sidebar passa a se chamar "Chat" e o rodapé de cada chat mostra a barra de consumo das 5 horas, a mesma do chat (#140).
+
 ## [0.14.43] - 2026-12-01
 
 ### Adicionado

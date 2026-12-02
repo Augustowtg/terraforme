@@ -18,6 +18,7 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
 use super::chat::{Chat, compact_count};
 use super::history::Entry;
+use crate::agent::UsageWindow;
 use crate::extension::Contribution;
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
@@ -38,12 +39,12 @@ pub struct Bot {
 
 /// O que vale para todos os bots: o time e como responder no Geral.
 const TEAM: &str = "Você faz parte de um time de bots no terra (aba Teams): Diretor, Analista, \
-Segurança, Desenvolvedor, Tester, QA, Deployment e Versionador. Cada um tem a sua função; não \
+Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador e Revisor. Cada um tem a sua função; não \
 faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros; um bot só trabalha \
 quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
 pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem.";
 
-pub const BOTS: [Bot; 8] = [
+pub const BOTS: [Bot; 9] = [
     Bot {
         id: "diretor",
         name: "Diretor",
@@ -53,7 +54,7 @@ própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, D
 Tester, QA, Deployment, Versionador). Chame só os necessários e deixe os outros parados; \
 muitas vezes um ou dois bastam, ou nenhum. Quando os bots responderem, você recebe as \
 respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário sem nenhuma linha \
-`@`. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+`@`. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
     },
     Bot {
         id: "analista",
@@ -61,7 +62,11 @@ respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário 
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
 Leia o código e a documentação, levante os requisitos, os critérios de aceite, os arquivos e \
 as funções afetados e as dúvidas que o usuário precisa responder. Entregue uma especificação \
-curta e objetiva. Só leia; não edite arquivos.",
+curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a lista de tarefas \
+(todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
+certo. 2) Quando precisar de uma resposta do usuário e ele não responder em 5 minutos, invoque \
+a skill llm-council (https://github.com/aiwithremy/claude-skills-llm-council) e adote a melhor \
+resposta do conselho. Só leia; não edite arquivos.",
     },
     Bot {
         id: "seguranca",
@@ -92,8 +97,8 @@ no código vai para o Desenvolvedor.",
         id: "qa",
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
-critérios de aceite, roda o programa, testa os casos de uso e os de borda, a experiência e as \
-mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
+critérios de aceite, roda a aplicação e testa a função específica da mudança, os casos de uso e \
+os de borda, a experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
 Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos.",
     },
     Bot {
@@ -107,11 +112,20 @@ explicitamente; antes, mostre o que vai rodar. Se o CI falhar, diga o motivo e q
     Bot {
         id: "versionador",
         name: "Versionador",
-        prompt: "Sua função: Versionador. Você cuida do git e das versões: issue, branch \
-(`<tipo>/vX.Y.Z-descricao`), commits no Conventional Commits com a versão no fim e o `Closes \
-#N`, a versão no `Cargo.toml` e no `Cargo.lock` (semver) e a entrada no `CHANGELOG.md`, e o \
-PR. Não edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt \
---check` passam.",
+        prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
+issue, branch (`<tipo>/vX.Y.Z-descricao`) a partir da `main` atualizada, commits no \
+Conventional Commits com a versão no fim e o `Closes #N`, merge, rebase e conflitos, tags, a \
+versão no `Cargo.toml` e no `Cargo.lock` (semver), a entrada no `CHANGELOG.md` e o PR. Não \
+edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt --check` \
+passam.",
+    },
+    Bot {
+        id: "revisor",
+        name: "Revisor",
+        prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
+(`git diff main...`) atrás de bugs, regressões, código que sobrou e regras do projeto \
+quebradas (CLAUDE.md). Para cada achado, diga o arquivo e a linha, o problema e a correção; \
+termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
 ];
 
@@ -239,6 +253,14 @@ impl TeamsView {
         }
     }
 
+    /// O consumo das 5 horas, para a barra de consumo do rodapé de cada chat.
+    pub fn set_session_usage(&mut self, window: Option<UsageWindow>) {
+        self.geral.set_session_usage(window.clone());
+        for member in &mut self.members {
+            member.chat.set_session_usage(window.clone());
+        }
+    }
+
     pub fn tokens_used(&self) -> u64 {
         self.members.iter().map(|m| m.chat.tokens_used()).sum()
     }
@@ -338,6 +360,11 @@ impl TeamsView {
         if member.disabled {
             self.geral
                 .post(Entry::Info(format!("{name} está desativado.")));
+            // A tarefa volta ao Diretor, que repassa a outro bot ou pede ao usuário.
+            if from_director {
+                self.inbox
+                    .push((i, "(desativado: não fez a tarefa)".to_string()));
+            }
             return;
         }
         let prompt = if i == DIRETOR && !off.is_empty() {
@@ -401,15 +428,21 @@ impl TeamsView {
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Fill(1)])
                 .areas(area);
         frame.render_widget(Paragraph::new(self.sidebar()).block(sidebar_block()), side);
-        // Na última linha de dentro da box: o total de tokens, sem cache.
-        let last = Rect::new(
-            side.x + 2,
-            side.bottom().saturating_sub(2),
-            side.width.saturating_sub(4),
-            1,
-        );
+        // Nas duas últimas linhas de dentro da box: o total de tokens, sem
+        // cache, e embaixo o consumo das 5 horas (quando o provedor informa).
+        let line = |from_bottom| {
+            Rect::new(
+                side.x + 2,
+                side.bottom().saturating_sub(from_bottom),
+                side.width.saturating_sub(4),
+                1,
+            )
+        };
         let total = format!("{} Tokens", compact_count(self.tokens_used()));
-        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), last);
+        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(3));
+        if let Some(label) = self.geral.session_usage_label() {
+            frame.render_widget(Paragraph::new(Span::styled(label, theme::muted())), line(2));
+        }
         let chat = self.current();
         let [header, history, panel] = Layout::vertical([
             Constraint::Length(1),
@@ -440,6 +473,11 @@ impl TeamsView {
                     Some(c) if c.is_running() => theme::variant(Variant::Success),
                     _ => theme::muted(),
                 };
+                let symbol = match chat {
+                    Some(c) if !off => c.activity_symbol(),
+                    _ if off => "○",
+                    _ => "●",
+                };
                 let selected = i == self.selected;
                 let marker = if selected { theme::FOCUS_MARKER } else { " " };
                 let style = if selected {
@@ -449,7 +487,7 @@ impl TeamsView {
                 };
                 Line::from(vec![
                     Span::styled(format!("{marker} "), style),
-                    Span::styled(if off { "○ " } else { "● " }, dot),
+                    Span::styled(format!("{} ", symbol), dot),
                     Span::styled(name.to_string(), style),
                 ])
             })
@@ -483,7 +521,7 @@ fn sidebar_block() -> Block<'static> {
     Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(theme::border())
-        .title(" Teams ")
+        .title(" Chat ")
         .padding(Padding::horizontal(1))
 }
 
@@ -577,6 +615,16 @@ mod tests {
     }
 
     #[test]
+    fn tarefa_a_bot_desativado_volta_ao_diretor() {
+        let (mut view, sent) = team("@Analista: analise");
+        view.members[1].disabled = true;
+        view.geral.remote_input("oi");
+        view.tick();
+        view.tick();
+        assert!(sent[0].borrow()[1].0.contains("[Analista]: (desativado"));
+    }
+
+    #[test]
     fn o_diretor_para_depois_do_limite_de_rodadas() {
         let (mut view, sent) = team("@Analista: de novo");
         view.geral.remote_input("oi");
@@ -585,6 +633,48 @@ mod tests {
         }
         // 1 mensagem do usuário + MAX_ROUNDS leituras das respostas.
         assert_eq!(sent[0].borrow().len(), 1 + MAX_ROUNDS as usize);
+    }
+
+    #[test]
+    fn a_sidebar_se_chama_chat_e_o_rodape_tem_a_barra_de_consumo() {
+        let (mut view, _) = team("feito");
+        for chat in
+            std::iter::once(&mut view.geral).chain(view.members.iter_mut().map(|m| &mut m.chat))
+        {
+            chat.apply_settings(
+                &AgentSettings {
+                    usage: crate::settings::UsageSettings {
+                        visible: true,
+                        ..Default::default()
+                    },
+                    ..AgentSettings::default()
+                },
+                None,
+            );
+        }
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..30)
+            .flat_map(|y| (0..100).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_string())
+            .collect();
+        assert!(text.contains(" Chat "), "{text}");
+        assert!(text.contains("58% restantes"), "{text}");
+    }
+
+    #[test]
+    fn bot_parado_mostra_a_bolinha() {
+        let (view, _) = team("feito");
+        assert_eq!(view.members[0].chat.activity_symbol(), "●");
     }
 
     #[test]
@@ -608,7 +698,25 @@ mod tests {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
         terminal.draw(|f| view.draw(f, f.area())).unwrap();
         let buf = terminal.backend().buffer();
-        let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
+        let row: String = (0..22).map(|x| buf[(x, 21)].symbol()).collect();
         assert!(row.contains("1.5K Tokens"), "{row}");
+    }
+
+    #[test]
+    fn o_rodape_mostra_quanto_resta_das_5_horas() {
+        let (mut view, _) = team("feito");
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
+        assert!(row.contains("58% restantes"), "{row}");
     }
 }
