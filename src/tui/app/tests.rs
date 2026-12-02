@@ -20,6 +20,7 @@ fn tab_key_cycles_tabs() {
     let mut app = App::default();
     assert_eq!(app.tab, Tab::Chat);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terraforme);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Extensoes);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Orquestrador);
@@ -35,6 +36,7 @@ fn aba_atualizacao_so_com_versao_nova_e_enter_pede_instalar() {
         notes: "## [9.9.9] - 2099-01-01\n\n- novo".into(),
     }));
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terraforme);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Atualizacao);
     assert!(!app.take_update_install());
     press(&mut app, KeyCode::Enter);
@@ -53,8 +55,9 @@ fn orquestrador_tab_is_always_between_extensions_and_config() {
     assert_eq!(Tab::Orquestrador.next(false), Tab::Config);
     assert_eq!(Tab::Config.next(false), Tab::Chat);
     assert_eq!(Tab::Chat.next(false), Tab::Terraforme);
-    assert_eq!(Tab::Terraforme.next(false), Tab::Consumo);
-    assert_eq!(Tab::Terraforme.next(true), Tab::Atualizacao);
+    assert_eq!(Tab::Terraforme.next(false), Tab::Teams);
+    assert_eq!(Tab::Teams.next(false), Tab::Consumo);
+    assert_eq!(Tab::Teams.next(true), Tab::Atualizacao);
     assert_eq!(Tab::Atualizacao.next(true), Tab::Consumo);
 }
 
@@ -115,10 +118,9 @@ fn config_tab_changes_settings_and_tab_still_switches() {
     use crate::settings::StartMode;
 
     let mut app = App::default();
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Tab);
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Tab);
+    }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
     // Provedor, Conta e Nova conta são as primeiras; ↓↓↓ vai para o Modo
     // inicial.
@@ -490,15 +492,15 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     assert_eq!(
         row(1),
         format!(
-            "│  Chat   Terraforme   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
-            " ".repeat(19)
+            "│  Chat   Terraforme   Teams   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
+            " ".repeat(11)
         )
     );
     assert_eq!(row(2), format!("╰{}╯", "─".repeat(98)));
 
-    // O pill " Consumo " (x = 22..31) usa o estilo da aba ativa; "Chat" não.
+    // O pill " Teams " (x = 22..29) usa o estilo da aba ativa; "Chat" não.
     let active_bg = theme::tab_active().bg;
-    assert!((22..31).all(|x| buffer[(x, 1)].bg == active_bg.unwrap()));
+    assert!((22..29).all(|x| buffer[(x, 1)].bg == active_bg.unwrap()));
     assert_ne!(buffer[(3, 1)].bg, active_bg.unwrap());
 
     // "Sair" (x = 92..98) é vermelho, sem fundo até receber foco.
@@ -657,7 +659,7 @@ fn aba_terraforme_tem_a_conversa_as_sessoes_e_o_input() {
     assert!(input_col.unwrap() < sessions_col.unwrap());
     assert!(!rows.iter().any(|r| r.contains("OPUS 5.5")));
     key(&mut app, KeyCode::Esc);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
 }
 
 #[test]

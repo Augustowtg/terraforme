@@ -94,6 +94,9 @@ impl App {
                 return false;
             }
         }
+        if self.tab == Tab::Teams && self.focus == Focus::Tabs && self.teams.handle_key(key) {
+            return false;
+        }
         if self.tab == Tab::Config && self.focus == Focus::Tabs && self.handle_config_key(key) {
             return false;
         }
@@ -169,6 +172,9 @@ impl App {
         if self.tab == Tab::Terraforme && self.focus == Focus::Tabs {
             self.chat.handle_paste(text);
         }
+        if self.tab == Tab::Teams && self.focus == Focus::Tabs {
+            self.teams.current_mut().handle_paste(text);
+        }
     }
 
     /// Na barra de chats, `Alt+N` abre um chat novo, `Alt+←/→` troca de chat
@@ -204,6 +210,7 @@ impl App {
             Tab::Chat if self.uses_provider() => {}
             Tab::Chat => self.current_chat_mut().handle_mouse(mouse),
             Tab::Terraforme => self.chat.handle_mouse(mouse),
+            Tab::Teams => self.teams.current_mut().handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
             Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
         }

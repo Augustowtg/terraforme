@@ -15,7 +15,8 @@
 //!     "effort": "high",
 //!     "interface": "terraforme",
 //!     "context": { "display": "hidden", "auto_compact": false, "limit": 200000, "compact_at": 75 },
-//!     "usage": { "display": "hidden", "total_display": "visible" }
+//!     "usage": { "display": "hidden", "total_display": "visible" },
+//!     "teams": { "dev": { "provider": "claude", "model": "opus" } }
 //!   }
 //! }
 //! ```
@@ -29,6 +30,7 @@
 //! [`crate::orchestrator::config`]); as antigas, do `config.json` global
 //! ([`global_file`]), saem dele uma vez ([`take_legacy_orchestrator`]).
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -252,9 +254,41 @@ pub struct AgentSettings {
     pub interface: Interface,
     pub context: ContextSettings,
     pub usage: UsageSettings,
+    /// O provedor e o modelo de cada bot da aba Teams (pelo id do bot); o
+    /// bot sem escolha usa os do chat.
+    pub teams: BTreeMap<String, TeamBot>,
+}
+
+/// O provedor e o modelo de um bot da aba Teams; `None` é o do chat.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TeamBot {
+    pub provider: Option<String>,
+    pub model: Option<String>,
 }
 
 impl AgentSettings {
+    /// As configurações do bot `id` da aba Teams: as do chat com o provedor
+    /// e o modelo dele. Com outro provedor, a conta e o esforço do chat não
+    /// valem (são ids do provedor do chat).
+    pub fn for_team_bot(&self, id: &str) -> AgentSettings {
+        let bot = self.teams.get(id).cloned().unwrap_or_default();
+        let mut settings = AgentSettings {
+            teams: BTreeMap::new(),
+            ..self.clone()
+        };
+        if bot.provider.is_some() && bot.provider != self.provider {
+            settings.provider = bot.provider;
+            settings.account = None;
+            settings.effort = None;
+            settings.model = None;
+            settings.subagent_model = None;
+        }
+        if bot.model.is_some() {
+            settings.model = bot.model;
+        }
+        settings
+    }
+
     /// O modelo dos sub agentes do próprio provedor do chat (`chat`): vazio
     /// quando os sub agentes são de outro provedor, de que o id não vale.
     pub fn own_subagent_model(&self, chat: Option<&str>) -> Option<&str> {
@@ -286,6 +320,19 @@ impl AgentSettings {
                 .unwrap_or_default(),
             context: ContextSettings::load(&agent["context"]),
             usage: UsageSettings::load(&agent["usage"]),
+            teams: agent["teams"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(id, bot)| {
+                    let text = |key: &str| bot[key].as_str().map(str::to_string);
+                    let bot = TeamBot {
+                        provider: text("provider"),
+                        model: text("model"),
+                    };
+                    (id.clone(), bot)
+                })
+                .collect(),
         })
     }
 
@@ -304,6 +351,13 @@ impl AgentSettings {
                 "interface": self.interface.key(),
                 "context": self.context.to_json(),
                 "usage": self.usage.to_json(),
+                "teams": self
+                    .teams
+                    .iter()
+                    .map(|(id, bot)| {
+                        (id.clone(), json!({ "provider": bot.provider, "model": bot.model }))
+                    })
+                    .collect::<serde_json::Map<_, _>>(),
             });
         })
     }
@@ -532,6 +586,13 @@ mod tests {
                 visible: true,
                 total_visible: false,
             },
+            teams: BTreeMap::from([(
+                "dev".to_string(),
+                TeamBot {
+                    provider: Some("claude".into()),
+                    model: Some("opus".into()),
+                },
+            )]),
         };
         settings.save_file(&path).unwrap();
         assert_eq!(AgentSettings::load_file(&path), Some(settings.clone()));

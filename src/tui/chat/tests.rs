@@ -18,7 +18,7 @@ use crate::agent::{Interactive, ReportedMode, Request};
 use crate::theme::{self, Variant};
 
 /// O que o chat pediu ao provedor: texto, modo, sessão e modelo.
-type Sent = Rc<RefCell<Vec<(String, PermissionMode, Option<String>, Option<String>)>>>;
+pub(crate) type Sent = Rc<RefCell<Vec<(String, PermissionMode, Option<String>, Option<String>)>>>;
 
 /// As respostas do chat aos pedidos de permissão: id e se permitiu.
 type Responses = Rc<RefCell<Vec<(String, bool)>>>;
@@ -132,7 +132,7 @@ impl ChatAdapter for FakeAdapter {
     }
 }
 
-fn fake_chat(available: bool, reply: Vec<AgentEvent>) -> (Chat, Sent) {
+pub(crate) fn fake_chat(available: bool, reply: Vec<AgentEvent>) -> (Chat, Sent) {
     fake_chat_with(available, reply, &AgentSettings::default())
 }
 
@@ -162,7 +162,7 @@ fn fake_chat_responses(
     (chat, sent, responses)
 }
 
-fn done(tokens: u64) -> AgentEvent {
+pub(crate) fn done(tokens: u64) -> AgentEvent {
     AgentEvent::Done {
         is_error: false,
         message: None,
@@ -265,6 +265,7 @@ fn settings_choose_start_mode_and_model() {
         interface: Default::default(),
         context: Default::default(),
         usage: Default::default(),
+        teams: Default::default(),
     };
     let (mut chat, sent) = fake_chat_with(true, vec![done(1)], &settings);
     assert_eq!(chat.permission_mode, PermissionMode::Plan);

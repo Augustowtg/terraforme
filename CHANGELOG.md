@@ -4,6 +4,14 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.41] - 2026-12-01
+
+### Adicionado
+
+- Aba Teams, ao lado da Terraforme: o chat Geral e os bots Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment e Versionador, cada um com o prompt da sua função. À direita, a conversa com o selecionado e o input embaixo; `Alt+↑/↓` troca de chat e `Alt+S` para todos os bots (#130).
+- Teams: a mensagem do Geral vai para todos os bots e as respostas voltam para ele com o nome de quem respondeu; na mensagem seguinte, cada bot recebe o que os outros responderam (#130).
+- Configurações: a seção Teams escolhe o provedor e o modelo de cada bot; sem escolha, ele usa os do chat (#130).
+
 ## [0.14.40] - 2026-12-01
 
 ### Corrigido

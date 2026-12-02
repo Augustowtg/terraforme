@@ -9,6 +9,7 @@ mod history;
 mod input;
 mod login;
 mod orchestrator;
+mod teams;
 mod term;
 mod terraforme;
 mod update;

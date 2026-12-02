@@ -41,6 +41,14 @@ impl Chat {
         if prompt.is_empty() || self.run.is_some() {
             return;
         }
+        if self.relay {
+            self.remember_sent(&prompt);
+            self.input.clear();
+            self.history.push(Entry::User(prompt.clone()));
+            self.history.follow();
+            self.relayed = Some(prompt);
+            return;
+        }
         // O `/agente <nome>` é o único comando do terra com argumento.
         if let Some(arg) = prompt.strip_prefix("/agente ") {
             self.remember_sent(&prompt);
@@ -89,8 +97,8 @@ impl Chat {
         }
     }
 
-    /// Manda `prompt` ao agente como uma mensagem do usuário, nos testes.
-    #[cfg(test)]
+    /// Manda `prompt` ao agente como uma mensagem do usuário (nos testes e
+    /// do chat Geral da aba Teams); com o agente respondendo, não manda.
     pub fn submit(&mut self, prompt: &str) {
         if self.run.is_none() && self.start(prompt, Entry::User(prompt.to_string())) {
             self.auto_compact_armed = true;
@@ -108,7 +116,10 @@ impl Chat {
             return false;
         };
         let extensions = self.agent_extensions();
-        let delegation = crate::orchestrator::delegation_prompt();
+        let delegation = match (crate::orchestrator::delegation_prompt(), &self.role_prompt) {
+            (Some(delegation), Some(role)) => Some(format!("{role}\n\n{delegation}")),
+            (delegation, role) => delegation.or_else(|| role.clone()),
+        };
         let started = adapter.start(Request {
             prompt,
             mode: self.permission_mode,
@@ -294,6 +305,14 @@ impl Chat {
             &prompt,
             Entry::Info("Fazendo o que foi permitido...".to_string()),
         );
+    }
+
+    /// Interrompe a resposta em andamento, se houver uma (o "parar todos"
+    /// da aba Teams).
+    pub fn stop(&mut self) {
+        if self.run.is_some() {
+            self.cancel();
+        }
     }
 
     /// Interrompe a resposta em andamento (soltar a sessão a encerra).

@@ -13,6 +13,7 @@ use crate::hub::client::{Monitor, Reporter};
 use crate::theme;
 use crate::tui::extensions;
 use crate::tui::orchestrator as orchestrator_tab;
+use crate::tui::teams;
 use crate::tui::update;
 
 const QUIT_LABEL: &str = " Sair ";
@@ -52,6 +53,9 @@ impl App {
             }
             Focus::Tabs if self.tab == Tab::Terraforme => {
                 format!("{} · ↑/↓ sessão · Enter abrir/fechar", self.chat.help()).into()
+            }
+            Focus::Tabs if self.tab == Tab::Teams => {
+                format!("{} · {}", self.teams.current().help(), teams::HELP).into()
             }
             Focus::Tabs if self.tab == Tab::Config => self.config_view.help().into(),
             Focus::Tabs if self.tab == Tab::Extensoes => extensions::HELP.into(),
@@ -182,6 +186,10 @@ impl App {
             };
             self.terraforme
                 .draw(frame, area, &hub, &self.chat, &self.session_usage);
+            return;
+        }
+        if self.tab == Tab::Teams {
+            self.teams.draw(frame, area);
             return;
         }
         if self.tab == Tab::Config {
