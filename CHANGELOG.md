@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.62] - 2026-12-03
+
+### Adicionado
+
+- Aba Teams: os subagentes aparecem embaixo do bot que os criou, indentados e com o status (rodando, concluído, falhou...): os nativos do Claude (Task/Agent) e as execuções do `terra send` feitas pelo bot, que agora manda com o id dele (#136).
+
 ## [0.14.61] - 2026-12-03
 
 ### Adicionado

@@ -24,6 +24,8 @@ use super::history::Entry;
 use crate::agent::UsageWindow;
 use crate::db::history::ChatHistory;
 use crate::extension::Contribution;
+use crate::hub::protocol::now;
+use crate::orchestrator::run::{self, Run, RunState};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
 
@@ -31,7 +33,9 @@ pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
 /// O nome do chat que fala com todos os bots.
 const GERAL: &str = "Geral";
 /// Largura da barra lateral.
-const SIDEBAR_WIDTH: u16 = 26;
+const SIDEBAR_WIDTH: u16 = 34;
+/// De quanto em quanto tempo a barra relê as execuções do `terra send`.
+const RUNS_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Um bot da aba Teams: o id (o que fica salvo na Config), o nome e a
 /// função, somada ao prompt de sistema.
@@ -223,6 +227,12 @@ pub struct TeamsView {
     /// (ou se falhar) a fila vale só nesta execução.
     file: Option<PathBuf>,
     store: Option<ChatHistory>,
+    /// As execuções do `terra send` feitas pelos bots desde que a aba abriu:
+    /// são os subagentes que aparecem sob o bot que mandou.
+    runs: Vec<Run>,
+    runs_read: Option<std::time::Instant>,
+    /// Quando a aba abriu (segundos Unix).
+    opened: u64,
 }
 
 impl TeamsView {
@@ -233,6 +243,7 @@ impl TeamsView {
             return;
         }
         // O Geral não fala com o agente; o provedor é só para o painel.
+        self.opened = now();
         self.geral = Chat::connect(settings);
         self.geral.set_relay();
         self.members = BOTS
@@ -241,6 +252,8 @@ impl TeamsView {
                 let mut chat = Chat::connect(&settings.for_team_bot(bot.id));
                 chat.set_role_prompt(&format!("{TEAM}\n\n{}", bot.prompt));
                 chat.set_extensions(extensions.clone());
+                // O `terra send` de dentro do bot manda com o id dele.
+                chat.set_agent_name(bot.id);
                 Member {
                     chat,
                     in_geral: false,
@@ -398,6 +411,15 @@ impl TeamsView {
     /// ao Diretor a mensagem do Geral, passa as tarefas dele aos bots e as
     /// respostas dos bots de volta. Retorna se uma resposta terminou.
     pub fn tick(&mut self) -> bool {
+        if !self.members.is_empty() && self.runs_read.is_none_or(|t| t.elapsed() >= RUNS_EVERY) {
+            self.runs_read = Some(std::time::Instant::now());
+            if let Ok(endpoint) = crate::hub::endpoint::Endpoint::current() {
+                self.runs = run::list(&endpoint.home)
+                    .into_iter()
+                    .filter(|r| r.created >= self.opened)
+                    .collect();
+            }
+        }
         self.geral.tick();
         if let Some(message) = self.geral.take_relayed() {
             self.inbox.clear();
@@ -594,7 +616,7 @@ impl TeamsView {
         names
             .enumerate()
             .filter(|(i, _)| !self.is_off(*i))
-            .map(|(i, name)| {
+            .flat_map(|(i, name)| {
                 let member = i.checked_sub(1).and_then(|i| self.members.get(i));
                 let chat = member.map(|m| &m.chat);
                 let queued = member.map_or(0, |m| m.queue.len());
@@ -622,7 +644,51 @@ impl TeamsView {
                 if queued > 0 {
                     line.push(Span::styled(format!(" fila {queued}"), theme::muted()));
                 }
-                Line::from(line)
+                std::iter::once(Line::from(line))
+                    .chain(self.subagent_lines(i.checked_sub(1)))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Os subagentes do bot `bot` (índice em [`BOTS`]), indentados embaixo
+    /// dele com o status: os nativos do turno e as execuções do `terra send`.
+    fn subagent_lines(&self, bot: Option<usize>) -> Vec<Line<'static>> {
+        let Some(bot) = bot else { return Vec::new() };
+        let native = self.members.get(bot).into_iter().flat_map(|m| {
+            m.chat
+                .subagents()
+                .iter()
+                .map(|(_, note, status)| (note.clone(), status.clone()))
+        });
+        let sent = self
+            .runs
+            .iter()
+            .filter(|r| r.from == BOTS[bot].id)
+            .map(|r| {
+                let status = match r.state {
+                    RunState::Queued => "na fila",
+                    RunState::Running => "rodando",
+                    RunState::Done => "concluído",
+                    RunState::Failed => "falhou",
+                    RunState::Timeout => "tempo",
+                    RunState::Rejected => "recusado",
+                };
+                (r.agent.clone(), status.to_string())
+            });
+        native
+            .chain(sent)
+            .map(|(note, status)| {
+                let note: String = note.chars().take(14).collect();
+                let style = match status.as_str() {
+                    "falhou" | "recusado" | "tempo" => theme::variant(Variant::Danger),
+                    "concluído" => theme::variant(Variant::Success),
+                    _ => theme::muted(),
+                };
+                Line::from(vec![
+                    Span::styled(format!("    └ {note} "), theme::text()),
+                    Span::styled(status, style),
+                ])
             })
             .collect()
     }
@@ -882,5 +948,45 @@ mod tests {
         view.tick();
         assert!(sent[bot].borrow()[1].0.ends_with("segundo"));
         assert!(view.members[bot].queue.is_empty());
+    }
+
+    #[test]
+    fn o_subagente_aparece_sob_o_bot_que_o_criou() {
+        let (mut view, _) = team("ok");
+        let sub = AgentEvent::Subagent {
+            id: "a1".into(),
+            note: "achar o bug".into(),
+            status: "rodando".into(),
+        };
+        view.members[1].chat = fake_chat(true, vec![sub, done(10)]).0;
+        view.members[1].chat.submit("x");
+        view.members[1].chat.tick();
+        view.runs.push(Run {
+            id: "r1".into(),
+            agent: "terra-dev".into(),
+            message: "m1".into(),
+            from: BOTS[1].id.into(),
+            level: 1,
+            hops: 1,
+            note: Default::default(),
+            state: RunState::Done,
+            created: 0,
+            started: None,
+            finished: None,
+            provider: "claude".into(),
+            model: None,
+            usage: None,
+            error: None,
+            summary: None,
+        });
+        let text: Vec<String> = view
+            .sidebar()
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect();
+        assert!(text[2].ends_with(BOTS[1].name));
+        assert!(text[3].contains("└ achar o bug rodando"));
+        assert!(text[4].contains("└ terra-dev concluído"));
+        assert!(text[5].ends_with(BOTS[2].name));
     }
 }
