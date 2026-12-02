@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.56] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: bot Docs, que escreve e mantém a documentação em `/docs` (arquitetura, padrões, regras, requisitos, controllers e modelos de banco), sob demanda ou quando entra funcionalidade nova (#158).
+
 ## [0.14.55] - 2026-12-02
 
 ### Documentação
