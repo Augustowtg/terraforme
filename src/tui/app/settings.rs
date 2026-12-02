@@ -64,6 +64,7 @@ impl App {
         for tab in &mut self.chats {
             tab.chat.set_extensions(contribution.clone());
         }
+        self.teams.set_extensions(&contribution);
         self.chat.set_extensions(contribution);
         for warning in warnings {
             self.chat.warn(format!("Extensão {warning}"));
@@ -84,9 +85,23 @@ impl App {
         } else {
             Vec::new()
         };
+        // Os modelos do provedor do bot da seção Teams em foco.
+        let team_bot = self.config_view.team_bot();
+        let team_provider = self
+            .settings
+            .teams
+            .get(crate::tui::teams::BOTS[team_bot].id)
+            .and_then(|b| b.provider.as_deref())
+            .filter(|id| Some(*id) != self.chat.provider_id());
+        let team_models = match team_provider {
+            Some(id) => adapters::select(Some(id)).models(),
+            None => self.chat.model_options(),
+        };
         config::Choices {
             subagent_other,
             subagent_models,
+            team_bot,
+            team_models,
             providers: self.providers.clone(),
             provider: self.chat.provider_id().map(str::to_string),
             accounts: self
@@ -163,6 +178,7 @@ impl App {
         for tab in &mut self.chats {
             tab.chat.apply_settings(&self.settings, Some(previous));
         }
+        self.teams.apply_settings(&self.settings, previous);
         // Outra conta (ou provedor): as extensões passam a ser as dela.
         if self.settings.account != previous.account
             || self.chat.provider_id() != provider.as_deref()

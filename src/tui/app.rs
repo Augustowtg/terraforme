@@ -24,6 +24,7 @@ use super::chat::Chat;
 use super::config::ConfigView;
 use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
+use super::teams::TeamsView;
 use super::term::Term;
 use super::terraforme::TerraformeView;
 use super::update::UpdateView;
@@ -45,6 +46,8 @@ pub enum Tab {
     Chat,
     /// O agente que vai orquestrar o terra (por enquanto, só o input).
     Terraforme,
+    /// Os bots com uma função cada e o chat Geral.
+    Teams,
     /// Só com uma versão nova do terra no GitHub.
     Atualizacao,
     Consumo,
@@ -55,9 +58,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    const ALL: [Tab; 8] = [
         Tab::Chat,
         Tab::Terraforme,
+        Tab::Teams,
         Tab::Atualizacao,
         Tab::Consumo,
         Tab::Extensoes,
@@ -69,6 +73,7 @@ impl Tab {
         match self {
             Tab::Chat => "Chat",
             Tab::Terraforme => "Terraforme",
+            Tab::Teams => "Teams",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
             Tab::Extensoes => "Extensões",
@@ -180,6 +185,8 @@ pub struct App {
     config_view: ConfigView,
     /// A aba Terraforme, com o input do agente orquestrador.
     terraforme: TerraformeView,
+    /// A aba Teams, com os bots e o chat Geral.
+    teams: TeamsView,
     usage: UsageView,
     /// O consumo da sessão, para a barra de consumo do chat.
     session_usage: SessionUsage,
@@ -390,13 +397,17 @@ impl App {
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
         self.terraforme.tick(self.tab == Tab::Terraforme);
-        let mut turn_finished = self.chat.take_turn_finished();
+        if self.tab == Tab::Teams {
+            self.teams.open(&self.settings, self.chat.extensions());
+        }
+        let mut turn_finished = self.chat.take_turn_finished() | self.teams.tick();
         for tab in &mut self.chats {
             tab.chat.tick();
             turn_finished |= tab.chat.take_turn_finished();
         }
         let total = self.closed_tokens
             + self.chat.tokens_used()
+            + self.teams.tokens_used()
             + self.chats.iter().map(|c| c.chat.tokens_used()).sum::<u64>();
         let total = self.settings.usage.total_visible.then_some(total);
         self.chat.workspace_tokens = total;
