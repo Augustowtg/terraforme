@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.46] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: a bolinha de cada bot na sidebar vira um símbolo de uma cor só do que ele faz (☼ pensando, ⚒ planejando e desenvolvendo, ✎ respondendo), verde rodando, amarelo com pedido e cinza ● parado (#144).
+
 ## [0.14.45] - 2026-12-02
 
 ### Adicionado
