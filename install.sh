@@ -30,7 +30,7 @@ esac
 # Sem release, fica a main.
 latest_release() {
   local url
-  url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  url="$(curl -fsSLI --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
   case "$url" in
     */releases/tag/*) echo "${url##*/}" ;;
     *) echo "main" ;;
@@ -43,15 +43,31 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Baixando o terraforme ($REF) de github.com/$REPO..."
-curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" | tar -xz -C "$tmp" --strip-components=1
+curl -fsSL --connect-timeout 15 --max-time 300 "https://codeload.github.com/$REPO/tar.gz/$REF" | tar -xz -C "$tmp" --strip-components=1
 
 # O binário compilado da release, se a tag tiver um para este sistema; sem
 # ele, o instalador compila com o cargo o código baixado (--dev).
-if [ -n "$asset" ] && curl -fsSL -o "$tmp/$asset" "https://github.com/$REPO/releases/download/$REF/$asset" 2>/dev/null; then
+reason=""
+if [ -z "$asset" ]; then
+  reason="arquitetura sem binário na release ($(uname -m))"
+else
+  rc=0
+  code="$(curl -sL --connect-timeout 15 --max-time 300 -o "$tmp/$asset" -w '%{http_code}' "https://github.com/$REPO/releases/download/$REF/$asset")" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    reason="falha no download do binário (curl código $rc)"
+  elif [ "$code" = "404" ]; then
+    reason="asset $asset ausente na release $REF"
+  elif [ "$code" != "200" ]; then
+    reason="falha no download do binário (HTTP $code)"
+  fi
+fi
+if [ -z "$reason" ]; then
   export TERRAFORME_BIN="$tmp/$asset"
   echo "Usando o binário compilado da release $REF."
 else
   [ -z "$asset" ] || rm -f "$tmp/$asset"
+  echo "aviso: sem o binário da release, vai compilar com o cargo: $reason." >&2
+  export TERRAFORME_FALLBACK_REASON="$reason"
   set -- "$@" --dev
 fi
 

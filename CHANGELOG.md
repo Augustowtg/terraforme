@@ -4,6 +4,17 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.42] - 2026-12-01
+
+### Adicionado
+
+- Instalador do Linux: a tela mostra o caminho do log (para o `tail -f`) e, em cada passo, o que está rodando e há quanto tempo (baixando o binário, compilando com o cargo, instalando o graphify etc.); o log ganha a hora de início e o tempo de cada passo (#132).
+- Instalador: quando cai na compilação com o cargo, avisa o motivo (asset ausente na release, arquitetura sem binário ou falha no download), que o `2>/dev/null` escondia (#132).
+
+### Alterado
+
+- Instalador: todos os `curl` ganham `--connect-timeout` e `--max-time`, para não travar numa rede parada (#132).
+
 ## [0.14.41] - 2026-12-01
 
 ### Adicionado
