@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.55] - 2026-12-02
+
+### Documentação
+
+- README com as abas Teams e Atualização e a seção da aba Teams (#165).
+
 ## [0.14.54] - 2026-12-02
 
 ### Corrigido
