@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.50] - 2026-12-02
+
+### Corrigido
+
+- Chamar outro modelo derrubava o run do agente que já estava aberto, e o início falhava com `linking the managed native session; the agent was not started` / `409 Conflict: managed run is not active`: todos os provedores usavam o mesmo workstream do ai-memory, que só deixa um run ativo por workstream, e o `--force-unlock` do segundo expirava o do primeiro. Cada provedor passa a ter o seu (`terra-claude`, `terra-antigravity`, `terra-opencode`), criado na primeira vez; a memória (páginas e wiki) segue compartilhada (#153).
+
 ## [0.14.49] - 2026-12-02
 
 ### Adicionado

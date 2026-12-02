@@ -57,11 +57,30 @@ pub struct Launcher {
     /// Vão antes do [`Launcher::HARNESS`] numa conversa nova (ex.: o
     /// `--fresh` do `ai-memory run`, que sem ele retoma a última sessão).
     pub fresh: Vec<String>,
+    /// Roda antes de cada início, sem mostrar nada e sem olhar o resultado
+    /// (ex.: criar o workstream do provedor, que falha se ele já existe).
+    /// Vale o mesmo que nos `args`, menos o [`Launcher::BIN`].
+    pub create: Vec<String>,
 }
 
 impl Launcher {
     pub const HARNESS: &'static str = "{harness}";
     pub const BIN: &'static str = "{bin}";
+    /// Vira `terra-<provedor>`: um workstream por provedor, porque o
+    /// `ai-memory` só deixa um run ativo por workstream.
+    pub const WORKSTREAM: &'static str = "{workstream}";
+
+    /// O comando de [`Launcher::create`] para o provedor `harness`.
+    pub fn create_line(&self, harness: &str) -> Vec<String> {
+        self.create
+            .iter()
+            .map(|arg| match arg.as_str() {
+                Self::HARNESS => harness.to_string(),
+                Self::WORKSTREAM => format!("terra-{harness}"),
+                _ => arg.clone(),
+            })
+            .collect()
+    }
 
     /// Inicia o agente sozinho (cita o [`Launcher::HARNESS`]).
     pub fn starts_agent(&self) -> bool {
@@ -110,6 +129,7 @@ impl Contribution {
                         line.push(harness.to_string());
                     }
                     Launcher::BIN => line.push(bin.to_string()),
+                    Launcher::WORKSTREAM => line.push(format!("terra-{harness}")),
                     _ => line.push(arg.clone()),
                 }
             }
@@ -200,16 +220,27 @@ mod tests {
             program: "rtk".into(),
             args: Vec::new(),
             fresh: vec!["--never".into()],
+            create: Vec::new(),
         }
     }
 
     fn ai_memory() -> Launcher {
         Launcher {
             program: "ai-memory".into(),
-            args: ["run", "--executable", Launcher::BIN, Launcher::HARNESS]
+            args: [
+                "run",
+                "--workstream",
+                Launcher::WORKSTREAM,
+                "--executable",
+                Launcher::BIN,
+                Launcher::HARNESS,
+            ]
+            .map(str::to_string)
+            .to_vec(),
+            fresh: vec!["--fresh".into()],
+            create: ["run", "--new", Launcher::WORKSTREAM, Launcher::HARNESS]
                 .map(str::to_string)
                 .to_vec(),
-            fresh: vec!["--fresh".into()],
         }
     }
 
@@ -235,7 +266,23 @@ mod tests {
     fn a_starter_runs_the_agent_by_its_harness() {
         assert_eq!(
             line(vec![ai_memory()]),
-            ["ai-memory", "run", "--executable", "/bin/claude", "claude"]
+            [
+                "ai-memory",
+                "run",
+                "--workstream",
+                "terra-claude",
+                "--executable",
+                "/bin/claude",
+                "claude"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_workstream_is_created_for_the_provider() {
+        assert_eq!(
+            ai_memory().create_line("claude"),
+            ["run", "--new", "terra-claude", "claude"]
         );
     }
 
@@ -245,6 +292,8 @@ mod tests {
             "rtk",
             "ai-memory",
             "run",
+            "--workstream",
+            "terra-claude",
             "--executable",
             "/bin/claude",
             "claude",
@@ -265,6 +314,8 @@ mod tests {
                 "rtk",
                 "ai-memory",
                 "run",
+                "--workstream",
+                "terra-claude",
                 "--executable",
                 "/bin/claude",
                 "--fresh",
