@@ -172,6 +172,8 @@ pub struct Chat {
     /// A resposta acabou no limite de uso: quando mandar o `continue`
     /// (segundos Unix). Uma mensagem do usuário antes disso cancela.
     resume_at: Option<i64>,
+    /// A resposta foi interrompida desde a última [`Chat::take_cancelled`].
+    cancelled: bool,
 }
 
 /// O provedor de uma aba de execução: o nome e como ele mostra os modelos.
@@ -238,6 +240,7 @@ impl Default for Chat {
             relay: false,
             relayed: None,
             resume_at: None,
+            cancelled: false,
         }
     }
 }
@@ -435,6 +438,11 @@ impl Chat {
     /// [`permission::Prompts::summary`]).
     pub fn pending_request(&self) -> Option<String> {
         self.prompts.summary()
+    }
+
+    /// A resposta foi interrompida desde a última chamada.
+    pub fn take_cancelled(&mut self) -> bool {
+        std::mem::take(&mut self.cancelled)
     }
 
     pub fn tokens_used(&self) -> u64 {

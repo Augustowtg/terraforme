@@ -10,6 +10,9 @@
 //! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
 //! Configurações.
 
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -19,6 +22,7 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 use super::chat::{Chat, compact_count};
 use super::history::Entry;
 use crate::agent::UsageWindow;
+use crate::db::history::ChatHistory;
 use crate::extension::Contribution;
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
@@ -27,7 +31,7 @@ pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
 /// O nome do chat que fala com todos os bots.
 const GERAL: &str = "Geral";
 /// Largura da barra lateral.
-const SIDEBAR_WIDTH: u16 = 22;
+const SIDEBAR_WIDTH: u16 = 26;
 
 /// Um bot da aba Teams: o id (o que fica salvo na Config), o nome e a
 /// função, somada ao prompt de sistema.
@@ -201,6 +205,9 @@ struct Member {
     from_director: bool,
     /// Desativado nas Configurações: não trabalha nem recebe mensagens.
     disabled: bool,
+    /// Os prompts que esperam o bot terminar: o id no banco (0 se não foi
+    /// salvo), o prompt e se a resposta volta ao Diretor.
+    queue: VecDeque<(i64, String, bool)>,
 }
 
 #[derive(Default)]
@@ -212,6 +219,10 @@ pub struct TeamsView {
     selected: usize,
     /// As respostas dos bots que o Diretor ainda não leu (o bot e o texto).
     inbox: Vec<(usize, String)>,
+    /// O banco do workspace, onde fica a fila de prompts dos bots; sem ele
+    /// (ou se falhar) a fila vale só nesta execução.
+    file: Option<PathBuf>,
+    store: Option<ChatHistory>,
 }
 
 impl TeamsView {
@@ -235,9 +246,105 @@ impl TeamsView {
                     in_geral: false,
                     from_director: false,
                     disabled: settings.teams.get(bot.id).is_some_and(|b| b.disabled),
+                    queue: VecDeque::new(),
                 }
             })
             .collect();
+        self.load_queue();
+    }
+
+    pub fn set_history_file(&mut self, file: PathBuf) {
+        self.file = Some(file);
+    }
+
+    /// Abre o banco na primeira vez; se não abrir, avisa no Geral e a fila
+    /// passa a valer só nesta execução.
+    fn store(&mut self) -> Option<&mut ChatHistory> {
+        if self.store.is_none() {
+            let file = self.file.clone()?;
+            match ChatHistory::open(&file) {
+                Ok(store) => self.store = Some(store),
+                Err(err) => {
+                    self.file = None;
+                    self.geral.post(Entry::Error(format!(
+                        "A fila dos bots não será salva: {err:#}"
+                    )));
+                    return None;
+                }
+            }
+        }
+        self.store.as_mut()
+    }
+
+    /// Roda `op` no banco; um erro vai para o Geral.
+    fn persist<T>(&mut self, op: impl FnOnce(&ChatHistory) -> anyhow::Result<T>) -> Option<T> {
+        let store = self.store()?;
+        match op(store) {
+            Ok(value) => Some(value),
+            Err(err) => {
+                self.geral.post(Entry::Error(format!(
+                    "A fila dos bots não foi salva: {err:#}"
+                )));
+                None
+            }
+        }
+    }
+
+    /// Traz do banco os prompts que ficaram na fila na execução anterior
+    /// (a volta ao Diretor não é salva: eles voltam como mensagens comuns).
+    fn load_queue(&mut self) {
+        let Some(rows) = self.persist(|s| s.queue()) else {
+            return;
+        };
+        for (id, bot, prompt) in rows {
+            if let Some(i) = BOTS.iter().position(|b| b.id == bot) {
+                self.members[i].queue.push_back((id, prompt, false));
+            }
+        }
+    }
+
+    /// Põe `prompt` no fim da fila do bot `i`.
+    fn enqueue(&mut self, i: usize, prompt: String, from_director: bool) {
+        let id = self
+            .persist(|s| s.queue_add(BOTS[i].id, &prompt))
+            .unwrap_or(0);
+        self.members[i].queue.push_back((id, prompt, from_director));
+    }
+
+    fn clear_queue(&mut self, i: usize) {
+        if !self.members[i].queue.is_empty() {
+            self.members[i].queue.clear();
+            self.persist(|s| s.queue_clear(BOTS[i].id));
+        }
+    }
+
+    /// Com o bot `i` livre, roda o próximo prompt da fila dele.
+    fn start_next(&mut self, i: usize) {
+        let member = &mut self.members[i];
+        if member.chat.is_running() || member.disabled {
+            return;
+        }
+        let Some((id, prompt, from_director)) = member.queue.pop_front() else {
+            return;
+        };
+        if id != 0 {
+            self.persist(|s| s.queue_remove(id));
+        }
+        self.run(i, &prompt, from_director);
+    }
+
+    /// Roda `prompt` no bot `i`, que está livre.
+    fn run(&mut self, i: usize, prompt: &str, from_director: bool) {
+        let member = &mut self.members[i];
+        member.chat.submit(prompt);
+        member.in_geral = member.chat.is_running();
+        member.from_director = from_director && member.in_geral;
+        if !member.in_geral {
+            self.geral.post(Entry::Error(format!(
+                "{} não recebeu: veja o chat dele.",
+                BOTS[i].name
+            )));
+        }
     }
 
     /// As configurações mudaram: cada bot pega o provedor e o modelo dele.
@@ -304,8 +411,12 @@ impl TeamsView {
         }
         let mut finished = false;
         let mut replies = Vec::new();
+        let mut cancelled = Vec::new();
         for (i, member) in self.members.iter_mut().enumerate() {
             member.chat.tick();
+            if member.chat.take_cancelled() {
+                cancelled.push(i);
+            }
             let done = member.chat.take_turn_finished();
             finished |= done;
             if member.in_geral && !member.chat.is_running() {
@@ -328,6 +439,12 @@ impl TeamsView {
             } else if from_director {
                 self.inbox.push((i, reply));
             }
+        }
+        for i in cancelled {
+            self.clear_queue(i);
+        }
+        for i in 0..self.members.len() {
+            self.start_next(i);
         }
         // O Diretor lê as respostas dos bots quando termina o que está fazendo.
         if !self.inbox.is_empty() && !self.members[DIRETOR].chat.is_running() {
@@ -374,20 +491,15 @@ impl TeamsView {
         } else {
             prompt.to_string()
         };
-        if member.chat.is_running() {
+        if member.chat.is_running() || !member.queue.is_empty() {
+            self.enqueue(i, prompt, from_director);
+            let n = self.members[i].queue.len();
             self.geral.post(Entry::Info(format!(
-                "{name} está respondendo e não recebeu a mensagem."
+                "{name} está ocupado: a mensagem entrou na fila ({n})."
             )));
             return;
         }
-        member.chat.submit(&prompt);
-        member.in_geral = member.chat.is_running();
-        member.from_director = from_director && member.in_geral;
-        if !member.in_geral {
-            self.geral.post(Entry::Error(format!(
-                "{name} não recebeu: veja o chat dele."
-            )));
-        }
+        self.run(i, &prompt, from_director);
     }
 
     /// Para todos os bots que estão respondendo.
@@ -395,6 +507,9 @@ impl TeamsView {
         self.inbox.clear();
         for member in &mut self.members {
             member.chat.stop();
+        }
+        for i in 0..self.members.len() {
+            self.clear_queue(i);
         }
     }
 
@@ -480,10 +595,9 @@ impl TeamsView {
             .enumerate()
             .filter(|(i, _)| !self.is_off(*i))
             .map(|(i, name)| {
-                let chat = i
-                    .checked_sub(1)
-                    .and_then(|i| self.members.get(i))
-                    .map(|m| &m.chat);
+                let member = i.checked_sub(1).and_then(|i| self.members.get(i));
+                let chat = member.map(|m| &m.chat);
+                let queued = member.map_or(0, |m| m.queue.len());
                 let dot = match chat {
                     Some(c) if c.pending_request().is_some() => theme::variant(Variant::Warning),
                     Some(c) if c.is_running() => theme::variant(Variant::Success),
@@ -500,11 +614,15 @@ impl TeamsView {
                 } else {
                     theme::text()
                 };
-                Line::from(vec![
+                let mut line = vec![
                     Span::styled(format!("{marker} "), style),
                     Span::styled(format!("{} ", symbol), dot),
                     Span::styled(name.to_string(), style),
-                ])
+                ];
+                if queued > 0 {
+                    line.push(Span::styled(format!(" fila {queued}"), theme::muted()));
+                }
+                Line::from(line)
             })
             .collect()
     }
@@ -569,6 +687,7 @@ mod tests {
                     in_geral: false,
                     from_director: false,
                     disabled: false,
+                    queue: VecDeque::new(),
                 };
                 (member, sent)
             })
@@ -739,5 +858,29 @@ mod tests {
         let buf = terminal.backend().buffer();
         let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
         assert!(row.contains("58% restantes"), "{row}");
+    }
+
+    #[test]
+    fn prompt_para_bot_ocupado_entra_na_fila_e_volta_do_banco() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("w.sql");
+        let (mut view, sent) = team("feito");
+        view.set_history_file(file.clone());
+        let bot = DIRETOR + 1;
+        view.send(bot, "primeiro", false);
+        view.send(bot, "segundo", false);
+        assert_eq!(view.members[bot].queue.len(), 1);
+        assert_eq!(sent[bot].borrow().len(), 1);
+
+        // Reaberto, o terra lê a fila de volta do banco.
+        let (mut reopened, _) = team("feito");
+        reopened.set_history_file(file);
+        reopened.load_queue();
+        assert!(reopened.members[bot].queue[0].1.ends_with("segundo"));
+
+        // Terminado o primeiro, o próximo da fila roda sozinho.
+        view.tick();
+        assert!(sent[bot].borrow()[1].0.ends_with("segundo"));
+        assert!(view.members[bot].queue.is_empty());
     }
 }

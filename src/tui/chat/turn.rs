@@ -320,6 +320,7 @@ impl Chat {
     /// Interrompe a resposta em andamento (soltar a sessão a encerra).
     pub(super) fn cancel(&mut self) {
         self.run = None;
+        self.cancelled = true;
         self.turn_spent = (0, 0);
         self.prompts.clear();
         self.allowed.clear();

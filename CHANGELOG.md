@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.61] - 2026-12-03
+
+### Adicionado
+
+- Aba Teams: mensagem para um bot que está respondendo entra na fila dele, em vez de ser descartada; a fila aparece na lista (`fila N`), é salva no banco do workspace (sobrevive a fechar o terra) e é esvaziada quando a resposta é interrompida (Alt+S) (#134).
+
 ## [0.14.60] - 2026-12-02
 
 ### Adicionado
