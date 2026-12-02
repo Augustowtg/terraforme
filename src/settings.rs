@@ -268,7 +268,15 @@ pub struct TeamBot {
     pub disabled: bool,
 }
 
+/// A chave em `teams` da aba Docs (não é um bot): `disabled` esconde a aba.
+pub const DOCS_TAB: &str = "aba-docs";
+
 impl AgentSettings {
+    /// A aba Docs está desativada.
+    pub fn docs_tab_off(&self) -> bool {
+        self.teams.get(DOCS_TAB).is_some_and(|b| b.disabled)
+    }
+
     /// As configurações do bot `id` da aba Teams: as do chat com o provedor
     /// e o modelo dele. Com outro provedor, a conta e o esforço do chat não
     /// valem (são ids do provedor do chat).

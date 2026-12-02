@@ -13,8 +13,8 @@ use crate::hub::client::{Monitor, Reporter};
 use crate::theme;
 use crate::tui::extensions;
 use crate::tui::orchestrator as orchestrator_tab;
-use crate::tui::teams;
 use crate::tui::update;
+use crate::tui::{docs, teams};
 
 const QUIT_LABEL: &str = " Sair ";
 const TAB_GAP: &str = " ";
@@ -58,6 +58,7 @@ impl App {
             Focus::Tabs if self.tab == Tab::Extensoes => extensions::HELP.into(),
             Focus::Tabs if self.tab == Tab::Orquestrador => self.orchestrator_view.help().into(),
             Focus::Tabs if self.tab == Tab::Consumo => self.usage.help().into(),
+            Focus::Tabs if self.tab == Tab::Docs => docs::HELP.into(),
             Focus::Tabs if self.tab == Tab::Atualizacao => update::HELP.into(),
             Focus::Tabs => HELP.into(),
             Focus::Quit => HELP_QUIT.into(),
@@ -91,7 +92,7 @@ impl App {
         let mut spans = Vec::new();
         let tabs = Tab::ALL
             .into_iter()
-            .filter(|tab| tab.visible(self.update_view.available()));
+            .filter(|tab| tab.visible(self.update_view.available(), self.docs_on()));
         for (i, tab) in tabs.enumerate() {
             if i > 0 {
                 spans.push(Span::raw(TAB_GAP));
@@ -177,6 +178,10 @@ impl App {
         }
         if self.tab == Tab::Teams {
             self.teams.draw(frame, area);
+            return;
+        }
+        if self.tab == Tab::Docs {
+            self.docs.draw(frame, area);
             return;
         }
         if self.tab == Tab::Config {

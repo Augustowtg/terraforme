@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.57] - 2026-12-02
+
+### Adicionado
+
+- Aba Docs, ao lado da Teams: lista as pastas e os `.md` de `docs/` e mostra o markdown renderizado; pode ser ativada ou desativada na Configurações (#159).
+
 ## [0.14.56] - 2026-12-02
 
 ### Adicionado

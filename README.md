@@ -80,7 +80,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | Comando | O que faz |
 | --- | --- |
 | `terra --version` | Mostra a versão |
-| `terra cli` | Abre a interface com as abas Chat, Teams, Atualização (só com versão nova), Consumo, Extensões, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
+| `terra cli` | Abre a interface com as abas Chat, Teams, Docs, Atualização (só com versão nova), Consumo, Extensões, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
 | `terra workspace` | Lista Recentes e Salvos; `Enter` entra no diretório escolhido |
 | `terra workspace --list` | Só imprime os salvos e os recentes, sem abrir a lista; `--json` para scripts |
 | `terra workspace --save` | Salva o diretório atual como workspace |
@@ -98,7 +98,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 | Tecla | Ação |
 | --- | --- |
-| `Tab` | Troca de aba (Chat, Teams, Atualização — só com versão nova —, Consumo, Extensões, Orquestrador e Configurações) |
+| `Tab` | Troca de aba (Chat, Teams, Docs, Atualização — só com versão nova —, Consumo, Extensões, Orquestrador e Configurações) |
 | `i` / `a` (aba Chat) | Entra no modo INSERT da caixa de mensagem |
 | `Enter` (escrevendo) | Envia a mensagem ao Claude |
 | `↑` / `↓` (escrevendo) | Mostram as mensagens já enviadas (as 10 últimas guardadas no workspace, de execuções anteriores, e as desta execução), da mais nova para a mais antiga. Com o texto em várias linhas, primeiro andam entre as linhas. Depois da mais nova, o `↓` volta ao que estava sendo escrito |
@@ -119,6 +119,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `↑` / `↓` (aba Extensões) | Escolhem a extensão; `r` atualiza o relatório dela |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
 | `Alt+S` (aba Teams) | Para todos os bots |
+| `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` rolam o documento |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` instala a versão nova; `↑`/`↓` rolam as notas |
 | `Shift+Tab` (aba Configurações) | Alterna entre a seção Agente e a seção Extensões |
 | `Espaço` (aba Configurações, Extensões) | Passa a extensão em foco de inativa para ativa nesta conta, usar sempre e inativa de novo; `←`/`→` trocam de página |
@@ -135,6 +136,10 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 ### Aba Teams
 
 Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O provedor, o modelo e se o bot está ativo (os desativados não são chamados) ficam na seção **Teams** da aba Configurações.
+
+### Aba Docs
+
+Ao lado da Teams: à esquerda a lista de `docs/` (pastas com 📁 e arquivos `.md` com 📄) e à direita o `.md` aberto, em markdown. Liga e desliga no campo **Aba Docs** da seção **Teams** da aba Configurações (vem ligada).
 
 ### Aba Atualização
 
@@ -229,7 +234,7 @@ Embaixo do Contexto, também separada por uma linha, fica a seção **Consumo**,
 
 À direita da seção Agente (embaixo, em telas com pouca largura), a seção **Extensões** lista as extensões no estilo da lista de modelos do `/model` (`1. RTK - descrição`), com `[x]` nas ativas nesta conta e `[*]` nas de usar sempre, 5 por página (`‹ Página 1/1 ›`). `Shift+Tab` leva o foco do Agente para as Extensões e de volta; nelas, `↑`/`↓` escolhem, `←`/`→` trocam de página e `Espaço` (ou `Enter`) passa a extensão de inativa para **ativa nesta conta**, **usar sempre** e inativa de novo. Embaixo da lista ficam a versão, se está ativa e o link da extensão em foco. Uma extensão que não está instalada aparece como **indisponível** (`(indisponível)` na lista e `indisponível (não instalada)` embaixo) e não pode ser ativada. As extensões são da conta do agente (o provedor e a conta da seção Agente), valem em todos os workspaces e ficam no banco (`~/.terraforme/terra.sqlite`); as de usar sempre continuam ativas ao trocar de conta. Valem a partir da próxima mensagem. Na primeira vez de uma conta, ela começa com as que estavam em `extensions.enabled` no `config.json` do workspace (de antes da v0.8.28).
 
-A seção **Teams** escolhe, para cada bot (`←`/`→` no **Bot** trocam de bot), se ele está **Ativo**, o provedor e o modelo. Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
+A seção **Teams** escolhe, para cada bot (`←`/`→` no **Bot** trocam de bot), se ele está **Ativo**, o provedor e o modelo; o campo **Aba Docs** liga ou desliga a aba Docs. Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
 
 ### Aba Orquestrador
 
@@ -386,6 +391,7 @@ src/
     ├── orchestrator.rs   # aba Orquestrador: despachos, sessões, configuração e custos de hoje
     ├── extensions.rs     # aba Extensões: relatório de cada extensão
     ├── teams.rs          # aba Teams: bots e chat Geral
+    ├── docs.rs           # aba Docs: lista de docs/ e visualizador de .md
     ├── update.rs         # aba Atualização: aviso de versão nova
     ├── widgets.rs → widgets/badge.rs, widgets/popup.rs
     └── chat.rs           # aba Chat: liga o adapter, histórico, input e badges

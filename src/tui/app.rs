@@ -22,6 +22,7 @@ use std::path::PathBuf;
 
 use super::chat::Chat;
 use super::config::ConfigView;
+use super::docs::DocsView;
 use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
 use super::teams::TeamsView;
@@ -45,6 +46,8 @@ pub enum Tab {
     Chat,
     /// Os bots com uma função cada e o chat Geral.
     Teams,
+    /// A documentação em markdown de `/docs`; liga na Configurações.
+    Docs,
     /// Só com uma versão nova do terra no GitHub.
     Atualizacao,
     Consumo,
@@ -55,9 +58,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    const ALL: [Tab; 8] = [
         Tab::Chat,
         Tab::Teams,
+        Tab::Docs,
         Tab::Atualizacao,
         Tab::Consumo,
         Tab::Extensoes,
@@ -69,6 +73,7 @@ impl Tab {
         match self {
             Tab::Chat => "Chat",
             Tab::Teams => "Teams",
+            Tab::Docs => "Docs",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
             Tab::Extensoes => "Extensões",
@@ -78,18 +83,19 @@ impl Tab {
     }
 
     /// Próxima aba, voltando para a primeira depois da última. A aba
-    /// Atualização só entra com versão nova (`update`).
-    fn next(self, update: bool) -> Tab {
+    /// Atualização só entra com versão nova (`update`) e a Docs, ligada (`docs`).
+    fn next(self, update: bool, docs: bool) -> Tab {
         let next = Self::ALL[(self as usize + 1) % Self::ALL.len()];
-        if !next.visible(update) {
-            return next.next(update);
+        if !next.visible(update, docs) {
+            return next.next(update, docs);
         }
         next
     }
 
-    fn visible(self, update: bool) -> bool {
+    fn visible(self, update: bool, docs: bool) -> bool {
         match self {
             Tab::Atualizacao => update,
+            Tab::Docs => docs,
             _ => true,
         }
     }
@@ -180,6 +186,8 @@ pub struct App {
     config_view: ConfigView,
     /// A aba Teams, com os bots e o chat Geral.
     teams: TeamsView,
+    /// A aba Docs, com as páginas de `/docs`.
+    docs: DocsView,
     usage: UsageView,
     /// O consumo da sessão, para a barra de consumo do chat.
     session_usage: SessionUsage,
@@ -223,6 +231,11 @@ pub struct App {
 }
 
 impl App {
+    /// A aba Docs está ligada na Configurações.
+    fn docs_on(&self) -> bool {
+        !self.settings.docs_tab_off()
+    }
+
     /// Tela principal com o chat ligado ao provedor disponível e as
     /// configurações do workspace `name`, em `dir`, lidas dos arquivos
     /// `files` (sem eles, o padrão do router) e salvas neles.
@@ -389,6 +402,9 @@ impl App {
         let caps_lock = keyboard::caps_lock().unwrap_or(false);
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
+        if self.tab == Tab::Docs {
+            self.docs.open();
+        }
         if self.tab == Tab::Teams {
             self.teams.open(&self.settings, self.chat.extensions());
         }
