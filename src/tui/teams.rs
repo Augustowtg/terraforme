@@ -245,6 +245,9 @@ impl TeamsView {
                 Some(&previous.for_team_bot(bot.id)),
             );
         }
+        if self.is_off(self.selected) {
+            self.selected = 0;
+        }
     }
 
     pub fn set_extensions(&mut self, extensions: &Contribution) {
@@ -403,14 +406,13 @@ impl TeamsView {
     /// chat na tela. Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         if key.modifiers.contains(KeyModifiers::ALT) {
-            let total = self.members.len() + 1;
             match key.code {
                 KeyCode::Up => {
-                    self.selected = (self.selected + total - 1) % total;
+                    self.step(false);
                     return true;
                 }
                 KeyCode::Down => {
-                    self.selected = (self.selected + 1) % total;
+                    self.step(true);
                     return true;
                 }
                 KeyCode::Char('s' | 'S') => {
@@ -421,6 +423,25 @@ impl TeamsView {
             }
         }
         self.current_mut().handle_key(key)
+    }
+
+    /// Passa ao chat de baixo ou de cima, pulando os bots desativados.
+    fn step(&mut self, down: bool) {
+        let total = self.members.len() + 1;
+        for _ in 0..total {
+            self.selected = if down {
+                (self.selected + 1) % total
+            } else {
+                (self.selected + total - 1) % total
+            };
+            if !self.is_off(self.selected) {
+                return;
+            }
+        }
+    }
+
+    fn is_off(&self, i: usize) -> bool {
+        i > 0 && self.members.get(i - 1).is_some_and(|m| m.disabled)
     }
 
     pub fn draw(&self, frame: &mut Frame, area: Rect) {
@@ -461,22 +482,20 @@ impl TeamsView {
         let names = std::iter::once(GERAL).chain(BOTS.iter().map(|b| b.name));
         names
             .enumerate()
+            .filter(|(i, _)| !self.is_off(*i))
             .map(|(i, name)| {
                 let chat = i
                     .checked_sub(1)
                     .and_then(|i| self.members.get(i))
                     .map(|m| &m.chat);
-                let off = i > 0 && self.members.get(i - 1).is_some_and(|m| m.disabled);
                 let dot = match chat {
-                    _ if off => theme::muted(),
                     Some(c) if c.pending_request().is_some() => theme::variant(Variant::Warning),
                     Some(c) if c.is_running() => theme::variant(Variant::Success),
                     _ => theme::muted(),
                 };
                 let symbol = match chat {
-                    Some(c) if !off => c.activity_symbol(),
-                    _ if off => "○",
-                    _ => "●",
+                    Some(c) => c.activity_symbol(),
+                    None => "●",
                 };
                 let selected = i == self.selected;
                 let marker = if selected { theme::FOCUS_MARKER } else { " " };
@@ -612,6 +631,23 @@ mod tests {
         view.geral.remote_input("#Tester rode os testes");
         view.tick();
         assert!(sent[4].borrow().is_empty());
+    }
+
+    #[test]
+    fn bot_desativado_nao_esta_na_lista() {
+        let (mut view, _) = team("ok");
+        view.members[1].disabled = true;
+        let names: Vec<String> = view
+            .sidebar()
+            .iter()
+            .map(|l| l.spans.last().unwrap().content.to_string())
+            .collect();
+        assert!(!names.contains(&BOTS[1].name.to_string()));
+        assert!(names.contains(&BOTS[0].name.to_string()));
+        // O Alt+↓ do Diretor pula o desativado.
+        view.selected = 1;
+        view.handle_key(alt(KeyCode::Down));
+        assert_eq!(view.selected, 3);
     }
 
     #[test]
