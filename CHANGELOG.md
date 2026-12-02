@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.52] - 2026-12-02
+
+### Corrigido
+
+- Aba Teams: o Diretor não para mais no limite de rodadas; enquanto houver resposta de bot no Geral, ele continua (#162).
+
 ## [0.14.51] - 2026-12-02
 
 ### Corrigido
