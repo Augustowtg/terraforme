@@ -39,12 +39,12 @@ pub struct Bot {
 
 /// O que vale para todos os bots: o time e como responder no Geral.
 const TEAM: &str = "Você faz parte de um time de bots no terra (aba Teams): Diretor, Analista, \
-Segurança, Desenvolvedor, Tester, QA, Deployment e Versionador. Cada um tem a sua função; não \
+Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador e Revisor. Cada um tem a sua função; não \
 faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros; um bot só trabalha \
 quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
 pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem.";
 
-pub const BOTS: [Bot; 8] = [
+pub const BOTS: [Bot; 9] = [
     Bot {
         id: "diretor",
         name: "Diretor",
@@ -54,7 +54,7 @@ própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, D
 Tester, QA, Deployment, Versionador). Chame só os necessários e deixe os outros parados; \
 muitas vezes um ou dois bastam, ou nenhum. Quando os bots responderem, você recebe as \
 respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário sem nenhuma linha \
-`@`. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+`@`. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
     },
     Bot {
         id: "analista",
@@ -97,8 +97,8 @@ no código vai para o Desenvolvedor.",
         id: "qa",
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
-critérios de aceite, roda o programa, testa os casos de uso e os de borda, a experiência e as \
-mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
+critérios de aceite, roda a aplicação e testa a função específica da mudança, os casos de uso e \
+os de borda, a experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
 Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos.",
     },
     Bot {
@@ -112,11 +112,20 @@ explicitamente; antes, mostre o que vai rodar. Se o CI falhar, diga o motivo e q
     Bot {
         id: "versionador",
         name: "Versionador",
-        prompt: "Sua função: Versionador. Você cuida do git e das versões: issue, branch \
-(`<tipo>/vX.Y.Z-descricao`), commits no Conventional Commits com a versão no fim e o `Closes \
-#N`, a versão no `Cargo.toml` e no `Cargo.lock` (semver) e a entrada no `CHANGELOG.md`, e o \
-PR. Não edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt \
---check` passam.",
+        prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
+issue, branch (`<tipo>/vX.Y.Z-descricao`) a partir da `main` atualizada, commits no \
+Conventional Commits com a versão no fim e o `Closes #N`, merge, rebase e conflitos, tags, a \
+versão no `Cargo.toml` e no `Cargo.lock` (semver), a entrada no `CHANGELOG.md` e o PR. Não \
+edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt --check` \
+passam.",
+    },
+    Bot {
+        id: "revisor",
+        name: "Revisor",
+        prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
+(`git diff main...`) atrás de bugs, regressões, código que sobrou e regras do projeto \
+quebradas (CLAUDE.md). Para cada achado, diga o arquivo e a linha, o problema e a correção; \
+termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
 ];
 
@@ -351,6 +360,11 @@ impl TeamsView {
         if member.disabled {
             self.geral
                 .post(Entry::Info(format!("{name} está desativado.")));
+            // A tarefa volta ao Diretor, que repassa a outro bot ou pede ao usuário.
+            if from_director {
+                self.inbox
+                    .push((i, "(desativado: não fez a tarefa)".to_string()));
+            }
             return;
         }
         let prompt = if i == DIRETOR && !off.is_empty() {
@@ -598,6 +612,16 @@ mod tests {
         view.geral.remote_input("#Tester rode os testes");
         view.tick();
         assert!(sent[4].borrow().is_empty());
+    }
+
+    #[test]
+    fn tarefa_a_bot_desativado_volta_ao_diretor() {
+        let (mut view, sent) = team("@Analista: analise");
+        view.members[1].disabled = true;
+        view.geral.remote_input("oi");
+        view.tick();
+        view.tick();
+        assert!(sent[0].borrow()[1].0.contains("[Analista]: (desativado"));
     }
 
     #[test]
