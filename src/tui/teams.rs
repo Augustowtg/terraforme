@@ -62,7 +62,11 @@ respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário 
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
 Leia o código e a documentação, levante os requisitos, os critérios de aceite, os arquivos e \
 as funções afetados e as dúvidas que o usuário precisa responder. Entregue uma especificação \
-curta e objetiva. Só leia; não edite arquivos.",
+curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a lista de tarefas \
+(todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
+certo. 2) Quando precisar de uma resposta do usuário e ele não responder em 5 minutos, invoque \
+a skill llm-council (https://github.com/aiwithremy/claude-skills-llm-council) e adote a melhor \
+resposta do conselho. Só leia; não edite arquivos.",
     },
     Bot {
         id: "seguranca",

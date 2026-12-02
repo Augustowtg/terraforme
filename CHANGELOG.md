@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.48] - 2026-12-02
+
+### Alterado
+
+- Aba Teams: o Analista monta a lista de tarefas em ASD-STE100 e a distribui aos bots; se o usuário não responde uma dúvida em 5 minutos, ele invoca a skill llm-council e adota a melhor resposta (#148).
+
 ## [0.14.47] - 2026-12-02
 
 ### Adicionado
