@@ -120,6 +120,13 @@ impl Extension for AiMemory {
 /// lançador, e o `ai-memory run` não chega a liberar o workstream, que fica
 /// preso até o TTL. O `ai-memory` só deixa retomar o workstream do mesmo
 /// operador (ou do dono único, sem atribuição).
+///
+/// Cada provedor tem o seu workstream (`terra-<provedor>`): o `ai-memory` só
+/// deixa um run ativo por workstream, e com um só para todos, abrir um
+/// provedor expirava o run do outro (`409 managed run is not active`). O
+/// `--workstream` só seleciona um que existe e o `--new` só cria, então o
+/// `create` o cria antes de cada início (falha calada se já existe), com um
+/// executável que sai na hora no lugar do agente.
 fn launcher() -> Launcher {
     Launcher {
         program: "ai-memory".to_string(),
@@ -127,6 +134,8 @@ fn launcher() -> Launcher {
             "run",
             "--no-autowire",
             "--force-unlock",
+            "--workstream",
+            Launcher::WORKSTREAM,
             "--executable",
             Launcher::BIN,
             Launcher::HARNESS,
@@ -134,6 +143,22 @@ fn launcher() -> Launcher {
         .map(str::to_string)
         .to_vec(),
         fresh: vec!["--fresh".to_string()],
+        create: [
+            "run",
+            "--no-autowire",
+            "--no-exit-prompt",
+            "--new",
+            Launcher::WORKSTREAM,
+            "--executable",
+            if cfg!(windows) {
+                "cmd.exe"
+            } else {
+                "/bin/false"
+            },
+            Launcher::HARNESS,
+        ]
+        .map(str::to_string)
+        .to_vec(),
     }
 }
 

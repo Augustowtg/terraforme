@@ -63,6 +63,7 @@ impl Extension for Headroom {
                     .map(str::to_string)
                     .to_vec(),
                 fresh: Vec::new(),
+                create: Vec::new(),
             }],
             ..Contribution::default()
         })
@@ -98,6 +99,7 @@ mod tests {
                     .map(str::to_string)
                     .to_vec(),
                 fresh: Vec::new(),
+                create: Vec::new(),
             }]
         );
         assert!(contribution.hooks.is_empty());
