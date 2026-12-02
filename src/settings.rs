@@ -264,6 +264,8 @@ pub struct AgentSettings {
 pub struct TeamBot {
     pub provider: Option<String>,
     pub model: Option<String>,
+    /// O bot desativado não trabalha nem recebe mensagens.
+    pub disabled: bool,
 }
 
 impl AgentSettings {
@@ -329,6 +331,7 @@ impl AgentSettings {
                     let bot = TeamBot {
                         provider: text("provider"),
                         model: text("model"),
+                        disabled: bot["disabled"].as_bool().unwrap_or(false),
                     };
                     (id.clone(), bot)
                 })
@@ -355,7 +358,7 @@ impl AgentSettings {
                     .teams
                     .iter()
                     .map(|(id, bot)| {
-                        (id.clone(), json!({ "provider": bot.provider, "model": bot.model }))
+                        (id.clone(), json!({ "provider": bot.provider, "model": bot.model, "disabled": bot.disabled }))
                     })
                     .collect::<serde_json::Map<_, _>>(),
             });
@@ -591,6 +594,7 @@ mod tests {
                 TeamBot {
                     provider: Some("claude".into()),
                     model: Some("opus".into()),
+                    disabled: true,
                 },
             )]),
         };

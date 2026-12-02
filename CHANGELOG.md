@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.43] - 2026-12-01
+
+### Adicionado
+
+- Aba Teams: o total de tokens usados (input e output, sem cache) aparece no canto inferior esquerdo da box de Teams (#138).
+
 ## [0.14.42] - 2026-12-01
 
 ### Adicionado

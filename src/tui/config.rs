@@ -69,12 +69,13 @@ enum Field {
     SubagentModel,
     /// O bot da aba Teams cujo provedor e modelo aparecem embaixo.
     TeamBot,
+    TeamActive,
     TeamProvider,
     TeamModel,
     Skills,
 }
 
-const FIELDS: [Field; 18] = [
+const FIELDS: [Field; 19] = [
     Field::Provider,
     Field::Account,
     Field::AddAccount,
@@ -90,6 +91,7 @@ const FIELDS: [Field; 18] = [
     Field::SubagentProvider,
     Field::SubagentModel,
     Field::TeamBot,
+    Field::TeamActive,
     Field::TeamProvider,
     Field::TeamModel,
     Field::Skills,
@@ -103,7 +105,7 @@ const SUBAGENTS_START: usize = 12;
 /// Onde começa a seção Teams em [`FIELDS`].
 const TEAMS_START: usize = 14;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 17;
+const SKILLS_START: usize = 18;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), contas e modelos (e o catálogo, para o menu do `/model`), e
@@ -610,6 +612,7 @@ fn field_label(field: Field) -> &'static str {
         Field::SubagentProvider => "Provedor",
         Field::SubagentModel => "Modelo",
         Field::TeamBot => "Bot",
+        Field::TeamActive => "Ativo",
         Field::TeamProvider => "Provedor",
         Field::TeamModel => "Modelo",
         Field::Interface => "Interface",
@@ -703,6 +706,12 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
         }
         Field::SubagentModel => model_label(&settings.subagent_model, subagent_models(choices)),
         Field::TeamBot => teams::BOTS[choices.team_bot].name.to_string(),
+        Field::TeamActive => if team_bot(settings, choices).disabled {
+            "Não"
+        } else {
+            "Sim"
+        }
+        .to_string(),
         Field::TeamProvider => {
             let bot = team_bot(settings, choices);
             choices
@@ -801,6 +810,11 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             let id = teams::BOTS[choices.team_bot].id;
             let bot = settings.teams.entry(id.to_string()).or_default();
             cycle_model(&mut bot.model, &choices.team_models, step);
+        }
+        Field::TeamActive => {
+            let id = teams::BOTS[choices.team_bot].id;
+            let bot = settings.teams.entry(id.to_string()).or_default();
+            bot.disabled = !bot.disabled;
         }
         Field::TeamBot => {}
         Field::Account => {
@@ -1512,10 +1526,11 @@ mod tests {
         assert!(row(22).starts_with("  ─"));
         assert_eq!(row(23), "  Teams");
         assert_eq!(row(24), "   Bot                 Diretor");
-        assert_eq!(row(25), "   Provedor            Do chat");
-        assert_eq!(row(26), "   Modelo              Padrão");
-        assert_eq!(row(27), "");
-        assert_eq!(row(28), "  Skills");
+        assert_eq!(row(25), "   Ativo               Sim");
+        assert_eq!(row(26), "   Provedor            Do chat");
+        assert_eq!(row(27), "   Modelo              Padrão");
+        assert_eq!(row(28), "");
+        assert_eq!(row(29), "  Skills");
     }
 
     #[test]
@@ -1537,8 +1552,10 @@ mod tests {
                 &choices,
             )
         };
-        // → no Bot passa para o Analista; ↓ → escolhe o 1º provedor.
+        // → no Bot passa para o Analista; ↓ → Ativo desliga o bot; ↓ → escolhe o 1º provedor.
         assert_eq!(press(&mut view, KeyCode::Right), Outcome::Moved);
+        press(&mut view, KeyCode::Down);
+        assert_eq!(press(&mut view, KeyCode::Right), Outcome::Changed);
         press(&mut view, KeyCode::Down);
         assert_eq!(press(&mut view, KeyCode::Right), Outcome::Changed);
         press(&mut view, KeyCode::Down);
@@ -1561,6 +1578,7 @@ mod tests {
             TeamBot {
                 provider: Some("claude".into()),
                 model: Some("opus".into()),
+                disabled: true,
             }
         );
         assert!(!settings.teams.contains_key("diretor"));
