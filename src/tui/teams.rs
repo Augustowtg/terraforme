@@ -18,6 +18,7 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
 use super::chat::{Chat, compact_count};
 use super::history::Entry;
+use crate::agent::UsageWindow;
 use crate::extension::Contribution;
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
@@ -236,6 +237,14 @@ impl TeamsView {
     pub fn set_extensions(&mut self, extensions: &Contribution) {
         for member in &mut self.members {
             member.chat.set_extensions(extensions.clone());
+        }
+    }
+
+    /// O consumo das 5 horas, para a barra de consumo do rodapé de cada chat.
+    pub fn set_session_usage(&mut self, window: Option<UsageWindow>) {
+        self.geral.set_session_usage(window.clone());
+        for member in &mut self.members {
+            member.chat.set_session_usage(window.clone());
         }
     }
 
@@ -483,7 +492,7 @@ fn sidebar_block() -> Block<'static> {
     Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(theme::border())
-        .title(" Teams ")
+        .title(" Chat ")
         .padding(Padding::horizontal(1))
 }
 
@@ -585,6 +594,42 @@ mod tests {
         }
         // 1 mensagem do usuário + MAX_ROUNDS leituras das respostas.
         assert_eq!(sent[0].borrow().len(), 1 + MAX_ROUNDS as usize);
+    }
+
+    #[test]
+    fn a_sidebar_se_chama_chat_e_o_rodape_tem_a_barra_de_consumo() {
+        let (mut view, _) = team("feito");
+        for chat in
+            std::iter::once(&mut view.geral).chain(view.members.iter_mut().map(|m| &mut m.chat))
+        {
+            chat.apply_settings(
+                &AgentSettings {
+                    usage: crate::settings::UsageSettings {
+                        visible: true,
+                        ..Default::default()
+                    },
+                    ..AgentSettings::default()
+                },
+                None,
+            );
+        }
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..30)
+            .flat_map(|y| (0..100).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_string())
+            .collect();
+        assert!(text.contains(" Chat "), "{text}");
+        assert!(text.contains("58% restantes"), "{text}");
     }
 
     #[test]
