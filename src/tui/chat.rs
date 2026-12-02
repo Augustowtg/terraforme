@@ -362,6 +362,15 @@ impl Chat {
         self.session_usage = window;
     }
 
+    /// O texto do consumo da sessão (o mesmo da barra), se já foi informado.
+    pub fn session_usage_label(&self) -> Option<String> {
+        let window = self.session_usage.as_ref()?;
+        Some(super::usage::session_label(
+            window,
+            &jiff::tz::TimeZone::system(),
+        ))
+    }
+
     /// Nome da conta escolhida, como o provedor a mostra.
     pub fn account_label(&self) -> String {
         let accounts = self

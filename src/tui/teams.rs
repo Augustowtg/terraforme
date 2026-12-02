@@ -410,15 +410,21 @@ impl TeamsView {
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Fill(1)])
                 .areas(area);
         frame.render_widget(Paragraph::new(self.sidebar()).block(sidebar_block()), side);
-        // Na última linha de dentro da box: o total de tokens, sem cache.
-        let last = Rect::new(
-            side.x + 2,
-            side.bottom().saturating_sub(2),
-            side.width.saturating_sub(4),
-            1,
-        );
+        // Nas duas últimas linhas de dentro da box: o total de tokens, sem
+        // cache, e embaixo o consumo das 5 horas (quando o provedor informa).
+        let line = |from_bottom| {
+            Rect::new(
+                side.x + 2,
+                side.bottom().saturating_sub(from_bottom),
+                side.width.saturating_sub(4),
+                1,
+            )
+        };
         let total = format!("{} Tokens", compact_count(self.tokens_used()));
-        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), last);
+        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(3));
+        if let Some(label) = self.geral.session_usage_label() {
+            frame.render_widget(Paragraph::new(Span::styled(label, theme::muted())), line(2));
+        }
         let chat = self.current();
         let [header, history, panel] = Layout::vertical([
             Constraint::Length(1),
@@ -664,7 +670,25 @@ mod tests {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
         terminal.draw(|f| view.draw(f, f.area())).unwrap();
         let buf = terminal.backend().buffer();
-        let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
+        let row: String = (0..22).map(|x| buf[(x, 21)].symbol()).collect();
         assert!(row.contains("1.5K Tokens"), "{row}");
+    }
+
+    #[test]
+    fn o_rodape_mostra_quanto_resta_das_5_horas() {
+        let (mut view, _) = team("feito");
+        view.set_session_usage(Some(UsageWindow {
+            label: "Sessão (5 h)".into(),
+            percent: 42.0,
+            resets_at: None,
+            detail: None,
+            session: true,
+        }));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area())).unwrap();
+        let buf = terminal.backend().buffer();
+        let row: String = (0..22).map(|x| buf[(x, 22)].symbol()).collect();
+        assert!(row.contains("58% restantes"), "{row}");
     }
 }

@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.47] - 2026-12-02
+
+### Adicionado
+
+- Aba Teams: o rodapé da sidebar mostra, abaixo dos tokens, quanto resta da cota de 5 horas, igual ao Consumo (#146).
+
 ## [0.14.46] - 2026-12-02
 
 ### Alterado
