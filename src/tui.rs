@@ -11,7 +11,6 @@ mod login;
 mod orchestrator;
 mod teams;
 mod term;
-mod terraforme;
 mod update;
 mod usage;
 mod widgets;

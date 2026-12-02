@@ -821,7 +821,7 @@ pub(super) fn draw_bars(frame: &mut Frame, area: Rect, bars: &[ChartBar]) -> Vec
 }
 
 /// O consumo da sessão (a janela com `session`, ex.: as 5 horas do Claude)
-/// para a barra de consumo do chat e o topo da aba Terraforme. Provedor sem
+/// para a barra de consumo do chat. Provedor sem
 /// essa janela (ex.: o Antigravity, só com cotas semanais) fica sem ela.
 ///
 /// Fica salvo no `terra.sqlite`, por conta: ao abrir o terra ou trocar de
@@ -923,34 +923,6 @@ impl SessionUsage {
 
     pub fn window(&self) -> Option<&UsageWindow> {
         self.window.as_ref()
-    }
-
-    /// As linhas do consumo no topo da aba Terraforme: o nome, a barra com o
-    /// que resta e quando zera, e quando foi consultado.
-    pub fn lines(&self, width: usize) -> Vec<Line<'static>> {
-        let tz = TimeZone::system();
-        let Some(window) = &self.window else {
-            let text = if self.loading.is_some() {
-                "Carregando..."
-            } else {
-                "Sem dados: atualiza ao fim da próxima resposta."
-            };
-            return vec![
-                Line::styled(" Sessão (5 h)", theme::section_title()),
-                Line::styled(format!(" {text}"), theme::muted()),
-            ];
-        };
-        // A barra cabe com o "  100% restantes" ao lado.
-        let bar = width.saturating_sub(18).clamp(4, usize::from(BAR_MAX));
-        let mut lines = window_lines(window, bar, &tz, Timestamp::now().as_second());
-        lines[0] = Line::styled(format!(" {}", window.label), theme::section_title());
-        if let Some(at) = self.saved_at {
-            lines.push(indent(Span::styled(
-                format!("Atualizado {}", format_date(at, &tz)),
-                theme::muted(),
-            )));
-        }
-        lines
     }
 }
 
@@ -1338,9 +1310,6 @@ mod tests {
         assert_eq!(usage.window(), Some(&window(42.0, Some(now + 3600))));
         // Com consumo salvo, não pede outra consulta.
         assert!(!usage.pending);
-        let text: Vec<String> = usage.lines(60).iter().map(|l| l.to_string()).collect();
-        assert!(text[1].contains("58% restantes"));
-        assert!(text[3].contains("Atualizado"));
 
         // A janela já zerou: fica 0% usado, sem consultar.
         usage.update(None, None, "claude:.velha", Some(&db));
