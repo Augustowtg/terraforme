@@ -460,6 +460,10 @@ impl TeamsView {
                     Span::styled(format!("{marker} "), style),
                     Span::styled(if off { "○ " } else { "● " }, dot),
                     Span::styled(name.to_string(), style),
+                    Span::raw(match chat {
+                        Some(c) if !off => format!(" {}", c.activity_emoji()),
+                        _ => String::new(),
+                    }),
                 ])
             })
             .collect()
@@ -630,6 +634,12 @@ mod tests {
             .collect();
         assert!(text.contains(" Chat "), "{text}");
         assert!(text.contains("58% restantes"), "{text}");
+    }
+
+    #[test]
+    fn so_o_bot_rodando_ganha_emoji_de_atividade() {
+        let (view, _) = team("feito");
+        assert_eq!(view.members[0].chat.activity_emoji(), "");
     }
 
     #[test]
