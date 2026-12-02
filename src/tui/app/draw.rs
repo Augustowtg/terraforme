@@ -51,9 +51,6 @@ impl App {
             Focus::Tabs if self.tab == Tab::Chat => {
                 format!("{} · {HELP_NEW_CHAT}", self.current_chat().help()).into()
             }
-            Focus::Tabs if self.tab == Tab::Terraforme => {
-                format!("{} · ↑/↓ sessão · Enter abrir/fechar", self.chat.help()).into()
-            }
             Focus::Tabs if self.tab == Tab::Teams => {
                 format!("{} · {}", self.teams.current().help(), teams::HELP).into()
             }
@@ -176,16 +173,6 @@ impl App {
             }
             chat.draw_history(frame, history);
             chat.draw(frame, panel);
-            return;
-        }
-        if self.tab == Tab::Terraforme {
-            let instances = self.hub_monitor.as_ref().map(Monitor::instances);
-            let hub = orchestrator_tab::HubView {
-                instances: instances.as_ref(),
-                own: self.hub.as_ref().map(Reporter::id),
-            };
-            self.terraforme
-                .draw(frame, area, &hub, &self.chat, &self.session_usage);
             return;
         }
         if self.tab == Tab::Teams {

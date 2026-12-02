@@ -413,7 +413,7 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
   - quando a conta não tem nada salvo;
   - depois de login, da interface original ou do terminal (`invalidate`).
 - **Quando zera:** se o `resets_at` passou, a janela vira 0% usado sem consultar, até a próxima consulta.
-- **Quem chama:** `App::tick` (com a barra visível ou não); a janela é repassada a todos os chats e desenhada no topo da coluna da direita da aba Terraforme (`SessionUsage::lines`).
+- **Quem chama:** `App::tick` (com a barra visível ou não); a janela é repassada a todos os chats.
 - **Desenho:** `usage_bar` mostra quanto **resta** (`100 − percent`), com o texto de `session_label`, por exemplo `58% · reseta 15:00` (`src/tui/chat.rs:1313`, `src/tui/usage.rs:688`). Ela fica à esquerda da barra de contexto (`src/tui/chat.rs:1390`).
 - **Sem janela `session`, a barra não aparece.**
 

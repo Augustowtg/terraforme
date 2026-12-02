@@ -26,7 +26,6 @@ use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
 use super::teams::TeamsView;
 use super::term::Term;
-use super::terraforme::TerraformeView;
 use super::update::UpdateView;
 use super::usage::{SessionUsage, UsageView};
 use crate::agent::adapters::ProviderOption;
@@ -44,8 +43,6 @@ const MAIN_CHAT_TITLE: &str = "Principal";
 pub enum Tab {
     #[default]
     Chat,
-    /// O agente que vai orquestrar o terra (por enquanto, só o input).
-    Terraforme,
     /// Os bots com uma função cada e o chat Geral.
     Teams,
     /// Só com uma versão nova do terra no GitHub.
@@ -58,9 +55,8 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 8] = [
+    const ALL: [Tab; 7] = [
         Tab::Chat,
-        Tab::Terraforme,
         Tab::Teams,
         Tab::Atualizacao,
         Tab::Consumo,
@@ -72,7 +68,6 @@ impl Tab {
     fn title(self) -> &'static str {
         match self {
             Tab::Chat => "Chat",
-            Tab::Terraforme => "Terraforme",
             Tab::Teams => "Teams",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
@@ -183,8 +178,6 @@ pub struct App {
     /// de [`App::chats`].
     active_chat: usize,
     config_view: ConfigView,
-    /// A aba Terraforme, com o input do agente orquestrador.
-    terraforme: TerraformeView,
     /// A aba Teams, com os bots e o chat Geral.
     teams: TeamsView,
     usage: UsageView,
@@ -396,7 +389,6 @@ impl App {
         let caps_lock = keyboard::caps_lock().unwrap_or(false);
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
-        self.terraforme.tick(self.tab == Tab::Terraforme);
         if self.tab == Tab::Teams {
             self.teams.open(&self.settings, self.chat.extensions());
         }
@@ -449,13 +441,9 @@ impl App {
         self.update_view.tick();
         self.report_to_hub();
         self.receive_from_hub();
-        // No Orquestrador e no Terraforme, a aba assina a lista do hub (só
-        // com o hub ligado: não nos testes); no Orquestrador ela também relê
-        // o arquivo e as execuções.
-        if matches!(self.tab, Tab::Orquestrador | Tab::Terraforme)
-            && self.hub.is_some()
-            && self.hub_monitor.is_none()
-        {
+        // No Orquestrador, a aba assina a lista do hub (só
+        // com o hub ligado: não nos testes) e relê o arquivo e as execuções.
+        if self.tab == Tab::Orquestrador && self.hub.is_some() && self.hub_monitor.is_none() {
             self.hub_monitor = Monitor::start();
         }
         if self.tab == Tab::Orquestrador {
