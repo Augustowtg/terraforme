@@ -107,7 +107,7 @@ pub struct Chat {
     requested_mode: Option<PermissionMode>,
     /// Modo em que o agente disse estar (no `init`) na última resposta.
     agent_mode: Option<PermissionMode>,
-    history: History,
+    pub(super) history: History,
     /// Grava a conversa no histórico do workspace (`None` nas abas de uma
     /// execução despachada e nos testes).
     recorder: Option<Recorder>,

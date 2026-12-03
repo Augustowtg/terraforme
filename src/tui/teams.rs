@@ -53,9 +53,10 @@ quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e respond
 pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem. Cada bot tem \
 O PRÓPRIO contexto: use só o que a sua tarefa e o seu histórico trazem e não leia a memória, as \
 sessões nem as respostas de outro bot; se precisar de algo de outro bot, peça ao Diretor. Para \
-cada tarefa, crie primeiro um to-do (uma linha por passo) e siga ele; só apague uma linha quando \
-esse passo estiver realmente finalizado e verificado, nunca por estar em andamento, e termine a \
-resposta dizendo o que sobrou no to-do.";
+cada tarefa, o to-do fica no arquivo `docs/TODO.md` do projeto (uma linha `- [Bot] passo` por \
+passo): o Analista cria, cada bot segue as linhas dele e só apaga uma linha quando esse passo \
+estiver realmente finalizado e verificado, nunca por estar em andamento; não mexa nas linhas dos \
+outros. Termine a resposta dizendo o que sobrou no to-do.";
 
 pub const BOTS: [Bot; 10] = [
     Bot {
@@ -64,10 +65,13 @@ pub const BOTS: [Bot; 10] = [
         prompt: "Sua função: Diretor. Você coordena o time e é o único que recebe as mensagens do \
 chat geral. Decida quais bots precisam trabalhar, em que ordem, e chame cada um numa linha \
 própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, Desenvolvedor, \
-Tester, QA, Deployment, Versionador, Docs). Chame só os necessários e deixe os outros parados; \
-muitas vezes um ou dois bastam, ou nenhum. Quando os bots responderem, você recebe as \
-respostas: chame o próximo ou, se a entrega está pronta, responda ao usuário sem nenhuma linha \
-`@`. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+Tester, QA, Deployment, Versionador, Revisor, Docs). Chame só os necessários e deixe os outros \
+parados; uma pergunta simples pode não precisar de nenhum. Numa mudança de código, chame primeiro o \
+Analista, que escreve o to-do em `docs/TODO.md`. Quando os bots responderem, você recebe as \
+respostas: chame o próximo. A entrega só está pronta quando o fluxo do projeto (CLAUDE.md) chegou \
+ao fim, numa mudança de código até o merge do PR, e o to-do dela em `docs/TODO.md` está vazio; \
+só então responda ao usuário sem nenhuma linha `@`. O pedido do usuário vale como autorização \
+para os bots seguirem esse fluxo até o fim; diga isso na tarefa do Versionador e do Deployment. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
     },
     Bot {
         id: "analista",
@@ -79,7 +83,8 @@ curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a l
 (todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
 certo. 2) Quando precisar de uma resposta do usuário e ele não responder em 5 minutos, invoque \
 a skill llm-council (https://github.com/aiwithremy/claude-skills-llm-council) e adote a melhor \
-resposta do conselho. Só leia; não edite arquivos.",
+resposta do conselho. Escreva o to-do em `docs/TODO.md`, com o bot de cada linha; fora \
+dele, só leia e não edite arquivos.",
     },
     Bot {
         id: "seguranca",
@@ -119,16 +124,19 @@ Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos."
         name: "Deployment",
         prompt: "Sua função: Deployment. Você cuida de publicar: confere o CI (ex.: `gh pr \
 checks`, `gh run list`), o build de release e os passos de deploy do projeto (no terra, a tag \
-da versão roda o `release.yml`). Só faça push, tag ou deploy quando o usuário pedir \
-explicitamente; antes, mostre o que vai rodar. Se o CI falhar, diga o motivo e quem corrige.",
+da versão roda o `release.yml`) e o merge do PR, na ordem das regras do projeto (no terra: CI \
+verde, tag, depois merge). O pedido do usuário repassado pelo Diretor vale como pedido \
+explícito: siga até o merge, sem parar para confirmar. Se o CI falhar, diga o motivo e quem \
+corrige.",
     },
     Bot {
         id: "versionador",
         name: "Versionador",
         prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
 issue, branch (`<tipo>/vX.Y.Z-descricao`) a partir da `main` atualizada, commits no \
-Conventional Commits com a versão no fim e o `Closes #N`, merge, rebase e conflitos, tags, a \
-versão no `Cargo.toml` e no `Cargo.lock` (semver), a entrada no `CHANGELOG.md` e o PR. Não \
+Conventional Commits com a versão no fim e o `Closes #N`, rebase e conflitos, a versão no \
+`Cargo.toml` e no `Cargo.lock` (semver), a entrada no `CHANGELOG.md`, o push e o PR; a tag e o \
+merge são do Deployment. Não \
 edite o código da mudança. Antes de commitar, confira que os testes e o `cargo fmt --check` \
 passam.",
     },
@@ -226,6 +234,9 @@ struct Member {
     /// Os prompts que esperam o bot terminar: o id no banco (0 se não foi
     /// salvo), o prompt e se a resposta volta ao Diretor.
     queue: VecDeque<(i64, String, bool)>,
+    /// O pedido (permissão, pergunta) que o bot espera do usuário, já
+    /// avisado no Geral.
+    asking: Option<String>,
 }
 
 #[derive(Default)]
@@ -274,6 +285,7 @@ impl TeamsView {
                     from_director: false,
                     disabled: settings.teams.get(bot.id).is_some_and(|b| b.disabled),
                     queue: VecDeque::new(),
+                    asking: None,
                 }
             })
             .collect();
@@ -371,6 +383,11 @@ impl TeamsView {
                 "{} não recebeu: veja o chat dele.",
                 BOTS[i].name
             )));
+            // Sem isso, o Diretor espera para sempre uma resposta que não vem.
+            if from_director {
+                self.inbox
+                    .push((i, "(não iniciou: não fez a tarefa)".to_string()));
+            }
         }
     }
 
@@ -453,6 +470,15 @@ impl TeamsView {
             if member.chat.take_cancelled() {
                 cancelled.push(i);
             }
+            let asking = member.chat.pending_request();
+            if let Some(request) = asking.as_ref().filter(|_| asking != member.asking) {
+                // O pedido só aparece no chat do bot; sem o aviso, a rodada para sem ninguém ver.
+                self.geral.post(Entry::Info(format!(
+                    "{} espera você: {request} (abra o chat dele com Alt+↓).",
+                    BOTS[i].name
+                )));
+            }
+            member.asking = asking;
             let done = member.chat.take_turn_finished();
             finished |= done;
             if member.in_geral && !member.chat.is_running() {
@@ -768,6 +794,7 @@ mod tests {
                     from_director: false,
                     disabled: false,
                     queue: VecDeque::new(),
+                    asking: None,
                 };
                 (member, sent)
             })
@@ -815,6 +842,28 @@ mod tests {
         // A resposta do Analista volta ao Diretor.
         view.tick();
         assert!(sent[0].borrow()[1].0.contains("[Analista]: feito"));
+    }
+
+    #[test]
+    fn bot_esperando_permissao_avisa_no_geral() {
+        let (mut view, _) = team("@Deployment: faça o merge");
+        let ask = vec![AgentEvent::PermissionRequest {
+            id: "r1".into(),
+            name: "Bash".into(),
+            detail: "gh pr merge".into(),
+        }];
+        view.members[6].chat = fake_chat(true, ask).0;
+        view.geral.remote_input("publique");
+        view.tick();
+        view.tick();
+        let avisos = view
+            .geral
+            .history
+            .entries()
+            .iter()
+            .filter(|e| matches!(e, Entry::Info(t) if t.starts_with("Deployment espera você")))
+            .count();
+        assert_eq!(avisos, 1);
     }
 
     #[test]
