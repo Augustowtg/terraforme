@@ -3,7 +3,8 @@
 //! desenhada na área de conteúdo, com a barra de abas e o rodapé do terra.
 //!
 //! A saída do processo é lida numa thread e interpretada pelo [`vt100`]; as
-//! teclas viram as sequências que um terminal mandaria ([`key_bytes`]).
+//! teclas viram as sequências que um terminal mandaria ([`key_bytes`]). A
+//! pergunta da posição do cursor é respondida ([`Queries`]).
 
 use std::io::{Read, Write};
 use std::process::Command;
@@ -18,12 +19,49 @@ use ratatui::style::{Color, Modifier, Style};
 
 pub struct Term {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    writer: Writer,
     child: Box<dyn Child + Send + Sync>,
-    parser: Arc<Mutex<vt100::Parser>>,
+    parser: Arc<Mutex<vt100::Parser<Queries>>>,
     size: (u16, u16),
     /// O cliente já enviou uma mensagem (um `Enter`): há uma sessão.
     sent: bool,
+}
+
+/// A entrada do processo, usada pelas teclas e pelas respostas da leitura.
+type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
+
+/// As perguntas do processo ao terminal que ainda não foram respondidas.
+#[derive(Default)]
+struct Queries {
+    /// A resposta à posição do cursor (`ESC [ 6 n`).
+    reply: Vec<u8>,
+}
+
+impl vt100::Callbacks for Queries {
+    /// No Windows, o pseudo-console pergunta a posição do cursor ao abrir e
+    /// só repassa a saída do processo depois da resposta: sem ela, a tela
+    /// fica preta.
+    fn unhandled_csi(
+        &mut self,
+        screen: &mut vt100::Screen,
+        i1: Option<u8>,
+        _i2: Option<u8>,
+        params: &[&[u16]],
+        c: char,
+    ) {
+        if i1.is_none() && c == 'n' && params == [[6]] {
+            let (row, col) = screen.cursor_position();
+            let reply = format!("[{};{}R", row + 1, col + 1);
+            self.reply.extend_from_slice(reply.as_bytes());
+        }
+    }
+}
+
+fn write(writer: &Writer, bytes: &[u8]) {
+    if let Ok(mut writer) = writer.lock() {
+        let _ = writer.write_all(bytes);
+        let _ = writer.flush();
+    }
 }
 
 impl Term {
@@ -41,20 +79,30 @@ impl Term {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        let parser = Arc::new(Mutex::new(vt100::Parser::new(
+        let writer: Writer = Arc::new(Mutex::new(writer));
+        let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
             nonzero(rows),
             nonzero(cols),
             0,
+            Queries::default(),
         )));
         let output = Arc::clone(&parser);
+        let input = Arc::clone(&writer);
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                if let Ok(mut parser) = output.lock() {
+                let reply = output.lock().map(|mut parser| {
                     parser.process(&buf[..n]);
+                    std::mem::take(&mut parser.callbacks_mut().reply)
+                });
+                // Fora da trava do parser, para a tela não esperar a escrita.
+                if let Ok(reply) = reply
+                    && !reply.is_empty()
+                {
+                    write(&input, &reply);
                 }
             }
         });
@@ -96,8 +144,7 @@ impl Term {
             .lock()
             .is_ok_and(|p| p.screen().application_cursor());
         if let Some(bytes) = key_bytes(key, app_cursor) {
-            let _ = self.writer.write_all(&bytes);
-            let _ = self.writer.flush();
+            write(&self.writer, &bytes);
         }
     }
 
@@ -115,8 +162,7 @@ impl Term {
         } else {
             text
         };
-        let _ = self.writer.write_all(bytes.as_bytes());
-        let _ = self.writer.flush();
+        write(&self.writer, bytes.as_bytes());
     }
 
     /// `Some` quando o processo terminou: `Ok` se saiu com sucesso.
@@ -288,6 +334,29 @@ mod tests {
             b"\x1bOA"
         );
         assert!(key_bytes(KeyEvent::new(KeyCode::F(1), none), false).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_saida_do_processo_aparece_no_windows() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut command = Command::new("cmd");
+        command.args(["/C", "echo oi terra"]);
+        let term = Term::spawn(&command, 5, 40).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(40, 5)).unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            terminal
+                .draw(|frame| term.draw(frame, frame.area(), false))
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            let text: String = buffer.content().iter().map(|c| c.symbol()).collect();
+            if text.contains("oi terra") {
+                break;
+            }
+            assert!(start.elapsed().as_secs() < 10, "tela em branco: {text:?}");
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     #[cfg(unix)]

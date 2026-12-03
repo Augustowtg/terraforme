@@ -2,6 +2,8 @@
 //! atualização e o terminal embutido.
 
 use std::process::Command;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
 
 use ratatui::layout::Rect;
 
@@ -71,31 +73,45 @@ impl App {
         self.session_usage.invalidate();
     }
 
-    /// O comando da interface original do provedor, com as configurações
-    /// do workspace.
-    fn provider_command(&self) -> Result<Command, String> {
+    /// Começa a montar, em outra thread, o comando da interface original do
+    /// provedor com as configurações do workspace: o lançador das extensões
+    /// (ex.: o `ai-memory` num projeto novo) pode levar segundos, e a tela
+    /// não espera por ele.
+    fn provider_command(&self) -> Result<Receiver<Result<Command, String>>, String> {
         let dir = self
             .workspace
             .as_ref()
             .map(|w| w.dir.clone())
             .ok_or("Nenhum workspace aberto.")?;
-        let settings = &self.settings;
-        let options = Interactive {
-            account: settings.account.as_deref(),
-            model: settings.model.as_deref(),
-            effort: settings.effort.as_deref(),
-            subagent_model: settings.own_subagent_model(self.chat.provider_id()),
-            mode: match settings.start_mode {
-                StartMode::Provider => None,
-                StartMode::Fixed(mode) => Some(mode),
-            },
-            extensions: Some(self.chat.extensions()),
-            ..Interactive::default()
-        };
-        self.chat
-            .adapter()
-            .and_then(|a| a.interactive(&dir, options))
-            .ok_or_else(|| self.unavailable_provider())
+        let id = self
+            .chat
+            .provider_id()
+            .ok_or_else(|| self.unavailable_provider())?
+            .to_string();
+        let unavailable = self.unavailable_provider();
+        let settings = self.settings.clone();
+        let subagent_model = settings.own_subagent_model(Some(&id)).map(str::to_string);
+        let extensions = self.chat.extensions().clone();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let options = Interactive {
+                account: settings.account.as_deref(),
+                model: settings.model.as_deref(),
+                effort: settings.effort.as_deref(),
+                subagent_model: subagent_model.as_deref(),
+                mode: match settings.start_mode {
+                    StartMode::Provider => None,
+                    StartMode::Fixed(mode) => Some(mode),
+                },
+                extensions: Some(&extensions),
+                ..Interactive::default()
+            };
+            let command = crate::agent::adapters::select(Some(&id))
+                .interactive(&dir, options)
+                .ok_or(unavailable);
+            let _ = tx.send(command);
+        });
+        Ok(rx)
     }
 
     fn unavailable_provider(&self) -> String {
@@ -128,13 +144,26 @@ impl App {
             }
             self.term_focus = false;
             self.open_provider = false;
+            self.provider_pending = None;
             return;
         }
-        if std::mem::take(&mut self.open_provider) {
-            match self
-                .provider_command()
-                .and_then(|cmd| Term::spawn(&cmd, area.height, area.width))
-            {
+        // Um `Enter` enquanto o comando é montado não começa outro.
+        if std::mem::take(&mut self.open_provider) && self.provider_pending.is_none() {
+            match self.provider_command() {
+                Ok(pending) => self.provider_pending = Some(pending),
+                Err(message) => self.provider_result = Some(Err(message)),
+            }
+        }
+        let ready = match self.provider_pending.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => None,
+            Some(Ok(command)) => Some(command),
+            Some(Err(TryRecvError::Disconnected)) => Some(Err(
+                "Não foi possível abrir a interface do provedor.".to_string(),
+            )),
+        };
+        if let Some(command) = ready {
+            self.provider_pending = None;
+            match command.and_then(|cmd| Term::spawn(&cmd, area.height, area.width)) {
                 Ok(term) => {
                     self.term = Some(term);
                     self.term_focus = true;

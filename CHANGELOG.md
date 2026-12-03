@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.68] - 2026-12-03
+
+### Corrigido
+
+- Windows: tela preta na Interface "Original do provedor". O pseudo-console pergunta a posição do cursor ao abrir e só repassa a saída do provedor depois da resposta, que o terra não dava; e o comando do provedor passa a ser montado fora da thread da tela, para as abas aparecerem enquanto o ai-memory demora (#181).
+
 ## [0.14.67] - 2026-12-03
 
 ### Corrigido
