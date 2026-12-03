@@ -117,6 +117,8 @@ pub struct Chat {
     agent_status: AgentStatus,
     /// O que o agente está fazendo; só ele preenche (vazio sem agente).
     agent_activity: Option<String>,
+    /// Os subagentes nativos do turno: id, o que fazem e o status.
+    subagents: Vec<(String, String, String)>,
     permission_mode: PermissionMode,
     spinner_frame: usize,
     tokens_used: u64,
@@ -215,6 +217,7 @@ impl Default for Chat {
             notice: None,
             agent_status: AgentStatus::default(),
             agent_activity: None,
+            subagents: Vec::new(),
             permission_mode: PermissionMode::default(),
             spinner_frame: 0,
             tokens_used: 0,
@@ -429,6 +432,17 @@ impl Chat {
     /// O que as extensões ativas acrescentam ao agente.
     /// Há uma conversa com o agente (o MCP mostra a sessão ativa).
     /// Os tokens gastos neste chat (entrada e saída, sem os de cache).
+    /// Os subagentes nativos deste turno: id, o que fazem e o status.
+    pub fn subagents(&self) -> &[(String, String, String)] {
+        &self.subagents
+    }
+
+    /// Dá ao chat um nome de agente (o `terra send` de dentro dele manda com
+    /// esse nome).
+    pub fn set_agent_name(&mut self, name: &str) {
+        self.agent_name = Some(name.to_string());
+    }
+
     /// O que o agente está fazendo agora (`None` com o chat parado).
     pub fn activity(&self) -> Option<&str> {
         self.agent_activity.as_deref()

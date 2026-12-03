@@ -173,8 +173,20 @@ impl StreamParser {
                 let note = ["description", "summary"]
                     .iter()
                     .find_map(|k| value[*k].as_str().filter(|s| !s.is_empty()));
+                let status = match value["status"].as_str() {
+                    Some("completed") => "concluído",
+                    Some("failed") => "falhou",
+                    Some("stopped" | "killed") => "parado",
+                    _ => "rodando",
+                };
+                let sub = value["task_id"].as_str().map(|id| AgentEvent::Subagent {
+                    id: id.to_string(),
+                    note: note.unwrap_or("subagente").to_string(),
+                    status: status.to_string(),
+                });
                 note.map(|n| AgentEvent::Step(format!("Subagente: {n}")))
                     .into_iter()
+                    .chain(sub)
                     .collect()
             }
             // O texto de um subagente (`--forward-subagent-text`) vira passo,
@@ -528,6 +540,21 @@ mod tests {
             events,
             [AgentEvent::Step("Pensamento: vou ler o arquivo".into())]
         );
+    }
+
+    #[test]
+    fn task_events_become_a_subagent_with_status() {
+        let events = parse_all(&[
+            r#"{"type":"system","subtype":"task_started","task_id":"a1","description":"achar o bug"}"#,
+            r#"{"type":"system","subtype":"task_notification","task_id":"a1","status":"completed","summary":"achei"}"#,
+        ]);
+        let sub = |note: &str, status: &str| AgentEvent::Subagent {
+            id: "a1".into(),
+            note: note.into(),
+            status: status.into(),
+        };
+        assert_eq!(events[1], sub("achar o bug", "rodando"));
+        assert_eq!(events[3], sub("achei", "concluído"));
     }
 
     #[test]

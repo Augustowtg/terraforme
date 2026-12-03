@@ -149,6 +149,7 @@ impl Chat {
                 self.run = Some(run);
                 self.requested_mode = Some(self.permission_mode);
                 self.history.push(entry);
+                self.subagents.clear();
                 self.agent_status = AgentStatus::Pensando;
                 self.agent_activity = Some("Pensando...".to_string());
             }
@@ -360,6 +361,12 @@ impl Chat {
             AgentEvent::Step(text) => {
                 self.agent_activity = Some(text.clone());
                 self.history.push(Entry::Step(text));
+            }
+            AgentEvent::Subagent { id, note, status } => {
+                match self.subagents.iter_mut().find(|s| s.0 == id) {
+                    Some(sub) => (sub.1, sub.2) = (note, status),
+                    None => self.subagents.push((id, note, status)),
+                }
             }
             AgentEvent::ToolUse { name, detail } => {
                 self.agent_activity = Some(format!("Usando {name}..."));

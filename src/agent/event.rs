@@ -44,6 +44,13 @@ pub enum AgentEvent {
     /// Um passo do agente sem evento próprio (pensando, nova tentativa da
     /// API, subagente...): vai para o histórico para ele nunca parecer parado.
     Step(String),
+    /// Um subagente nativo (`Task`/`Agent`) começou, andou ou terminou:
+    /// o `id` dele, o que faz e o status (`rodando`, `concluído`...).
+    Subagent {
+        id: String,
+        note: String,
+        status: String,
+    },
     /// O agente chamou uma ferramenta (ex.: `Bash` com `ls -la`).
     ToolUse { name: String, detail: String },
     /// O agente pede permissão para usar uma ferramenta: o chat pergunta ao
