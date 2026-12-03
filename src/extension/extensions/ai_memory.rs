@@ -133,6 +133,7 @@ fn launcher() -> Launcher {
         args: [
             "run",
             "--no-autowire",
+            "--no-exit-prompt",
             "--force-unlock",
             "--workstream",
             Launcher::WORKSTREAM,
