@@ -463,6 +463,11 @@ impl Chat {
         self.tokens_used
     }
 
+    /// Os tokens de cache gastos neste chat.
+    pub fn cache_tokens_used(&self) -> u64 {
+        self.cache_tokens_used
+    }
+
     pub fn extensions(&self) -> &Contribution {
         &self.extensions
     }

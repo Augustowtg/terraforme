@@ -107,6 +107,9 @@ pub struct Contribution {
     /// Teams, menos o Analista): sem os MCPs, as skills e os comandos da
     /// instalação do usuário, que enchem o contexto de cada mensagem.
     pub isolated: bool,
+    /// As ferramentas embutidas do agente, separadas por vírgula (ex.:
+    /// `Read,Grep`); `None` deixa todas.
+    pub tools: Option<String>,
 }
 
 impl Contribution {

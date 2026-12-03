@@ -443,13 +443,17 @@ pub(crate) fn mcp_args(extensions: &Contribution) -> Vec<String> {
 }
 
 /// Num agente isolado ([`Contribution::isolated`]), só os MCPs do
-/// `--mcp-config` (os das extensões) e nenhuma skill ou comando do usuário.
-pub(crate) fn isolation_args(extensions: &Contribution) -> &'static [&'static str] {
+/// `--mcp-config` (os das extensões) e nenhuma skill ou comando do usuário;
+/// com [`Contribution::tools`], só essas ferramentas embutidas (`--tools`).
+pub(crate) fn isolation_args(extensions: &Contribution) -> Vec<String> {
+    let mut args = Vec::new();
     if extensions.isolated {
-        &["--strict-mcp-config", "--disable-slash-commands"]
-    } else {
-        &[]
+        args.extend(["--strict-mcp-config", "--disable-slash-commands"].map(String::from));
     }
+    if let Some(tools) = &extensions.tools {
+        args.extend(["--tools".to_string(), tools.clone()]);
+    }
+    args
 }
 
 /// Um servidor MCP das extensões no formato do `--mcp-config`.
@@ -972,6 +976,7 @@ mod tests {
             launchers: Vec::new(),
             scope: None,
             isolated: false,
+            tools: None,
         };
         let settings: Value = serde_json::from_str(&hook_settings(&extensions.hooks)).unwrap();
         assert_eq!(settings.get("disableAllHooks"), None);
@@ -1027,6 +1032,7 @@ mod tests {
             launchers: Vec::new(),
             scope: None,
             isolated: false,
+            tools: None,
         };
         let options = Interactive {
             extensions: Some(&extensions),

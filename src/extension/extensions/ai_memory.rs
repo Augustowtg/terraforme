@@ -49,6 +49,7 @@ impl AiMemory {
             launchers: vec![launcher()],
             scope: None,
             isolated: false,
+            tools: None,
         })
     }
 }

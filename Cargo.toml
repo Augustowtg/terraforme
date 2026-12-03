@@ -1,6 +1,6 @@
 [package]
 name = "terraforme"
-version = "0.14.69"
+version = "0.14.70"
 edition = "2024"
 
 [[bin]]
