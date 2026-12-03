@@ -102,6 +102,7 @@ mod tests {
             mcp_servers: Vec::new(),
             env: Vec::new(),
             launchers: Vec::new(),
+            scope: None,
         }
     }
 
@@ -116,6 +117,7 @@ mod tests {
             }],
             env: Vec::new(),
             launchers: Vec::new(),
+            scope: None,
         };
         Registry::new(vec![
             Box::new(Fake {

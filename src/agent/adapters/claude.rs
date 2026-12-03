@@ -959,6 +959,7 @@ mod tests {
             }],
             env: Vec::new(),
             launchers: Vec::new(),
+            scope: None,
         };
         let settings: Value = serde_json::from_str(&hook_settings(&extensions.hooks)).unwrap();
         assert_eq!(settings.get("disableAllHooks"), None);
@@ -1012,6 +1013,7 @@ mod tests {
             mcp_servers: Vec::new(),
             env: Vec::new(),
             launchers: Vec::new(),
+            scope: None,
         };
         let options = Interactive {
             extensions: Some(&extensions),

@@ -50,7 +50,12 @@ const TEAM: &str = "Você faz parte de um time de bots no terra (aba Teams): Dir
 Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs. Cada um tem a sua função; não \
 faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros; um bot só trabalha \
 quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
-pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem.";
+pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem. Cada bot tem \
+O PRÓPRIO contexto: use só o que a sua tarefa e o seu histórico trazem e não leia a memória, as \
+sessões nem as respostas de outro bot; se precisar de algo de outro bot, peça ao Diretor. Para \
+cada tarefa, crie primeiro um to-do (uma linha por passo) e siga ele; só apague uma linha quando \
+esse passo estiver realmente finalizado e verificado, nunca por estar em andamento, e termine a \
+resposta dizendo o que sobrou no to-do.";
 
 pub const BOTS: [Bot; 10] = [
     Bot {
@@ -145,6 +150,15 @@ existem em `/docs`. Leia o código para documentar o que ele faz de fato. Só cr
 arquivos em `/docs`; não mexa no código.",
     },
 ];
+
+/// As extensões de `bot`, com o contexto só dele: o workstream do ai-memory
+/// é o do bot, e nenhum outro bot retoma a sessão dele.
+fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
+    Contribution {
+        scope: Some(bot.id.to_string()),
+        ..extensions.clone()
+    }
+}
 
 /// A posição do Diretor em [`BOTS`].
 const DIRETOR: usize = 0;
@@ -251,7 +265,7 @@ impl TeamsView {
             .map(|bot| {
                 let mut chat = Chat::connect(&settings.for_team_bot(bot.id));
                 chat.set_role_prompt(&format!("{TEAM}\n\n{}", bot.prompt));
-                chat.set_extensions(extensions.clone());
+                chat.set_extensions(scoped(extensions, bot));
                 // O `terra send` de dentro do bot manda com o id dele.
                 chat.set_agent_name(bot.id);
                 Member {
@@ -375,8 +389,8 @@ impl TeamsView {
     }
 
     pub fn set_extensions(&mut self, extensions: &Contribution) {
-        for member in &mut self.members {
-            member.chat.set_extensions(extensions.clone());
+        for (bot, member) in BOTS.iter().zip(&mut self.members) {
+            member.chat.set_extensions(scoped(extensions, bot));
         }
     }
 
@@ -764,6 +778,15 @@ mod tests {
         };
         view.geral.set_relay();
         (view, sent)
+    }
+
+    #[test]
+    fn cada_bot_tem_o_workstream_so_dele() {
+        let ext = Contribution::default();
+        let a = scoped(&ext, &BOTS[0]).workstream("claude");
+        let b = scoped(&ext, &BOTS[1]).workstream("claude");
+        assert_eq!(a, "terra-claude-diretor");
+        assert_ne!(a, b);
     }
 
     #[test]

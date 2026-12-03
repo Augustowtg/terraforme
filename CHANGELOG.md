@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.64] - 2026-12-03
+
+### Corrigido
+
+- Aba Teams: cada bot tem o próprio contexto. Os bots do mesmo provedor dividiam o workstream do ai-memory (`terra-<provedor>`), e um retomava a sessão do outro; agora o workstream é `terra-<provedor>-<bot>`, e os chats fora do Teams não mudam (#175).
+
+### Alterado
+
+- Aba Teams: o prompt do time manda cada bot ficar só no próprio contexto e criar um to-do por tarefa, apagando uma linha só quando o passo estiver realmente finalizado (#175).
+
 ## [0.14.63] - 2026-12-03
 
 ### Corrigido

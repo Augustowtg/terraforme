@@ -395,7 +395,7 @@ pub fn launch(
 ) -> Command {
     for launcher in extensions.launchers.iter().filter(|l| !l.create.is_empty()) {
         let _ = Command::new(&launcher.program)
-            .args(launcher.create_line(harness))
+            .args(launcher.create_line(harness, &extensions.workstream(harness)))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
