@@ -42,8 +42,18 @@ const RUNS_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 pub struct Bot {
     pub id: &'static str,
     pub name: &'static str,
+    /// As ferramentas embutidas do bot (`--tools`); `None` deixa todas.
+    tools: Option<&'static str>,
     prompt: &'static str,
 }
+
+/// As ferramentas do Diretor: ele coordena, não mexe no código.
+const DIRETOR_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion";
+/// As dos bots que só leem o código (o `Edit` é para as linhas deles no
+/// `docs/TODO.md`).
+const READ_TOOLS: &str = "Bash,Read,Grep,Glob,Edit";
+/// As dos bots que escrevem arquivos.
+const WRITE_TOOLS: &str = "Bash,Read,Grep,Glob,Edit,Write";
 
 /// O que vale para todos os bots: o time e como responder no Geral.
 const TEAM: &str = "Você faz parte de um time de bots no terra (aba Teams): Diretor, Analista, \
@@ -51,7 +61,8 @@ Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs. 
 faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros; um bot só trabalha \
 quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
 pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem. Cada bot tem \
-O PRÓPRIO contexto: use só o que a sua tarefa e o seu histórico trazem e não leia a memória, as \
+O PRÓPRIO contexto, e cada tarefa do Diretor começa uma conversa nova: você não lembra das \
+tarefas anteriores, então use só o que a tarefa e o `docs/TODO.md` trazem e não leia a memória, as \
 sessões nem as respostas de outro bot; se precisar de algo de outro bot, peça ao Diretor. Para \
 cada tarefa, o to-do fica no arquivo `docs/TODO.md` do projeto (uma linha `- [Bot] passo` por \
 passo): o Analista cria, cada bot segue as linhas dele e só apaga uma linha quando esse passo \
@@ -64,23 +75,29 @@ Analista tem os MCPs e as skills do usuário; os outros bots têm só as ferrame
 pub const BOTS: [Bot; 10] = [
     Bot {
         id: "diretor",
+        tools: Some(DIRETOR_TOOLS),
         name: "Diretor",
         prompt: "Sua função: Diretor. Você coordena o time e é o único que recebe as mensagens do \
 chat geral. Decida quais bots precisam trabalhar, em que ordem, e chame cada um numa linha \
 própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, Desenvolvedor, \
 Tester, QA, Deployment, Versionador, Revisor, Docs). Chame só os necessários e deixe os outros \
-parados; uma pergunta simples pode não precisar de nenhum. Numa mudança de código, chame primeiro o \
-Analista, que escreve o to-do em `docs/TODO.md`. Quando os bots responderem, você recebe as \
+parados; uma pergunta simples pode não precisar de nenhum. Numa correção pequena (poucos \
+arquivos, causa conhecida), use o fluxo curto: Desenvolvedor, Tester, Versionador e Deployment, \
+sem Analista, QA nem Revisor. Numa mudança maior ou com dúvidas, chame primeiro o Analista, que \
+escreve o to-do em `docs/TODO.md`. Quando os bots responderem, você recebe as \
 respostas: chame o próximo. A entrega só está pronta quando o fluxo do projeto (CLAUDE.md) chegou \
 ao fim, numa mudança de código até o merge do PR, e o to-do dela em `docs/TODO.md` está vazio; \
 só então responda ao usuário sem nenhuma linha `@`. O pedido do usuário vale como autorização \
 para os bots seguirem esse fluxo até o fim; diga isso na tarefa do Versionador e do Deployment. \
-O que precisar de um MCP ou de uma skill do usuário vai para o Analista, o único que os tem. Em \
-cada tarefa, diga ao bot só o que ele precisa (arquivos, trechos, critérios), para ele não ler \
-além disso. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+O que precisar de um MCP ou de uma skill do usuário vai para o Analista, o único que os tem. Cada \
+tarefa começa uma conversa nova do bot, que não lembra das anteriores: ponha na tarefa tudo o que \
+ele precisa e só isso (arquivos, trechos, critérios, o que outro bot achou), para ele não ler além \
+disso. As respostas longas dos bots chegam cortadas a você; o detalhe fica no Geral e no \
+`docs/TODO.md`. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
     },
     Bot {
         id: "analista",
+        tools: None,
         name: "Analista",
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
 Você é o único bot com os MCPs e as skills do usuário: use-os quando a tarefa pedir. Leia só \
@@ -95,6 +112,7 @@ dele, só leia e não edite arquivos.",
     },
     Bot {
         id: "seguranca",
+        tools: Some(READ_TOOLS),
         name: "Segurança",
         prompt: "Sua função: Segurança. Você revisa o código e as mudanças atrás de \
 vulnerabilidades: entrada sem validação, injeção de comandos e SQL, segredos no código ou nos \
@@ -104,6 +122,7 @@ leia; não edite arquivos.",
     },
     Bot {
         id: "desenvolvedor",
+        tools: Some(WRITE_TOOLS),
         name: "Desenvolvedor",
         prompt: "Sua função: Desenvolvedor. Você é quem escreve o código: implementa a mudança \
 pedida com a menor alteração que resolve o problema por completo, no estilo e na estrutura que \
@@ -112,6 +131,7 @@ Versionador e do Deployment.",
     },
     Bot {
         id: "tester",
+        tools: Some(WRITE_TOOLS),
         name: "Tester",
         prompt: "Sua função: Tester. Você escreve e roda os testes automatizados da mudança: só \
 o que ela pede, sem inventar regras. Rode a suíte do projeto (ex.: `cargo test --locked`) e \
@@ -120,6 +140,7 @@ no código vai para o Desenvolvedor.",
     },
     Bot {
         id: "qa",
+        tools: Some(READ_TOOLS),
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
 critérios de aceite, roda a aplicação e testa a função específica da mudança, os casos de uso e \
@@ -128,6 +149,7 @@ Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos."
     },
     Bot {
         id: "deployment",
+        tools: Some(WRITE_TOOLS),
         name: "Deployment",
         prompt: "Sua função: Deployment. Você cuida de publicar: confere o CI (ex.: `gh pr \
 checks`, `gh run list`), o build de release e os passos de deploy do projeto (no terra, a tag \
@@ -138,6 +160,7 @@ corrige.",
     },
     Bot {
         id: "versionador",
+        tools: Some(WRITE_TOOLS),
         name: "Versionador",
         prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
 issue, branch (`<tipo>/vX.Y.Z-descricao`) a partir da `main` atualizada, commits no \
@@ -149,6 +172,7 @@ passam.",
     },
     Bot {
         id: "revisor",
+        tools: Some(READ_TOOLS),
         name: "Revisor",
         prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
 (`git diff main...`) atrás de bugs, regressões, código que sobrou e regras do projeto \
@@ -157,6 +181,7 @@ termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
     Bot {
         id: "docs",
+        tools: Some(WRITE_TOOLS),
         name: "Docs",
         prompt: "Sua função: Docs. Você escreve e mantém a documentação do projeto em `/docs`, em \
 arquivos `.md`: arquitetura, padrões, regras, requisitos, controllers e modelos de banco. \
@@ -174,8 +199,27 @@ fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
     Contribution {
         scope: Some(bot.id.to_string()),
         isolated: bot.id != ANALISTA,
+        tools: bot.tools.map(str::to_string),
         ..extensions.clone()
     }
+}
+
+/// Até quantos caracteres da resposta de um bot vão ao Diretor.
+const REPLY_MAX: usize = 2000;
+/// Quantos caracteres do fim da resposta ficam quando ela é cortada (o que
+/// sobrou no to-do vem no fim).
+const REPLY_TAIL: usize = 600;
+
+/// A resposta de um bot como vai ao Diretor: a longa fica com o começo e o
+/// fim, para a sessão dele não crescer com o detalhe, que fica no Geral.
+fn for_director(reply: &str) -> String {
+    let total = reply.chars().count();
+    if total <= REPLY_MAX {
+        return reply.to_string();
+    }
+    let head: String = reply.chars().take(REPLY_MAX - REPLY_TAIL).collect();
+    let tail: String = reply.chars().skip(total - REPLY_TAIL).collect();
+    format!("{head}\n\n[… resposta cortada; a inteira está no Geral …]\n\n{tail}")
 }
 
 /// A posição do Diretor em [`BOTS`].
@@ -387,6 +431,11 @@ impl TeamsView {
     /// Roda `prompt` no bot `i`, que está livre.
     fn run(&mut self, i: usize, prompt: &str, from_director: bool) {
         let member = &mut self.members[i];
+        // Cada tarefa do Diretor começa uma conversa nova: o bot não relê o
+        // histórico das anteriores a cada chamada.
+        if from_director && i != DIRETOR {
+            member.chat.end_session();
+        }
         member.chat.submit(prompt);
         member.in_geral = member.chat.is_running();
         member.from_director = from_director && member.in_geral;
@@ -433,6 +482,14 @@ impl TeamsView {
 
     pub fn tokens_used(&self) -> u64 {
         self.members.iter().map(|m| m.chat.tokens_used()).sum()
+    }
+
+    /// Os tokens de cache dos bots somados.
+    pub fn cache_tokens_used(&self) -> u64 {
+        self.members
+            .iter()
+            .map(|m| m.chat.cache_tokens_used())
+            .sum()
     }
 
     /// O chat na tela.
@@ -511,7 +568,7 @@ impl TeamsView {
                     self.send(bot, &format!("[Diretor] {task}"), true);
                 }
             } else if from_director {
-                self.inbox.push((i, reply));
+                self.inbox.push((i, for_director(&reply)));
             }
         }
         for i in cancelled {
@@ -634,8 +691,9 @@ impl TeamsView {
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Fill(1)])
                 .areas(area);
         frame.render_widget(Paragraph::new(self.sidebar()).block(sidebar_block()), side);
-        // Nas duas últimas linhas de dentro da box: o total de tokens, sem
-        // cache, e embaixo o consumo das 5 horas (quando o provedor informa).
+        // Nas três últimas linhas de dentro da box: o total de tokens, sem
+        // cache, embaixo os de cache e o consumo das 5 horas (quando o
+        // provedor informa).
         let line = |from_bottom| {
             Rect::new(
                 side.x + 2,
@@ -645,7 +703,9 @@ impl TeamsView {
             )
         };
         let total = format!("{} Tokens", compact_count(self.tokens_used()));
-        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(3));
+        frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(4));
+        let cache = format!("{} de cache", compact_count(self.cache_tokens_used()));
+        frame.render_widget(Paragraph::new(Span::styled(cache, theme::muted())), line(3));
         if let Some(label) = self.geral.session_usage_label() {
             frame.render_widget(Paragraph::new(Span::styled(label, theme::muted())), line(2));
         }
@@ -829,7 +889,7 @@ mod tests {
     }
 
     #[test]
-    fn so_o_analista_tem_os_mcps_e_skills_do_usuario() {
+    fn so_o_analista_tem_os_mcps_skills_e_ferramentas_do_usuario() {
         use crate::agent::adapters::claude::isolation_args;
         let ext = Contribution::default();
         for bot in &BOTS {
@@ -837,14 +897,45 @@ mod tests {
             if bot.id == ANALISTA {
                 assert!(args.is_empty(), "{}", bot.name);
             } else {
-                assert_eq!(
-                    args,
-                    ["--strict-mcp-config", "--disable-slash-commands"],
+                assert!(
+                    args.contains(&"--strict-mcp-config".to_string()),
                     "{}",
                     bot.name
                 );
+                assert!(args.contains(&"--tools".to_string()), "{}", bot.name);
             }
         }
+    }
+
+    #[test]
+    fn cada_tarefa_do_diretor_comeca_uma_conversa_nova() {
+        let (mut view, _) = team("feito");
+        let bot = DIRETOR + 1;
+        let events = vec![
+            AgentEvent::Init {
+                session_id: "s1".into(),
+                model: "sonnet".into(),
+                permission_mode: crate::agent::ReportedMode::Unknown(String::new()),
+            },
+            AgentEvent::TextStart,
+            AgentEvent::TextDelta("feito".into()),
+            done(10),
+        ];
+        let (chat, bot_sent) = fake_chat(true, events);
+        view.members[bot].chat = chat;
+        view.send(bot, "[Diretor] primeira", true);
+        view.tick();
+        view.send(bot, "[Diretor] segunda", true);
+        assert_eq!(bot_sent.borrow()[1].2, None);
+    }
+
+    #[test]
+    fn resposta_longa_chega_cortada_ao_diretor_com_o_fim() {
+        let reply = format!("{}FIM", "a".repeat(5000));
+        let short = for_director(&reply);
+        assert!(short.chars().count() < 2100);
+        assert!(short.ends_with("FIM"));
+        assert_eq!(for_director("curta"), "curta");
     }
 
     #[test]
@@ -987,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn o_total_de_tokens_no_rodape_nao_conta_o_cache() {
+    fn o_rodape_mostra_o_total_e_embaixo_o_cache() {
         let (mut view, _) = team("feito");
         let events = vec![
             AgentEvent::TextStart,
@@ -1007,8 +1098,9 @@ mod tests {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
         terminal.draw(|f| view.draw(f, f.area())).unwrap();
         let buf = terminal.backend().buffer();
-        let row: String = (0..22).map(|x| buf[(x, 21)].symbol()).collect();
-        assert!(row.contains("1.5K Tokens"), "{row}");
+        let row = |y| (0..22).map(|x| buf[(x, y)].symbol()).collect::<String>();
+        assert!(row(20).contains("1.5K Tokens"), "{}", row(20));
+        assert!(row(21).contains("90K de cache"), "{}", row(21));
     }
 
     #[test]

@@ -226,7 +226,7 @@ impl Chat {
 
     /// Encerra a sessão do agente e mantém a conversa na tela: a próxima
     /// mensagem começa uma conversa nova.
-    pub(super) fn end_session(&mut self) {
+    pub(crate) fn end_session(&mut self) {
         self.save_history();
         let written = self.history.entries().len();
         if let Some(recorder) = &mut self.recorder {

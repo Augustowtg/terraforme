@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.70] - 2026-12-03
+
+### Alterado
+
+- Aba Teams gasta menos tokens: cada tarefa do Diretor começa uma conversa nova do bot, em vez de reler o histórico das anteriores; cada bot tem só as ferramentas embutidas da função dele (o Analista mantém todas); o Diretor usa um fluxo curto (Desenvolvedor, Tester, Versionador e Deployment) nas correções pequenas; e as respostas longas dos bots chegam cortadas ao Diretor, com o começo e o fim (#196).
+
+### Adicionado
+
+- Rodapé da aba Teams mostra os tokens de cache numa linha embaixo do total (#196).
+
 ## [0.14.69] - 2026-12-03
 
 ### Alterado
