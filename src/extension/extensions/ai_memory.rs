@@ -45,7 +45,7 @@ impl AiMemory {
         Ok(Contribution {
             hooks: parse_hooks(&hooks)?,
             mcp_servers: parse_mcp(&mcp)?,
-            env: Vec::new(),
+            env: vec![(EXIT_PROMPT_ENV.0.to_string(), EXIT_PROMPT_ENV.1.to_string())],
             launchers: vec![launcher()],
             scope: None,
         })
@@ -108,6 +108,11 @@ impl Extension for AiMemory {
     }
 }
 
+/// Desliga o menu de saída do `ai-memory run`, que esperaria uma tecla no
+/// fim da sessão. É a variável, e não a opção `--no-exit-prompt`: as versões
+/// sem o menu não conhecem a opção e o `run` sairia com erro, sem agente.
+pub const EXIT_PROMPT_ENV: (&str, &str) = ("AI_MEMORY_RUN_EXIT_PROMPT", "false");
+
 /// O agente inicia pelo `ai-memory run <provedor>`, que abre a sessão no
 /// workstream do projeto. O `--no-autowire` evita que ele grave os hooks e o
 /// MCP na configuração do usuário (o terra já os passa ao agente), e o
@@ -134,7 +139,6 @@ fn launcher() -> Launcher {
         args: [
             "run",
             "--no-autowire",
-            "--no-exit-prompt",
             "--force-unlock",
             "--workstream",
             Launcher::WORKSTREAM,
@@ -148,7 +152,6 @@ fn launcher() -> Launcher {
         create: [
             "run",
             "--no-autowire",
-            "--no-exit-prompt",
             "--new",
             Launcher::WORKSTREAM,
             "--executable",
@@ -297,6 +300,15 @@ claude mcp add --transport stdio ai-memory -- \
   }
 }
 "#;
+
+    #[test]
+    fn exit_prompt_is_off_by_env_not_by_an_option_old_versions_reject() {
+        let launcher = launcher();
+        for line in [&launcher.args, &launcher.create] {
+            assert!(!line.iter().any(|arg| arg == "--no-exit-prompt"));
+        }
+        assert_eq!(EXIT_PROMPT_ENV, ("AI_MEMORY_RUN_EXIT_PROMPT", "false"));
+    }
 
     #[test]
     fn hooks_come_from_the_printed_settings_block() {

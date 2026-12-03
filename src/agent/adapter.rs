@@ -394,8 +394,12 @@ pub fn launch(
     direct: fn(&Path) -> Command,
 ) -> Command {
     for launcher in extensions.launchers.iter().filter(|l| !l.create.is_empty()) {
-        let _ = Command::new(&launcher.program)
+        let mut create = Command::new(&launcher.program);
+        // Como o agente, fora do console do terra (veja [`own_group`]).
+        own_group(&mut create);
+        let _ = create
             .args(launcher.create_line(harness, &extensions.workstream(harness)))
+            .envs(extensions.env.iter().map(|(k, v)| (k, v)))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

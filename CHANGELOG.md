@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.65] - 2026-12-03
+
+### Corrigido
+
+- Agentes sem resposta no Chat e no Teams: o terra passava `--no-exit-prompt` ao `ai-memory run`, opção que só as versões novas do ai-memory conhecem; nas anteriores o `run` saía com erro e o agente não iniciava (e o workstream `terra-<provedor>` nunca era criado). O menu de saída agora é desligado pela variável `AI_MEMORY_RUN_EXIT_PROMPT=false`, que as versões antigas ignoram (#173).
+- Windows: a criação do workstream do ai-memory também roda num console próprio e oculto, sem mexer no input e no layout do terra (#173).
 ## [0.14.64] - 2026-12-03
 
 ### Corrigido
