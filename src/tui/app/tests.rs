@@ -656,3 +656,76 @@ fn ctrl_c_sem_shift_copia_a_selecao_em_vez_de_sair() {
     // A seleção foi limpa: um Ctrl+C de verdade, depois, volta a sair.
     assert!(!app.copy_ambient_selection());
 }
+
+#[test]
+fn primeiro_quadro_nao_espera_o_launch_lento() {
+    use crate::agent::adapters::claude::ClaudeAdapter;
+    use crate::extension::{Contribution, Launcher};
+    use ratatui::{Terminal, backend::TestBackend};
+    use std::time::{Duration, Instant};
+
+    // O `claude` é procurado no PATH: o teste roda de novo em outro processo,
+    // com um `claude` falso na frente, sem depender do que está instalado.
+    const CHILD: &str = "TERRA_TESTE_LAUNCH_LENTO";
+    if std::env::var_os(CHILD).is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) {
+            "claude.cmd"
+        } else {
+            "claude"
+        };
+        std::fs::write(dir.path().join(name), "").unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&path));
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["primeiro_quadro_nao_espera_o_launch_lento", "--nocapture"])
+            .env(CHILD, "1")
+            .env("PATH", std::env::join_paths(path).unwrap())
+            .env("CLAUDE_CONFIG_DIR", dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+
+    // Um lançador cujo `create` leva uns 3 s.
+    let (program, create): (&str, &[&str]) = if cfg!(windows) {
+        ("ping", &["-n", "4", "127.0.0.1"])
+    } else {
+        ("sleep", &["3"])
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = unsaved_app(dir.path());
+    app.settings.interface = Interface::Provider;
+    app.chat = Chat::with_adapter(Box::new(ClaudeAdapter::detect()), &app.settings);
+    app.chat.set_extensions(Contribution {
+        launchers: vec![Launcher {
+            program: program.into(),
+            create: create.iter().map(|arg| arg.to_string()).collect(),
+            ..Launcher::default()
+        }],
+        ..Contribution::default()
+    });
+    app.open_provider = true;
+
+    // A mesma ordem do loop principal: `sync_term` e depois o desenho.
+    let start = Instant::now();
+    app.sync_term(Rect::new(0, 0, 100, 24));
+    let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    terminal.draw(|frame| app.draw(frame)).unwrap();
+    assert!(start.elapsed() < Duration::from_secs(2), "esperou o launch");
+
+    let buffer = terminal.backend().buffer();
+    let row = |y: u16| {
+        (0..100)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+    assert!(row(1).contains("Chat") && row(1).contains("Configurações"));
+    assert!(!row(23).trim().is_empty(), "sem rodapé");
+
+    // O `launch` estava mesmo demorando.
+    let pending = app.provider_pending.take().expect("comando em montagem");
+    pending.recv().unwrap().unwrap();
+    assert!(start.elapsed() >= Duration::from_secs(2));
+}

@@ -219,6 +219,9 @@ pub struct App {
     /// Abrir a interface original do provedor (na Interface "Original do
     /// provedor": ao iniciar e no `Enter` da aba Chat).
     open_provider: bool,
+    /// O comando da interface original sendo montado fora da thread da tela
+    /// (o lançador das extensões pode demorar).
+    provider_pending: Option<std::sync::mpsc::Receiver<Result<std::process::Command, String>>>,
     /// Como terminou a última interface original, para a aba Chat mostrar.
     provider_result: Option<Result<(), String>>,
     /// A interface original rodando na área de conteúdo da aba Chat.
