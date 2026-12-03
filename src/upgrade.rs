@@ -234,11 +234,33 @@ fn powershell() -> Command {
 #[cfg(windows)]
 fn release_exe() -> Option<(PathBuf, PathBuf)> {
     let exe = env::current_exe().ok()?;
-    let old = exe.with_extension("exe.old");
-    // O de uma atualização anterior, que estava em uso.
-    let _ = std::fs::remove_file(&old);
+    let old = free_old_name(&exe)?;
     std::fs::rename(&exe, &old).ok()?;
     Some((exe, old))
+}
+
+/// Um nome livre para o executável em uso: `terra.exe.old` ou, se ele ainda
+/// está em uso por um terra aberto desde uma atualização anterior,
+/// `terra.exe.old-1`, `-2`... Apaga no caminho os de atualizações anteriores
+/// que já não estão em uso.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn free_old_name(exe: &Path) -> Option<PathBuf> {
+    let base = exe.with_extension("exe.old");
+    let mut free = None;
+    for n in 0..100 {
+        let path = if n == 0 {
+            base.clone()
+        } else {
+            PathBuf::from(format!("{}-{n}", base.display()))
+        };
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
+        if free.is_none() && !path.exists() {
+            free = Some(path);
+        }
+    }
+    free
 }
 
 #[cfg(not(windows))]
@@ -268,6 +290,29 @@ mod tests {
         std::fs::write(root.join(INSTALLER), "").unwrap();
         assert_eq!(find_installer(&sub), Some(root.join(INSTALLER)));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// O terra.exe.old em uso por um terra aberto desde a atualização
+    /// anterior não impede de tirar o terra.exe do caminho.
+    #[cfg(windows)]
+    #[test]
+    fn com_o_exe_old_em_uso_o_exe_ainda_sai_do_caminho() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = env::temp_dir().join(format!("terra-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("terra.exe");
+        std::fs::write(&exe, "novo").unwrap();
+        std::fs::write(dir.join("terra.exe.old"), "velho").unwrap();
+        let in_use = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.join("terra.exe.old"))
+            .unwrap();
+        let old = free_old_name(&exe).unwrap();
+        std::fs::rename(&exe, &old).unwrap();
+        assert!(!exe.exists());
+        drop(in_use);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
