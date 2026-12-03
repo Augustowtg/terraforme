@@ -4,6 +4,17 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.66] - 2026-12-03
+
+### Corrigido
+
+- Aba Teams: quando um bot espera uma permissão ou uma resposta sua (ex.: o `gh pr merge` do Deployment), o Geral avisa; antes o pedido ficava só no chat do bot e a rodada parava sem ninguém ver (#177).
+- Aba Teams: a tarefa do Diretor a um bot que não inicia volta a ele, em vez de deixá-lo esperando (#177).
+
+### Alterado
+
+- Aba Teams: o to-do de cada tarefa fica em `docs/TODO.md`, criado pelo Analista, e cada bot apaga só as linhas dele quando o passo está finalizado; o Diretor só dá a entrega por pronta com o fluxo do projeto até o merge do PR e o to-do vazio, e o pedido do usuário autoriza o Versionador (commit, push, PR) e o Deployment (CI, tag, merge) a irem até o fim (#177).
+
 ## [0.14.65] - 2026-12-03
 
 ### Corrigido

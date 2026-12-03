@@ -135,7 +135,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 ### Aba Teams
 
-Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O provedor, o modelo e se o bot está ativo (os desativados não são chamados) ficam na seção **Teams** da aba Configurações.
+Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O to-do de cada tarefa fica em `docs/TODO.md` do projeto, e quando um bot espera uma permissão ou uma resposta sua, o Geral avisa. O provedor, o modelo e se o bot está ativo (os desativados não são chamados) ficam na seção **Teams** da aba Configurações.
 
 ### Aba Docs
 
