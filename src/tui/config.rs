@@ -731,7 +731,15 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
                 .find(|p| bot.provider.as_ref() == Some(&p.id))
                 .map_or_else(|| "Do chat".to_string(), |p| p.name.clone())
         }
-        Field::TeamModel => model_label(&team_bot(settings, choices).model, &choices.team_models),
+        Field::TeamModel => {
+            let bot = team_bot(settings, choices);
+            let claude = bot.provider.as_ref().or(choices.provider.as_ref());
+            let default = teams::BOTS[choices.team_bot]
+                .model
+                .filter(|_| claude.is_some_and(|p| p == "claude"))
+                .map(str::to_string);
+            model_label(&bot.model.or(default), &choices.team_models)
+        }
     }
 }
 
@@ -1543,7 +1551,7 @@ mod tests {
         assert_eq!(row(24), "   Bot                 Diretor");
         assert_eq!(row(25), "   Ativo               Sim");
         assert_eq!(row(26), "   Provedor            Do chat");
-        assert_eq!(row(27), "   Modelo              Padrão");
+        assert_eq!(row(27), "   Modelo              sonnet");
         assert_eq!(row(28), "   Aba Docs            Sim");
         assert_eq!(row(29), "");
         assert_eq!(row(30), "  Skills");

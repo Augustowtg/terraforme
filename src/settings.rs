@@ -37,7 +37,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
-use crate::agent::PermissionMode;
+use crate::agent::{PermissionMode, adapters};
+use crate::tui::teams;
 
 const PROVIDER: &str = "provider";
 
@@ -255,11 +256,12 @@ pub struct AgentSettings {
     pub context: ContextSettings,
     pub usage: UsageSettings,
     /// O provedor e o modelo de cada bot da aba Teams (pelo id do bot); o
-    /// bot sem escolha usa os do chat.
+    /// bot sem escolha usa os do chat, ou o modelo padrão dele no Claude.
     pub teams: BTreeMap<String, TeamBot>,
 }
 
-/// O provedor e o modelo de um bot da aba Teams; `None` é o do chat.
+/// O provedor e o modelo de um bot da aba Teams; `None` é o do chat (no
+/// modelo, o padrão do bot, se ele tem um e o provedor é o Claude).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct TeamBot {
     pub provider: Option<String>,
@@ -279,7 +281,8 @@ impl AgentSettings {
 
     /// As configurações do bot `id` da aba Teams: as do chat com o provedor
     /// e o modelo dele. Com outro provedor, a conta e o esforço do chat não
-    /// valem (são ids do provedor do chat).
+    /// valem (são ids do provedor do chat). Sem modelo escolhido, no Claude
+    /// valem o modelo e o esforço padrão do bot.
     pub fn for_team_bot(&self, id: &str) -> AgentSettings {
         let bot = self.teams.get(id).cloned().unwrap_or_default();
         let mut settings = AgentSettings {
@@ -295,6 +298,16 @@ impl AgentSettings {
         }
         if bot.model.is_some() {
             settings.model = bot.model;
+        } else if let Some(default) = teams::BOTS.iter().find(|b| b.id == id)
+            && let Some(model) = default.model
+            // Sem provedor salvo, vale o que o chat vai escolher.
+            && match settings.provider.as_deref() {
+                Some(provider) => provider == "claude",
+                None => adapters::select(None).id() == "claude",
+            }
+        {
+            settings.model = Some(model.to_string());
+            settings.effort = default.effort.map(str::to_string);
         }
         settings
     }
@@ -765,5 +778,32 @@ mod tests {
         );
         fs::write(&path, "não é json").unwrap();
         assert_eq!(AgentSettings::load_file(&path), None);
+    }
+
+    #[test]
+    fn bot_do_teams_sem_modelo_salvo_usa_o_padrao_no_claude() {
+        let chat = AgentSettings {
+            provider: Some("claude".into()),
+            ..AgentSettings::default()
+        };
+        for (id, model, effort) in [
+            ("diretor", Some("sonnet"), None),
+            ("analista", Some("opus"), Some("medium")),
+            ("seguranca", None, None),
+            ("desenvolvedor", Some("sonnet"), None),
+            ("tester", Some("sonnet"), None),
+            ("qa", Some("sonnet"), None),
+            ("deployment", None, None),
+            ("versionador", Some("sonnet"), None),
+            ("revisor", Some("sonnet"), None),
+            ("docs", None, None),
+        ] {
+            let bot = chat.for_team_bot(id);
+            assert_eq!(
+                (bot.model.as_deref(), bot.effort.as_deref()),
+                (model, effort),
+                "{id}"
+            );
+        }
     }
 }

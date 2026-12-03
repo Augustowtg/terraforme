@@ -45,6 +45,10 @@ pub struct Bot {
     /// As ferramentas embutidas do bot (`--tools`); `None` deixa todas.
     tools: Option<&'static str>,
     prompt: &'static str,
+    /// O modelo e o esforço do bot sem modelo escolhido, só no Claude;
+    /// `None` é o do chat.
+    pub model: Option<&'static str>,
+    pub effort: Option<&'static str>,
 }
 
 /// As ferramentas do Diretor: ele coordena, não mexe no código.
@@ -75,6 +79,8 @@ Analista tem os MCPs e as skills do usuário; os outros bots têm só as ferrame
 pub const BOTS: [Bot; 10] = [
     Bot {
         id: "diretor",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(DIRETOR_TOOLS),
         name: "Diretor",
         prompt: "Sua função: Diretor. Você coordena o time e é o único que recebe as mensagens do \
@@ -97,6 +103,8 @@ disso. As respostas longas dos bots chegam cortadas a você; o detalhe fica no G
     },
     Bot {
         id: "analista",
+        model: Some("opus"),
+        effort: Some("medium"),
         tools: None,
         name: "Analista",
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
@@ -112,6 +120,8 @@ dele, só leia e não edite arquivos.",
     },
     Bot {
         id: "seguranca",
+        model: None,
+        effort: None,
         tools: Some(READ_TOOLS),
         name: "Segurança",
         prompt: "Sua função: Segurança. Você revisa o código e as mudanças atrás de \
@@ -122,6 +132,8 @@ leia; não edite arquivos.",
     },
     Bot {
         id: "desenvolvedor",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(WRITE_TOOLS),
         name: "Desenvolvedor",
         prompt: "Sua função: Desenvolvedor. Você é quem escreve o código: implementa a mudança \
@@ -131,6 +143,8 @@ Versionador e do Deployment.",
     },
     Bot {
         id: "tester",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(WRITE_TOOLS),
         name: "Tester",
         prompt: "Sua função: Tester. Você escreve e roda os testes automatizados da mudança: só \
@@ -140,6 +154,8 @@ no código vai para o Desenvolvedor.",
     },
     Bot {
         id: "qa",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(READ_TOOLS),
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
@@ -149,6 +165,8 @@ Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos."
     },
     Bot {
         id: "deployment",
+        model: None,
+        effort: None,
         tools: Some(WRITE_TOOLS),
         name: "Deployment",
         prompt: "Sua função: Deployment. Você cuida de publicar: confere o CI (ex.: `gh pr \
@@ -160,6 +178,8 @@ corrige.",
     },
     Bot {
         id: "versionador",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(WRITE_TOOLS),
         name: "Versionador",
         prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
@@ -172,6 +192,8 @@ passam.",
     },
     Bot {
         id: "revisor",
+        model: Some("sonnet"),
+        effort: None,
         tools: Some(READ_TOOLS),
         name: "Revisor",
         prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
@@ -181,6 +203,8 @@ termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
     Bot {
         id: "docs",
+        model: None,
+        effort: None,
         tools: Some(WRITE_TOOLS),
         name: "Docs",
         prompt: "Sua função: Docs. Você escreve e mantém a documentação do projeto em `/docs`, em \
