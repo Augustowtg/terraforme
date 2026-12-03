@@ -281,6 +281,9 @@ impl App {
             limit_sweep,
             ..Self::default()
         };
+        if let Some(file) = &app.history {
+            app.teams.set_history_file(file.clone());
+        }
         app.load_extensions();
         app.update_view.check();
         app.migrate_orchestrator(&files.global);

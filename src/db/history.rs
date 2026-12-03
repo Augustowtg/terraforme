@@ -109,6 +109,12 @@ impl ChatHistory {
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 content    TEXT    NOT NULL,
                 created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS team_queue (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                bot        TEXT    NOT NULL,
+                prompt     TEXT    NOT NULL,
+                created_at INTEGER NOT NULL
             );",
         )
         .context("não foi possível criar as tabelas do histórico")?;
@@ -184,6 +190,39 @@ impl ChatHistory {
             [SENT_LIMIT],
         )?;
         Ok(())
+    }
+
+    /// Põe `prompt` no fim da fila do bot `bot` (aba Teams) e retorna o id.
+    pub fn queue_add(&self, bot: &str, prompt: &str) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO team_queue (bot, prompt, created_at) VALUES (?1, ?2, ?3)",
+            params![bot, prompt, now_millis()],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Tira da fila o prompt `id`.
+    pub fn queue_remove(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM team_queue WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Esvazia a fila do bot `bot`.
+    pub fn queue_clear(&self, bot: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM team_queue WHERE bot = ?1", [bot])?;
+        Ok(())
+    }
+
+    /// Os prompts na fila de todos os bots, o mais antigo primeiro: id, bot e
+    /// prompt.
+    pub fn queue(&self) -> Result<Vec<(i64, String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, bot, prompt FROM team_queue ORDER BY id")?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// As mensagens da conversa `id`, a mais antiga primeiro: papel,
