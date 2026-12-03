@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.63] - 2026-12-03
+
+### Corrigido
+
+- Windows: os agentes do Teams não travam mais esperando o menu de saída do `ai-memory` (`--no-exit-prompt`) e rodam num console próprio e oculto, sem quebrar o layout do terra (#171).
+
 ## [0.14.62] - 2026-12-03
 
 ### Adicionado

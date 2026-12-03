@@ -421,7 +421,14 @@ pub fn own_group(cmd: &mut Command) {
 }
 
 #[cfg(windows)]
-pub fn own_group(_cmd: &mut Command) {}
+pub fn own_group(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // Console próprio e oculto: sem isso o agente (e o menu de saída do
+    // `ai-memory`) usa o console do terra e quebra o modo raw dele.
+    cmd.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+}
 
 /// Encerra o processo e os que ele abriu: matar só o primeiro de uma cadeia
 /// de lançadores deixaria o agente rodando, e o `ai-memory` segurando o
