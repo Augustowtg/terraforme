@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.73] - 2026-12-03
+
+### Alterado
+
+- Aba Teams: os bots passam a ter modelo padrão no Claude (Diretor, Desenvolvedor, Tester, QA, Versionador e Revisor usam `sonnet`; Analista usa `opus` com esforço médio; Segurança, Deployment e Docs seguem o do chat). Um modelo já salvo continua valendo (#202).
+
 ## [0.14.72] - 2026-12-03
 
 ### Corrigido

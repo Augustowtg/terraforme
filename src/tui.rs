@@ -10,7 +10,7 @@ mod history;
 mod input;
 mod login;
 mod orchestrator;
-mod teams;
+pub(crate) mod teams;
 mod term;
 mod update;
 mod usage;
