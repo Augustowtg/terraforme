@@ -103,6 +103,7 @@ mod tests {
             env: Vec::new(),
             launchers: Vec::new(),
             scope: None,
+            isolated: false,
         }
     }
 
@@ -118,6 +119,7 @@ mod tests {
             env: Vec::new(),
             launchers: Vec::new(),
             scope: None,
+            isolated: false,
         };
         Registry::new(vec![
             Box::new(Fake {

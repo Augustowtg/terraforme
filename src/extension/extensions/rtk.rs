@@ -77,6 +77,7 @@ impl Extension for Rtk {
                 create: Vec::new(),
             }],
             scope: None,
+            isolated: false,
         })
     }
 

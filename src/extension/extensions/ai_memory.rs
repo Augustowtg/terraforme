@@ -48,6 +48,7 @@ impl AiMemory {
             env: vec![(EXIT_PROMPT_ENV.0.to_string(), EXIT_PROMPT_ENV.1.to_string())],
             launchers: vec![launcher()],
             scope: None,
+            isolated: false,
         })
     }
 }

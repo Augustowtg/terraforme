@@ -207,6 +207,7 @@ fn extensions_toggled_in_config_are_saved_and_reach_the_chat() {
                 env: Vec::new(),
                 launchers: Vec::new(),
                 scope: None,
+                isolated: false,
             })
         }
     }
