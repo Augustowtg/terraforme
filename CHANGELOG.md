@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.72] - 2026-12-03
+
+### Corrigido
+
+- Instalador no Windows não falha mais com `Device or resource busy` quando há um terra aberto em outro terminal: o `terra.exe` em uso sai do caminho como `terra.exe.old` (ou `-1`, `-2`...) antes de o novo ser copiado (#200).
+
 ## [0.14.71] - 2026-12-03
 
 ### Corrigido

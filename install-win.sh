@@ -73,8 +73,26 @@ build() {
   cargo build --release --manifest-path "$SCRIPT_DIR/Cargo.toml"
 }
 
+# Um terra aberto em outro terminal prende o terra.exe: no Windows ele não
+# pode ser sobrescrito, mas pode ser renomeado. Ele sai do caminho como
+# terra.exe.old (ou -1, -2... se esse também está em uso), e os antigos que
+# já foram liberados são apagados.
+move_busy_exe() {
+  local exe="$1" old n
+  rm -f "$exe.old" "$exe.old-"* 2>/dev/null || true
+  [ -e "$exe" ] || return 0
+  for n in "" $(seq 1 99); do
+    old="$exe.old${n:+-$n}"
+    if [ ! -e "$old" ]; then
+      mv "$exe" "$old"
+      return
+    fi
+  done
+}
+
 install_bin() {
   mkdir -p "$BIN_DIR"
+  move_busy_exe "$BIN_DIR/terra.exe"
   cp "${PREBUILT:-$BUILT}" "$BIN_DIR/terra.exe"
   # A pasta temporária do binário baixado da release.
   if [ -n "$RELEASE" ]; then
