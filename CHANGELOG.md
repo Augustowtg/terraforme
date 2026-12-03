@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.67] - 2026-12-03
+
+### Corrigido
+
+- Windows: tela de chat preta. A criação do workstream do ai-memory (`ai-memory run --new`) roda na thread da tela e era esperada sem limite; agora a espera é de no máximo 5 s e, passado o limite, o processo é encerrado e, se o workstream não tiver sido criado, o agente inicia sem o ai-memory. A correção ainda não foi confirmada num Windows (#179).
+
 ## [0.14.66] - 2026-12-03
 
 ### Corrigido

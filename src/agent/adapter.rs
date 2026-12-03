@@ -6,9 +6,11 @@
 //! provedor novo entra sem mudar a interface: basta implementar o trait e
 //! registrá-lo em [`super::adapters::all`].
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use super::{AgentEvent, PermissionMode};
 use crate::extension::Contribution;
@@ -393,18 +395,28 @@ pub fn launch(
     fresh: bool,
     direct: fn(&Path) -> Command,
 ) -> Command {
-    for launcher in extensions.launchers.iter().filter(|l| !l.create.is_empty()) {
+    let mut extensions = extensions.clone();
+    let workstream = extensions.workstream(harness);
+    let env = extensions.env.clone();
+    extensions.launchers.retain(|launcher| {
+        if launcher.create.is_empty() {
+            return true;
+        }
         let mut create = Command::new(&launcher.program);
         // Como o agente, fora do console do terra (veja [`own_group`]).
         own_group(&mut create);
-        let _ = create
-            .args(launcher.create_line(harness, &extensions.workstream(harness)))
-            .envs(extensions.env.iter().map(|(k, v)| (k, v)))
+        let child = create
+            .args(launcher.create_line(harness, &workstream))
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .status();
-    }
+            .spawn();
+        let timed_out = child.is_ok_and(|mut child| wait_or_kill(&mut child, CREATE_TIMEOUT));
+        // Encerrado por tempo, pode não ter criado o workstream, e o
+        // `--workstream` só seleciona um que existe.
+        !timed_out || has_workstream(&launcher.program, &workstream, &env)
+    });
     let line = extensions.launch_line(&bin.to_string_lossy(), harness, fresh);
     match line.split_first() {
         Some((program, args)) if !extensions.launchers.is_empty() => {
@@ -414,6 +426,54 @@ pub fn launch(
         }
         _ => direct(bin),
     }
+}
+
+/// O quanto [`launch`], que roda na thread da tela, espera cada chamada ao
+/// lançador.
+const CREATE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Se o `ai-memory workstreams` lista `name`; falha ou demora contam como não.
+fn has_workstream(program: &str, name: &str, env: &[(String, String)]) -> bool {
+    let mut list = Command::new(program);
+    own_group(&mut list);
+    let child = list
+        // 100 é o máximo do `--limit`.
+        .args(["workstreams", "--json", "--limit", "100"])
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else {
+        return false;
+    };
+    let Some(mut stdout) = child.stdout.take() else {
+        return false;
+    };
+    // Lê em outra thread: com o pipe cheio, o processo não sairia.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        let _ = tx.send(text);
+    });
+    let timed_out = wait_or_kill(&mut child, CREATE_TIMEOUT);
+    let text = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+    !timed_out && text.contains(&format!("\"name\": \"{name}\""))
+}
+
+/// Espera o processo sair por até `limit`; depois disso, encerra a árvore e
+/// devolve `true`.
+fn wait_or_kill(child: &mut std::process::Child, limit: Duration) -> bool {
+    let start = Instant::now();
+    while matches!(child.try_wait(), Ok(None)) {
+        if start.elapsed() >= limit {
+            kill_tree(child);
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
 }
 
 /// Põe o processo num grupo próprio, para [`kill_tree`] encerrar também o
@@ -456,4 +516,30 @@ pub fn kill_tree(child: &mut std::process::Child) {
     let _ = tree;
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::extension::Launcher;
+
+    #[test]
+    fn a_create_that_never_ends_does_not_block_launch() {
+        let extensions = Contribution {
+            launchers: vec![Launcher {
+                program: "sleep".to_string(),
+                args: vec![Launcher::HARNESS.to_string()],
+                create: vec!["60".to_string()],
+                ..Launcher::default()
+            }],
+            ..Contribution::default()
+        };
+        let start = Instant::now();
+        let cmd = launch(Path::new("true"), "claude", &extensions, true, |bin| {
+            Command::new(bin)
+        });
+        assert!(start.elapsed() < CREATE_TIMEOUT * 2);
+        // `sleep workstreams` falha: sem workstream, o agente vai direto.
+        assert_eq!(cmd.get_program(), "true");
+    }
 }
