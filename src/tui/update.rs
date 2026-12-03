@@ -70,7 +70,8 @@ impl UpdateView {
 
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         match key.code {
-            KeyCode::Enter => self.install = true,
+            // Já instalada, o Enter não instala de novo.
+            KeyCode::Enter => self.install = !matches!(self.result, Some(Ok(()))),
             KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
             KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
@@ -154,5 +155,16 @@ mod tests {
         view.tick();
         assert!(view.available());
         assert_eq!(view.version(), Some("9.9.9"));
+    }
+
+    #[test]
+    fn depois_de_instalar_o_enter_nao_instala_de_novo() {
+        let mut view = UpdateView::default();
+        let enter = KeyEvent::from(KeyCode::Enter);
+        view.handle_key(enter);
+        assert!(view.take_install());
+        view.finish_install(Ok(()));
+        view.handle_key(enter);
+        assert!(!view.take_install());
     }
 }

@@ -4,6 +4,13 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.71] - 2026-12-03
+
+### Corrigido
+
+- Atualização no Windows não falha mais com `Device or resource busy` quando há um terra aberto desde a atualização anterior: o `terra.exe` em uso sai do caminho com outro nome (`terra.exe.old-1`, ...) quando o `terra.exe.old` ainda está em uso, e os antigos já liberados são apagados (#198).
+- Na aba Atualização, depois de instalar a versão nova, o Enter não instala de novo (#198).
+
 ## [0.14.70] - 2026-12-03
 
 ### Alterado
