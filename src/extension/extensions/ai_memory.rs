@@ -47,6 +47,7 @@ impl AiMemory {
             mcp_servers: parse_mcp(&mcp)?,
             env: Vec::new(),
             launchers: vec![launcher()],
+            scope: None,
         })
     }
 }

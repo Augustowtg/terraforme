@@ -76,6 +76,7 @@ impl Extension for Rtk {
                 fresh: Vec::new(),
                 create: Vec::new(),
             }],
+            scope: None,
         })
     }
 

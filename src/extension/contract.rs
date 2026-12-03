@@ -71,12 +71,12 @@ impl Launcher {
     pub const WORKSTREAM: &'static str = "{workstream}";
 
     /// O comando de [`Launcher::create`] para o provedor `harness`.
-    pub fn create_line(&self, harness: &str) -> Vec<String> {
+    pub fn create_line(&self, harness: &str, workstream: &str) -> Vec<String> {
         self.create
             .iter()
             .map(|arg| match arg.as_str() {
                 Self::HARNESS => harness.to_string(),
-                Self::WORKSTREAM => format!("terra-{harness}"),
+                Self::WORKSTREAM => workstream.to_string(),
                 _ => arg.clone(),
             })
             .collect()
@@ -99,9 +99,21 @@ pub struct Contribution {
     pub env: Vec<(String, String)>,
     /// Os lançadores, encadeados na ordem do registro (o primeiro por fora).
     pub launchers: Vec<Launcher>,
+    /// Isola o contexto de um agente (ex.: um bot da aba Teams): o workstream
+    /// do lançador vira `terra-<provedor>-<scope>`, e a sessão que o
+    /// `ai-memory` retoma é só dele.
+    pub scope: Option<String>,
 }
 
 impl Contribution {
+    /// O workstream do lançador para o provedor `harness`.
+    pub fn workstream(&self, harness: &str) -> String {
+        match &self.scope {
+            Some(scope) => format!("terra-{harness}-{scope}"),
+            None => format!("terra-{harness}"),
+        }
+    }
+
     /// Junta o que `other` acrescenta a este.
     pub fn merge(&mut self, other: Contribution) {
         self.hooks.extend(other.hooks);
@@ -129,7 +141,7 @@ impl Contribution {
                         line.push(harness.to_string());
                     }
                     Launcher::BIN => line.push(bin.to_string()),
-                    Launcher::WORKSTREAM => line.push(format!("terra-{harness}")),
+                    Launcher::WORKSTREAM => line.push(self.workstream(harness)),
                     _ => line.push(arg.clone()),
                 }
             }
@@ -281,9 +293,21 @@ mod tests {
     #[test]
     fn the_workstream_is_created_for_the_provider() {
         assert_eq!(
-            ai_memory().create_line("claude"),
+            ai_memory().create_line("claude", "terra-claude"),
             ["run", "--new", "terra-claude", "claude"]
         );
+    }
+
+    #[test]
+    fn a_scope_gives_the_agent_its_own_workstream() {
+        let contribution = Contribution {
+            launchers: vec![ai_memory()],
+            scope: Some("qa".into()),
+            ..Contribution::default()
+        };
+        let line = contribution.launch_line("/bin/claude", "claude", false);
+        assert!(line.contains(&"terra-claude-qa".to_string()));
+        assert_eq!(contribution.workstream("claude"), "terra-claude-qa");
     }
 
     #[test]
