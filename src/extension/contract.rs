@@ -103,6 +103,10 @@ pub struct Contribution {
     /// do lançador vira `terra-<provedor>-<scope>`, e a sessão que o
     /// `ai-memory` retoma é só dele.
     pub scope: Option<String>,
+    /// Só o padrão do terra e o que as extensões trazem (ex.: os bots da aba
+    /// Teams, menos o Analista): sem os MCPs, as skills e os comandos da
+    /// instalação do usuário, que enchem o contexto de cada mensagem.
+    pub isolated: bool,
 }
 
 impl Contribution {

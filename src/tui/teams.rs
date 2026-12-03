@@ -56,7 +56,10 @@ sessões nem as respostas de outro bot; se precisar de algo de outro bot, peça 
 cada tarefa, o to-do fica no arquivo `docs/TODO.md` do projeto (uma linha `- [Bot] passo` por \
 passo): o Analista cria, cada bot segue as linhas dele e só apaga uma linha quando esse passo \
 estiver realmente finalizado e verificado, nunca por estar em andamento; não mexa nas linhas dos \
-outros. Termine a resposta dizendo o que sobrou no to-do.";
+outros. Termine a resposta dizendo o que sobrou no to-do. Economize tokens: leia só o necessário \
+para a sua tarefa (busque com grep e leia só os trechos que importam, não arquivos inteiros nem o \
+projeto todo), não releia o que já leu, junte comandos numa chamada só e responda curto. Só o \
+Analista tem os MCPs e as skills do usuário; os outros bots têm só as ferramentas do terra.";
 
 pub const BOTS: [Bot; 10] = [
     Bot {
@@ -71,13 +74,17 @@ Analista, que escreve o to-do em `docs/TODO.md`. Quando os bots responderem, voc
 respostas: chame o próximo. A entrega só está pronta quando o fluxo do projeto (CLAUDE.md) chegou \
 ao fim, numa mudança de código até o merge do PR, e o to-do dela em `docs/TODO.md` está vazio; \
 só então responda ao usuário sem nenhuma linha `@`. O pedido do usuário vale como autorização \
-para os bots seguirem esse fluxo até o fim; diga isso na tarefa do Versionador e do Deployment. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
+para os bots seguirem esse fluxo até o fim; diga isso na tarefa do Versionador e do Deployment. \
+O que precisar de um MCP ou de uma skill do usuário vai para o Analista, o único que os tem. Em \
+cada tarefa, diga ao bot só o que ele precisa (arquivos, trechos, critérios), para ele não ler \
+além disso. Nunca chame um bot desativado (a lista vem na mensagem): repasse a tarefa a outro bot que possa fazê-la ou peça ao usuário que ative o bot. Aponte riscos e bloqueios. Não escreva código nem mexa em arquivos.",
     },
     Bot {
         id: "analista",
         name: "Analista",
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
-Leia o código e a documentação, levante os requisitos, os critérios de aceite, os arquivos e \
+Você é o único bot com os MCPs e as skills do usuário: use-os quando a tarefa pedir. Leia só \
+o código e a documentação que a tarefa toca, levante os requisitos, os critérios de aceite, os arquivos e \
 as funções afetados e as dúvidas que o usuário precisa responder. Entregue uma especificação \
 curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a lista de tarefas \
 (todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
@@ -160,16 +167,21 @@ arquivos em `/docs`; não mexa no código.",
 ];
 
 /// As extensões de `bot`, com o contexto só dele: o workstream do ai-memory
-/// é o do bot, e nenhum outro bot retoma a sessão dele.
+/// é o do bot, e nenhum outro bot retoma a sessão dele. Só o Analista tem os
+/// MCPs e as skills do usuário; os outros ficam com o padrão do terra e as
+/// extensões, para gastar menos tokens.
 fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
     Contribution {
         scope: Some(bot.id.to_string()),
+        isolated: bot.id != ANALISTA,
         ..extensions.clone()
     }
 }
 
 /// A posição do Diretor em [`BOTS`].
 const DIRETOR: usize = 0;
+/// O id do único bot com os MCPs e as skills do usuário.
+const ANALISTA: &str = "analista";
 
 /// As tarefas que o Diretor passou: linhas `@Nome: tarefa` da resposta, uma
 /// por bot (várias linhas do mesmo bot se juntam). Ele não chama a si mesmo.
@@ -814,6 +826,25 @@ mod tests {
         let b = scoped(&ext, &BOTS[1]).workstream("claude");
         assert_eq!(a, "terra-claude-diretor");
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn so_o_analista_tem_os_mcps_e_skills_do_usuario() {
+        use crate::agent::adapters::claude::isolation_args;
+        let ext = Contribution::default();
+        for bot in &BOTS {
+            let args = isolation_args(&scoped(&ext, bot));
+            if bot.id == ANALISTA {
+                assert!(args.is_empty(), "{}", bot.name);
+            } else {
+                assert_eq!(
+                    args,
+                    ["--strict-mcp-config", "--disable-slash-commands"],
+                    "{}",
+                    bot.name
+                );
+            }
+        }
     }
 
     #[test]

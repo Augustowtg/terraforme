@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.69] - 2026-12-03
+
+### Alterado
+
+- Aba Teams gasta menos tokens: os bots rodam só com o padrão do terra e os MCPs das extensões, sem os MCPs, skills e comandos da instalação do usuário; só o Analista tem acesso a eles, e o Diretor manda para ele o que precisar disso. O prompt do time pede para ler só o necessário para a tarefa, não reler o que já leu e juntar comandos (#194).
+
 ## [0.14.68] - 2026-12-03
 
 ### Corrigido
