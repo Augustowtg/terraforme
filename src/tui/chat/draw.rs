@@ -110,6 +110,9 @@ impl Chat {
             };
             badges.push((label, mode_variant(mode)));
         }
+        if let Some(note) = &self.auto_note {
+            badges.push((note.clone(), Variant::Warning));
+        }
         if self.tokens_used > 0 {
             badges.push((
                 format!("Consumo: {} Tokens", compact_count(self.tokens_used)),

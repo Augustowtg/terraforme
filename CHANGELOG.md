@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.79] - 2026-12-05
+
+### Adicionado
+
+- Pergunta de um agente (chats e bots do Teams da mesma instância) sem resposta e sem você digitar por 5 min: o Analista escolhe uma das opções, com a contagem acima dos tokens. Permissões e perguntas que autorizam algo irreversível continuam esperando; com o Analista desativado, nada é respondido (#214).
+
+### Alterado
+
+- Aba Teams: o Diretor fica só com `query`, `read_page`, `read_session_observations` e `recent` do ai-memory (#214).
+
 ## [0.14.78] - 2026-12-05
 
 ### Alterado

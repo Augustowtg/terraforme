@@ -32,7 +32,9 @@ use super::history::{Entry, History};
 use super::input::extensions::AgentStatus;
 use super::input::{self, InputBox, InputMode, Outcome};
 use super::widgets::badge;
-use crate::agent::{self, AgentEvent, Catalog, ChatAdapter, PermissionMode, Session, UsageWindow};
+use crate::agent::{
+    self, AgentEvent, Catalog, ChatAdapter, PermissionMode, Question, Session, UsageWindow,
+};
 use crate::db::history::Conversation;
 use crate::extension::Contribution;
 use crate::platform::{clipboard, opener};
@@ -125,6 +127,8 @@ pub struct Chat {
     /// O consumo geral da workspace (todos os chats), mostrado ao lado do
     /// deste chat; o `App` preenche a cada tick (`None` quando oculto).
     pub(crate) workspace_tokens: Option<u64>,
+    /// A contagem da resposta automática, mostrada antes dos tokens.
+    pub(crate) auto_note: Option<String>,
     /// Os tokens de cache gastos neste chat.
     cache_tokens_used: u64,
     /// O que o turno em andamento já somou nos dois acima (fora e de cache).
@@ -222,6 +226,7 @@ impl Default for Chat {
             spinner_frame: 0,
             tokens_used: 0,
             workspace_tokens: None,
+            auto_note: None,
             cache_tokens_used: 0,
             turn_spent: (0, 0),
             context: None,
@@ -468,6 +473,30 @@ impl Chat {
     /// [`permission::Prompts::summary`]).
     pub fn pending_request(&self) -> Option<String> {
         self.prompts.summary()
+    }
+
+    /// A pergunta do agente esperando o usuário: o id e as perguntas.
+    pub fn pending_question(&self) -> Option<(&str, &[Question])> {
+        match &self.prompts.current()?.kind {
+            permission::Kind::Question { id, questions } => Some((id, questions)),
+            _ => None,
+        }
+    }
+
+    /// Responde a pergunta `id` pelo Analista, se ela ainda espera.
+    pub fn auto_answer(&mut self, id: &str, answers: &[(String, String)]) {
+        if !self.prompts.take_question(id) {
+            return;
+        }
+        if let Some(run) = &mut self.run {
+            run.answer(id, answers);
+            self.agent_activity = Some("Pensando...".to_string());
+        }
+        let text: Vec<String> = answers.iter().map(|(q, a)| format!("{q} → {a}")).collect();
+        self.note(format!(
+            "Respondido pelo Analista após 5 min: {}",
+            text.join(" · ")
+        ));
     }
 
     /// A resposta foi interrompida desde a última chamada.
