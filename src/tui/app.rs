@@ -285,7 +285,11 @@ impl App {
             limit_sweep,
             ..Self::default()
         };
-        if let Some(file) = &app.history {
+        // Um terra aberto de dentro de um agente (ex.: o QA testando a tela)
+        // não pega nem grava a fila do Teams do terra que o abriu.
+        if let Some(file) = &app.history
+            && std::env::var_os(crate::orchestrator::AGENT_ENV).is_none()
+        {
             app.teams.set_history_file(file.clone());
         }
         app.load_extensions();

@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.75] - 2026-12-05
+
+### Corrigido
+
+- Aba Teams: um terra aberto de dentro de um agente não pega mais a fila dos bots do terra que o abriu, e a tarefa do Diretor que volta da fila salva ainda devolve a resposta a ele (#206).
+
+### Alterado
+
+- Aba Teams: cada bot roda no máximo 3 tarefas do Diretor por pedido do usuário; o Diretor segue o fluxo curto nas correções pequenas e junta os achados do Revisor e do QA numa correção só, e o QA só abre a aplicação na tela em mudança grande de interface (#206).
+
 ## [0.14.74] - 2026-12-05
 
 ### Adicionado

@@ -90,9 +90,12 @@ própria no começo da linha: `@Analista: tarefa` (bots: Analista, Segurança, D
 Tester, QA, Deployment, Versionador, Revisor, Docs). Chame só os necessários e deixe os outros \
 parados; uma pergunta simples pode não precisar de nenhum. Numa correção pequena (poucos \
 arquivos, causa conhecida), use o fluxo curto: Desenvolvedor, Tester, Versionador e Deployment, \
-sem Analista, QA nem Revisor. Numa mudança maior ou com dúvidas, chame primeiro o Analista, que \
-escreve o to-do em `docs/TODO.md`. Quando os bots responderem, você recebe as \
-respostas: chame o próximo. A entrega só está pronta quando o fluxo do projeto (CLAUDE.md) chegou \
+sem Analista, QA nem Revisor; com o Tester desativado, os testes do Desenvolvedor bastam. Numa \
+mudança maior ou com dúvidas, chame primeiro o Analista, que escreve o to-do em `docs/TODO.md`. \
+Quando os bots responderem, você recebe as respostas: chame o próximo. Chame o Revisor e o QA \
+juntos e mande todos os achados deles ao Desenvolvedor numa tarefa só; depois da correção, só \
+peça nova revisão de um bug, não de texto, rodapé nem formatação. Cada bot roda no máximo 3 \
+tarefas suas por pedido do usuário: a quarta não roda, então planeje antes de chamar. A entrega só está pronta quando o fluxo do projeto (CLAUDE.md) chegou \
 ao fim, numa mudança de código até o merge do PR, e o to-do dela em `docs/TODO.md` está vazio; \
 só então responda ao usuário sem nenhuma linha `@`. O pedido do usuário vale como autorização \
 para os bots seguirem esse fluxo até o fim; diga isso na tarefa do Versionador e do Deployment. \
@@ -160,9 +163,11 @@ no código vai para o Desenvolvedor.",
         tools: Some(READ_TOOLS),
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
-critérios de aceite, roda a aplicação e testa a função específica da mudança, os casos de uso e \
-os de borda, a experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
-Responda com aprovado ou reprovado e a lista do que falta. Não edite arquivos.",
+critérios de aceite, testa a função específica da mudança, os casos de uso e os de borda, a \
+experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
+Só abra a aplicação na tela numa mudança grande de interface ou quando a tarefa pedir; nas outras, \
+confira pelo diff e pelos testes. Responda com aprovado ou reprovado e a lista do que falta. Não \
+edite arquivos.",
     },
     Bot {
         id: "deployment",
@@ -249,6 +254,10 @@ fn for_director(reply: &str) -> String {
 
 /// A posição do Diretor em [`BOTS`].
 const DIRETOR: usize = 0;
+/// O começo de toda tarefa que o Diretor passa a um bot.
+const FROM_DIRECTOR: &str = "[Diretor] ";
+/// Quantas tarefas do Diretor cada bot roda por pedido do usuário no Geral.
+const MAX_TASKS: u32 = 3;
 /// O id do único bot com os MCPs e as skills do usuário.
 const ANALISTA: &str = "analista";
 
@@ -318,6 +327,8 @@ struct Member {
     /// O pedido (permissão, pergunta) que o bot espera do usuário, já
     /// avisado no Geral.
     asking: Option<String>,
+    /// As tarefas do Diretor que o bot recebeu neste pedido do usuário.
+    tasks: u32,
 }
 
 #[derive(Default)]
@@ -371,6 +382,7 @@ impl TeamsView {
                     disabled: settings.teams.get(bot.id).is_some_and(|b| b.disabled),
                     queue: VecDeque::new(),
                     asking: None,
+                    tasks: 0,
                 }
             })
             .collect();
@@ -415,14 +427,15 @@ impl TeamsView {
     }
 
     /// Traz do banco os prompts que ficaram na fila na execução anterior
-    /// (a volta ao Diretor não é salva: eles voltam como mensagens comuns).
+    /// (a tarefa do Diretor, que começa com `[Diretor] `, volta a ele).
     fn load_queue(&mut self) {
         let Some(rows) = self.persist(|s| s.queue()) else {
             return;
         };
         for (id, bot, prompt) in rows {
             if let Some(i) = BOTS.iter().position(|b| b.id == bot) {
-                self.members[i].queue.push_back((id, prompt, false));
+                let from_director = prompt.starts_with(FROM_DIRECTOR);
+                self.members[i].queue.push_back((id, prompt, from_director));
             }
         }
     }
@@ -584,6 +597,9 @@ impl TeamsView {
         self.geral.tick();
         if let Some(message) = self.geral.take_relayed() {
             self.inbox.clear();
+            for member in &mut self.members {
+                member.tasks = 0;
+            }
             let (targets, text) = mentions(&message);
             if targets.is_empty() {
                 self.send(DIRETOR, &format!("[Chat geral] Usuário: {message}"), false);
@@ -626,7 +642,17 @@ impl TeamsView {
                 .post(Entry::Assistant(format!("**{}**\n\n{reply}", BOTS[i].name)));
             if i == DIRETOR {
                 for (bot, task) in assignments(&reply) {
-                    self.send(bot, &format!("[Diretor] {task}"), true);
+                    // Sem volta ao Diretor: ele chamaria de novo, num laço.
+                    if self.members[bot].tasks >= MAX_TASKS {
+                        self.geral.post(Entry::Info(format!(
+                            "{} já fez {MAX_TASKS} tarefas neste pedido: a nova não rodou. \
+                             Mande uma mensagem no Geral para seguir.",
+                            BOTS[bot].name
+                        )));
+                        continue;
+                    }
+                    self.members[bot].tasks += 1;
+                    self.send(bot, &format!("{FROM_DIRECTOR}{task}"), true);
                 }
             } else if from_director {
                 self.inbox.push((i, for_director(&reply)));
@@ -976,6 +1002,7 @@ mod tests {
                     disabled: false,
                     queue: VecDeque::new(),
                     asking: None,
+                    tasks: 0,
                 };
                 (member, sent)
             })
@@ -1151,6 +1178,22 @@ mod tests {
     }
 
     #[test]
+    fn bot_roda_no_maximo_3_tarefas_do_diretor_por_pedido() {
+        // O Diretor chama o Analista a cada resposta dele.
+        let (mut view, sent) = team("@Analista: de novo");
+        view.geral.remote_input("oi");
+        for _ in 0..10 {
+            view.tick();
+        }
+        assert_eq!(sent[1].borrow().len(), MAX_TASKS as usize);
+
+        // Um pedido novo do usuário libera de novo.
+        view.geral.remote_input("siga");
+        view.tick();
+        assert_eq!(sent[1].borrow().len(), MAX_TASKS as usize + 1);
+    }
+
+    #[test]
     fn tarefa_a_bot_desativado_volta_ao_diretor() {
         let (mut view, sent) = team("@Analista: analise");
         view.members[1].disabled = true;
@@ -1254,15 +1297,17 @@ mod tests {
         view.set_history_file(file.clone());
         let bot = DIRETOR + 1;
         view.send(bot, "primeiro", false);
-        view.send(bot, "segundo", false);
+        view.send(bot, "[Diretor] segundo", true);
         assert_eq!(view.members[bot].queue.len(), 1);
         assert_eq!(sent[bot].borrow().len(), 1);
 
-        // Reaberto, o terra lê a fila de volta do banco.
+        // Reaberto, o terra lê a fila de volta do banco, e a tarefa do
+        // Diretor continua voltando a ele.
         let (mut reopened, _) = team("feito");
         reopened.set_history_file(file);
         reopened.load_queue();
         assert!(reopened.members[bot].queue[0].1.ends_with("segundo"));
+        assert!(reopened.members[bot].queue[0].2);
 
         // Terminado o primeiro, o próximo da fila roda sozinho.
         view.tick();
