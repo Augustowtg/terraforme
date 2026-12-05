@@ -261,6 +261,17 @@ const MAX_TASKS: u32 = 3;
 /// O id do único bot com os MCPs e as skills do usuário.
 const ANALISTA: &str = "analista";
 
+/// A tarefa de um prompt em uma linha, sem o remetente cortada em 80
+/// caracteres para a fila ainda aparecer depois dela.
+fn task_summary(prompt: &str) -> String {
+    let task = prompt
+        .strip_prefix(FROM_DIRECTOR)
+        .or_else(|| prompt.strip_prefix("[Chat geral] "))
+        .unwrap_or(prompt);
+    let line = task.lines().next().unwrap_or_default();
+    line.chars().take(80).collect()
+}
+
 /// As tarefas que o Diretor passou: linhas `@Nome: tarefa` da resposta, uma
 /// por bot (várias linhas do mesmo bot se juntam). Ele não chama a si mesmo.
 fn assignments(reply: &str) -> Vec<(usize, String)> {
@@ -329,6 +340,8 @@ struct Member {
     asking: Option<String>,
     /// As tarefas do Diretor que o bot recebeu neste pedido do usuário.
     tasks: u32,
+    /// A primeira linha da tarefa em andamento, para o painel do Geral.
+    task: String,
 }
 
 #[derive(Default)]
@@ -383,6 +396,7 @@ impl TeamsView {
                     queue: VecDeque::new(),
                     asking: None,
                     tasks: 0,
+                    task: String::new(),
                 }
             })
             .collect();
@@ -479,6 +493,7 @@ impl TeamsView {
             member.chat.end_session();
         }
         member.chat.submit(prompt);
+        member.task = task_summary(prompt);
         member.in_geral = member.chat.is_running();
         member.from_director = from_director && member.in_geral;
         if !member.in_geral {
@@ -830,17 +845,54 @@ impl TeamsView {
         let chat = self.current();
         // O terminal de uma execução não tem o painel de entrada.
         let height = self.run.as_ref().map_or_else(|| chat.height(), |_| 0);
-        let [header, history, panel] = Layout::vertical([
+        let activity = if self.selected == 0 && self.run.is_none() {
+            self.activity_lines()
+        } else {
+            Vec::new()
+        };
+        let [header, history, working, panel] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Fill(1),
+            Constraint::Length(activity.len() as u16),
             Constraint::Length(height),
         ])
         .areas(main);
+        frame.render_widget(Paragraph::new(activity), working);
         frame.render_widget(Paragraph::new(self.header()), header);
         chat.draw_history(frame, history);
         if self.run.is_none() {
             chat.draw(frame, panel);
         }
+    }
+
+    /// O painel do Geral: de cada bot trabalhando, o que faz agora e a
+    /// tarefa; vazio com todos parados.
+    fn activity_lines(&self) -> Vec<Line<'static>> {
+        BOTS.iter()
+            .zip(&self.members)
+            .filter(|(_, m)| m.chat.is_running())
+            .flat_map(|(bot, m)| {
+                let (doing, color) = match m.chat.pending_request() {
+                    Some(request) => (format!("espera você: {request}"), Variant::Warning),
+                    None => (m.chat.doing().unwrap_or_default(), Variant::Success),
+                };
+                let queued = match m.queue.len() {
+                    0 => String::new(),
+                    n => format!(" · fila {n}"),
+                };
+                [
+                    Line::from(vec![
+                        Span::styled(
+                            format!(" {} ", m.chat.activity_symbol()),
+                            theme::variant(color),
+                        ),
+                        Span::styled(bot.name, theme::section_title()),
+                        Span::styled(format!(" · {doing}"), theme::text()),
+                    ]),
+                    Line::styled(format!("   {}{queued}", m.task), theme::muted()),
+                ]
+            })
+            .collect()
     }
 
     /// O Geral e os bots, com uma bolinha: verde respondendo, amarela
@@ -1003,6 +1055,7 @@ mod tests {
                     queue: VecDeque::new(),
                     asking: None,
                     tasks: 0,
+                    task: String::new(),
                 };
                 (member, sent)
             })
@@ -1353,5 +1406,21 @@ mod tests {
         assert!(text[3].contains("└ achar o bug rodando"));
         assert!(text[4].contains("└ terra-dev concluído"));
         assert!(text[5].ends_with(BOTS[2].name));
+    }
+
+    #[test]
+    fn geral_shows_what_each_busy_bot_is_doing() {
+        let (mut view, _) = team("ok");
+        assert!(view.activity_lines().is_empty());
+        let events = vec![AgentEvent::ToolUse {
+            name: "Bash".into(),
+            detail: "cargo test".into(),
+        }];
+        view.members[1].chat = fake_chat(true, events).0;
+        view.send(1, "[Diretor] rode os testes", true);
+        view.members[1].chat.tick();
+        let text: Vec<String> = view.activity_lines().iter().map(Line::to_string).collect();
+        assert!(text[0].contains("Analista · Bash: cargo test"), "{text:?}");
+        assert!(text[1].contains("rode os testes"), "{text:?}");
     }
 }
