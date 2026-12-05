@@ -47,6 +47,7 @@ impl App {
 
     /// Trata uma tecla. Retorna `true` quando a saída foi confirmada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
+        self.auto_answer.user_active(std::time::Instant::now());
         if self.captures_keys() {
             if is_ctrl(&key, 'q') {
                 self.term_focus = false;
@@ -150,6 +151,7 @@ impl App {
     /// com quebra de linha): vai para o terminal do provedor ou para o input
     /// do chat; nas outras abas, é ignorado.
     pub fn handle_paste(&mut self, text: &str) {
+        self.auto_answer.user_active(std::time::Instant::now());
         if self.captures_keys() {
             if let Some(term) = &mut self.term {
                 term.send_paste(text);

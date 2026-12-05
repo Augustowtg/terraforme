@@ -174,6 +174,18 @@ impl Prompts {
         self.question().is_some_and(|q| q.multi)
     }
 
+    /// Tira a pergunta `id` da frente, respondida sem o usuário.
+    pub fn take_question(&mut self, id: &str) -> bool {
+        let front = matches!(self.current(), Some(Request { kind: Kind::Question { id: i, .. }, .. }) if i == id);
+        if front {
+            self.queue.pop_front();
+            self.reset_question();
+            self.answers.clear();
+            self.allow = true;
+        }
+        front
+    }
+
     /// As respostas da pergunta que acabou de ser respondida.
     pub fn take_answers(&mut self) -> Vec<(String, String)> {
         std::mem::take(&mut self.answers)

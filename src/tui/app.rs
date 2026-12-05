@@ -22,6 +22,7 @@ mod tests;
 
 use std::path::PathBuf;
 
+use super::auto_answer::AutoAnswer;
 use super::chat::Chat;
 use super::config::ConfigView;
 use super::docs::DocsView;
@@ -196,6 +197,9 @@ pub struct App {
     extensions_view: ExtensionsView,
     /// A aba Atualização, com a versão nova do terra.
     update_view: UpdateView,
+    auto_answer: AutoAnswer,
+    /// Os tokens que as respostas automáticas gastaram.
+    auto_tokens: u64,
     settings: AgentSettings,
     /// As extensões conhecidas (estratégias), já detectadas.
     registry: Registry,
@@ -417,6 +421,27 @@ impl App {
         self.settings.interface == Interface::Provider
     }
 
+    /// Perguntas paradas em qualquer chat da instância (veja
+    /// [`AutoAnswer`]).
+    fn tick_auto_answer(&mut self) {
+        let mut chats: Vec<&mut Chat> = std::iter::once(&mut self.chat)
+            .chain(self.chats.iter_mut().map(|c| &mut c.chat))
+            .chain(self.teams.askers())
+            .collect();
+        let extensions = chats[0].extensions().clone();
+        let settings = &self.settings;
+        let (note, spent) = self
+            .auto_answer
+            .tick(std::time::Instant::now(), &mut chats, || {
+                super::teams::decider(settings, &extensions)
+            });
+        for chat in chats {
+            chat.auto_note = chat.pending_question().and(note.clone());
+        }
+        self.auto_tokens += spent;
+        self.teams.set_auto_note(note);
+    }
+
     /// Avança as animações; chamado a cada tick do loop.
     pub fn tick(&mut self) {
         for reason in crate::agent::guard::take_panics() {
@@ -437,7 +462,10 @@ impl App {
             tab.chat.tick();
             turn_finished |= tab.chat.take_turn_finished();
         }
+        self.tick_auto_answer();
         let total = self.closed_tokens
+            + self.auto_tokens
+            + self.auto_answer.tokens_used()
             + self.chat.tokens_used()
             + self.teams.tokens_used()
             + self.chats.iter().map(|c| c.chat.tokens_used()).sum::<u64>();

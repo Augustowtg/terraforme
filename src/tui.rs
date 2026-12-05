@@ -2,6 +2,7 @@
 //! workspaces (`terra workspace`).
 
 mod app;
+mod auto_answer;
 mod chat;
 mod config;
 mod docs;

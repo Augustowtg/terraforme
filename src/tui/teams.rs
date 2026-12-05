@@ -115,11 +115,9 @@ disso. As respostas longas dos bots chegam cortadas a você; o detalhe fica no G
 Você é o único bot com os MCPs e as skills do usuário: use-os quando a tarefa pedir. Leia só \
 o código e a documentação que a tarefa toca, levante os requisitos, os critérios de aceite, os arquivos e \
 as funções afetados e as dúvidas que o usuário precisa responder. Entregue uma especificação \
-curta e objetiva. Você tem dois papéis. 1) Analisar os requisitos e montar a lista de tarefas \
-(todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribuir cada tarefa ao bot \
-certo. 2) Quando precisar de uma resposta do usuário e ele não responder em 5 minutos, invoque \
-a skill llm-council (https://github.com/aiwithremy/claude-skills-llm-council) e adote a melhor \
-resposta do conselho. Escreva o to-do em `docs/TODO.md`, com o bot de cada linha; fora \
+curta e objetiva. Analise os requisitos e monte a lista de tarefas \
+(todo), escrita em ASD-STE100 (inglês técnico simplificado), e distribua cada tarefa ao bot \
+certo. Escreva o to-do em `docs/TODO.md`, com o bot de cada linha; fora \
 dele, só leia e não edite arquivos.",
     },
     Bot {
@@ -225,6 +223,26 @@ arquivos em `/docs`; não mexa no código.",
 /// é o do bot, e nenhum outro bot retoma a sessão dele. Só o Analista tem os
 /// MCPs e as skills do usuário; os outros ficam com o padrão do terra e as
 /// extensões, para gastar menos tokens.
+/// A conversa em que o Analista responde uma pergunta parada: sem MCPs,
+/// skills nem memória. `None` com o Analista desativado.
+pub(crate) fn decider(settings: &AgentSettings, extensions: &Contribution) -> Option<Chat> {
+    if settings.teams.get(ANALISTA).is_some_and(|b| b.disabled) {
+        return None;
+    }
+    let bot = BOTS.iter().find(|b| b.id == ANALISTA)?;
+    let mut chat = Chat::connect(&settings.for_team_bot(ANALISTA));
+    chat.set_role_prompt(bot.prompt);
+    chat.set_extensions(Contribution {
+        scope: Some("analista-auto".to_string()),
+        isolated: true,
+        tools: Some("Read".to_string()),
+        disallowed: vec!["mcp__ai-memory".to_string()],
+        mcp_servers: Vec::new(),
+        ..extensions.clone()
+    });
+    Some(chat)
+}
+
 fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
     let mut scoped = Contribution {
         scope: Some(bot.id.to_string()),
@@ -232,11 +250,12 @@ fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
         tools: bot.tools.map(str::to_string),
         ..extensions.clone()
     };
-    // As ferramentas do ai-memory pesam em toda requisição: o Diretor tem
-    // todas, o Analista consulta, o Docs consulta e escreve, os outros nenhuma.
+    // As ferramentas do ai-memory pesam em toda requisição: o Diretor consulta
+    // o essencial, o Analista consulta, o Docs consulta e escreve, os outros nenhuma.
     // Os hooks, que gravam a memória, ficam em todos.
     let denied: &[&[&str]] = match bot.id {
-        "diretor" => &[],
+        // Só as de consulta que as transcrições mostram em uso.
+        "diretor" => &[MEMORY_WRITE, MEMORY_ADMIN, MEMORY_UNUSED],
         ANALISTA => &[MEMORY_WRITE, MEMORY_ADMIN],
         "docs" => &[MEMORY_ADMIN],
         _ => {
@@ -258,6 +277,8 @@ fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
     scoped
 }
 
+/// As de consulta que quase nunca são chamadas.
+const MEMORY_UNUSED: &[&str] = &["explore", "briefing", "status"];
 /// As ferramentas do ai-memory que gravam na memória.
 const MEMORY_WRITE: &[&str] = &[
     "write_page",
@@ -397,6 +418,8 @@ struct Member {
 
 #[derive(Default)]
 pub struct TeamsView {
+    /// A contagem da resposta automática, acima dos tokens.
+    auto_note: Option<String>,
     geral: Chat,
     /// Os bots, na ordem de [`BOTS`]; vazio até a aba abrir.
     members: Vec<Member>,
@@ -587,6 +610,18 @@ impl TeamsView {
         for member in &mut self.members {
             member.chat.set_session_usage(window.clone());
         }
+    }
+
+    /// Os chats dos bots, menos o do Analista (ele não responde a si mesmo).
+    pub fn askers(&mut self) -> impl Iterator<Item = &mut Chat> {
+        BOTS.iter()
+            .zip(&mut self.members)
+            .filter(|(bot, _)| bot.id != ANALISTA)
+            .map(|(_, m)| &mut m.chat)
+    }
+
+    pub fn set_auto_note(&mut self, note: Option<String>) {
+        self.auto_note = note;
     }
 
     pub fn tokens_used(&self) -> u64 {
@@ -871,7 +906,7 @@ impl TeamsView {
                 .is_some_and(|s| s.content.trim_start().starts_with(theme::FOCUS_MARKER))
         });
         let scroll = at.map_or(0, |at| {
-            (at + 1).saturating_sub(side.height.saturating_sub(6).max(1).into())
+            (at + 1).saturating_sub(side.height.saturating_sub(7).max(1).into())
         });
         let list = Paragraph::new(list).scroll((scroll as u16, 0));
         frame.render_widget(list.block(sidebar_block()), side);
@@ -886,6 +921,10 @@ impl TeamsView {
                 1,
             )
         };
+        if let Some(note) = &self.auto_note {
+            let note = Span::styled(note.clone(), theme::variant(Variant::Warning));
+            frame.render_widget(Paragraph::new(note), line(5));
+        }
         let total = format!("{} Tokens", compact_count(self.tokens_used()));
         frame.render_widget(Paragraph::new(Span::styled(total, theme::muted())), line(4));
         let cache = format!("{} de cache", compact_count(self.cache_tokens_used()));
@@ -1145,7 +1184,7 @@ mod tests {
             };
             let access = (denied("query"), denied("write_page"), denied("lint"));
             match bot.id {
-                "diretor" => assert!(got.disallowed.is_empty()),
+                "diretor" => assert_eq!(access, (false, true, true)),
                 "analista" => assert_eq!(access, (false, true, true)),
                 "docs" => assert_eq!(access, (false, false, true)),
                 _ => {
