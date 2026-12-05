@@ -12,6 +12,7 @@
 
 mod draw;
 mod hub_sync;
+pub(crate) use hub_sync::run_viewer;
 mod keys;
 mod limit_sweep;
 mod provider;

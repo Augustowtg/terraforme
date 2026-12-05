@@ -11,10 +11,10 @@ use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 use super::{App, Focus, MAIN_CHAT_TITLE, SaveChoice, Tab};
 use crate::hub::client::{Monitor, Reporter};
 use crate::theme;
+use crate::tui::docs;
 use crate::tui::extensions;
 use crate::tui::orchestrator as orchestrator_tab;
 use crate::tui::update;
-use crate::tui::{docs, teams};
 
 const QUIT_LABEL: &str = " Sair ";
 const TAB_GAP: &str = " ";
@@ -51,9 +51,7 @@ impl App {
             Focus::Tabs if self.tab == Tab::Chat => {
                 format!("{} · {HELP_NEW_CHAT}", self.current_chat().help()).into()
             }
-            Focus::Tabs if self.tab == Tab::Teams => {
-                format!("{} · {}", self.teams.current().help(), teams::HELP).into()
-            }
+            Focus::Tabs if self.tab == Tab::Teams => self.teams.help().into(),
             Focus::Tabs if self.tab == Tab::Config => self.config_view.help().into(),
             Focus::Tabs if self.tab == Tab::Extensoes => extensions::HELP.into(),
             Focus::Tabs if self.tab == Tab::Orquestrador => self.orchestrator_view.help().into(),

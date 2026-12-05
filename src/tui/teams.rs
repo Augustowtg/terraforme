@@ -10,7 +10,7 @@
 //! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
 //! Configurações.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -19,7 +19,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
-use super::chat::{Chat, compact_count};
+use super::app::run_viewer;
+use super::chat::{Chat, compact_count, is_copy_key};
 use super::history::Entry;
 use crate::agent::UsageWindow;
 use crate::db::history::ChatHistory;
@@ -336,6 +337,10 @@ pub struct TeamsView {
     /// são os subagentes que aparecem sob o bot que mandou.
     runs: Vec<Run>,
     runs_read: Option<std::time::Instant>,
+    /// A execução selecionada na lista (id), sob o bot de `selected`.
+    run: Option<String>,
+    /// O terminal só de leitura de cada execução já aberta.
+    viewers: HashMap<String, Chat>,
     /// Quando a aba abriu (segundos Unix).
     opened: u64,
 }
@@ -487,6 +492,7 @@ impl TeamsView {
         }
         if self.is_off(self.selected) {
             self.selected = 0;
+            self.run = None;
         }
     }
 
@@ -518,6 +524,9 @@ impl TeamsView {
 
     /// O chat na tela.
     pub fn current(&self) -> &Chat {
+        if let Some(viewer) = self.viewer() {
+            return viewer;
+        }
         match self.selected {
             0 => &self.geral,
             i => &self.members[i - 1].chat,
@@ -525,9 +534,36 @@ impl TeamsView {
     }
 
     pub fn current_mut(&mut self) -> &mut Chat {
+        if let Some(id) = self
+            .run
+            .as_ref()
+            .filter(|id| self.viewers.contains_key(*id))
+        {
+            return self.viewers.get_mut(id).expect("conferido acima");
+        }
         match self.selected {
             0 => &mut self.geral,
             i => &mut self.members[i - 1].chat,
+        }
+    }
+
+    /// O terminal da execução selecionada.
+    fn viewer(&self) -> Option<&Chat> {
+        self.run.as_ref().and_then(|id| self.viewers.get(id))
+    }
+
+    /// Abre o terminal da execução selecionada e avança os já abertos.
+    fn tick_viewers(&mut self) {
+        let selected = self.runs.iter().find(|r| Some(&r.id) == self.run.as_ref());
+        if let Some(run) = selected.filter(|r| !self.viewers.contains_key(&r.id))
+            && let Ok(endpoint) = crate::hub::endpoint::Endpoint::current()
+        {
+            let output = run.dir(&endpoint.home).join(run::OUTPUT);
+            self.viewers
+                .insert(run.id.clone(), run_viewer(run, &output));
+        }
+        for viewer in self.viewers.values_mut() {
+            viewer.tick();
         }
     }
 
@@ -544,6 +580,7 @@ impl TeamsView {
                     .collect();
             }
         }
+        self.tick_viewers();
         self.geral.tick();
         if let Some(message) = self.geral.take_relayed() {
             self.inbox.clear();
@@ -668,6 +705,11 @@ impl TeamsView {
         }
     }
 
+    /// As teclas do que está na tela, para o rodapé.
+    pub fn help(&self) -> String {
+        format!("{} · {HELP}", self.current().help())
+    }
+
     /// `Alt+↑/↓` trocam de chat e `Alt+S` para todos; o resto vai para o
     /// chat na tela. Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
@@ -688,22 +730,37 @@ impl TeamsView {
                 _ => {}
             }
         }
+        // O terminal de uma execução é só de leitura: dele, só a rolagem e a cópia.
+        if self.run.is_some()
+            && !matches!(key.code, KeyCode::PageUp | KeyCode::PageDown)
+            && !is_copy_key(&key)
+        {
+            return false;
+        }
         self.current_mut().handle_key(key)
     }
 
-    /// Passa ao chat de baixo ou de cima, pulando os bots desativados.
+    /// Passa à linha de baixo ou de cima da lista (o Geral, cada bot e as
+    /// execuções dele), pulando os bots desativados.
     fn step(&mut self, down: bool) {
-        let total = self.members.len() + 1;
-        for _ in 0..total {
-            self.selected = if down {
-                (self.selected + 1) % total
-            } else {
-                (self.selected + total - 1) % total
-            };
-            if !self.is_off(self.selected) {
-                return;
+        let mut rows: Vec<(usize, Option<&String>)> = Vec::new();
+        for i in (0..=self.members.len()).filter(|i| !self.is_off(*i)) {
+            rows.push((i, None));
+            if let Some(bot) = i.checked_sub(1) {
+                rows.extend(self.runs_of(bot).map(|r| (i, Some(&r.id))));
             }
         }
+        let current = (self.selected, self.run.as_ref());
+        let at = rows.iter().position(|row| *row == current).unwrap_or(0);
+        let next = (at + if down { 1 } else { rows.len() - 1 }) % rows.len();
+        let (selected, run) = (rows[next].0, rows[next].1.cloned());
+        self.selected = selected;
+        self.run = run;
+    }
+
+    /// As execuções do `terra send` mandadas pelo bot `bot`.
+    fn runs_of(&self, bot: usize) -> impl Iterator<Item = &Run> {
+        self.runs.iter().filter(move |r| r.from == BOTS[bot].id)
     }
 
     fn is_off(&self, i: usize) -> bool {
@@ -714,7 +771,18 @@ impl TeamsView {
         let [side, main] =
             Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Fill(1)])
                 .areas(area);
-        frame.render_widget(Paragraph::new(self.sidebar()).block(sidebar_block()), side);
+        // A lista rola para a linha selecionada não sumir embaixo.
+        let list = self.sidebar();
+        let at = list.iter().position(|line| {
+            line.spans
+                .first()
+                .is_some_and(|s| s.content.trim_start().starts_with(theme::FOCUS_MARKER))
+        });
+        let scroll = at.map_or(0, |at| {
+            (at + 1).saturating_sub(side.height.saturating_sub(6).max(1).into())
+        });
+        let list = Paragraph::new(list).scroll((scroll as u16, 0));
+        frame.render_widget(list.block(sidebar_block()), side);
         // Nas três últimas linhas de dentro da box: o total de tokens, sem
         // cache, embaixo os de cache e o consumo das 5 horas (quando o
         // provedor informa).
@@ -734,15 +802,19 @@ impl TeamsView {
             frame.render_widget(Paragraph::new(Span::styled(label, theme::muted())), line(2));
         }
         let chat = self.current();
+        // O terminal de uma execução não tem o painel de entrada.
+        let height = self.run.as_ref().map_or_else(|| chat.height(), |_| 0);
         let [header, history, panel] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Fill(1),
-            Constraint::Length(chat.height()),
+            Constraint::Length(height),
         ])
         .areas(main);
         frame.render_widget(Paragraph::new(self.header()), header);
         chat.draw_history(frame, history);
-        chat.draw(frame, panel);
+        if self.run.is_none() {
+            chat.draw(frame, panel);
+        }
     }
 
     /// O Geral e os bots, com uma bolinha: verde respondendo, amarela
@@ -765,7 +837,7 @@ impl TeamsView {
                     Some(c) => c.activity_symbol(),
                     None => "●",
                 };
-                let selected = i == self.selected;
+                let selected = i == self.selected && self.run.is_none();
                 let marker = if selected { theme::FOCUS_MARKER } else { " " };
                 let style = if selected {
                     theme::focused()
@@ -797,32 +869,28 @@ impl TeamsView {
                 .iter()
                 .map(|(_, note, status)| (note.clone(), status.clone()))
         });
-        let sent = self
-            .runs
-            .iter()
-            .filter(|r| r.from == BOTS[bot].id)
-            .map(|r| {
-                let status = match r.state {
-                    RunState::Queued => "na fila",
-                    RunState::Running => "rodando",
-                    RunState::Done => "concluído",
-                    RunState::Failed => "falhou",
-                    RunState::Timeout => "tempo",
-                    RunState::Rejected => "recusado",
-                };
-                (r.agent.clone(), status.to_string())
-            });
+        let native = native.map(|(note, status)| (note, status, false));
+        let sent = self.runs_of(bot).map(|r| {
+            let selected = self.run.as_ref() == Some(&r.id);
+            (r.agent.clone(), status_label(r.state).to_string(), selected)
+        });
         native
             .chain(sent)
-            .map(|(note, status)| {
+            .map(|(note, status, selected)| {
                 let note: String = note.chars().take(14).collect();
                 let style = match status.as_str() {
                     "falhou" | "recusado" | "tempo" => theme::variant(Variant::Danger),
                     "concluído" => theme::variant(Variant::Success),
                     _ => theme::muted(),
                 };
+                let (indent, name) = if selected {
+                    (format!("  {} └ ", theme::FOCUS_MARKER), theme::focused())
+                } else {
+                    ("    └ ".to_string(), theme::text())
+                };
                 Line::from(vec![
-                    Span::styled(format!("    └ {note} "), theme::text()),
+                    Span::styled(indent, name),
+                    Span::styled(format!("{note} "), name),
                     Span::styled(status, style),
                 ])
             })
@@ -831,6 +899,12 @@ impl TeamsView {
 
     /// O nome do chat e, num bot, o provedor e o modelo que ele usa.
     fn header(&self) -> Line<'static> {
+        if let Some(run) = self.runs.iter().find(|r| Some(&r.id) == self.run.as_ref()) {
+            return Line::from(vec![
+                Span::styled(format!(" ▶ {}", run.agent), theme::section_title()),
+                Span::styled(format!(" · {}", status_label(run.state)), theme::muted()),
+            ]);
+        }
         if self.selected == 0 {
             return Line::from(vec![
                 Span::styled(format!(" {GERAL}"), theme::section_title()),
@@ -849,6 +923,17 @@ impl TeamsView {
             ),
             Span::styled(format!(" · {provider} · {model}"), theme::muted()),
         ])
+    }
+}
+
+fn status_label(state: RunState) -> &'static str {
+    match state {
+        RunState::Queued => "na fila",
+        RunState::Running => "rodando",
+        RunState::Done => "concluído",
+        RunState::Failed => "falhou",
+        RunState::Timeout => "tempo",
+        RunState::Rejected => "recusado",
     }
 }
 
@@ -970,6 +1055,22 @@ mod tests {
         assert!(view.handle_key(alt(KeyCode::Up)));
         assert!(view.handle_key(alt(KeyCode::Up)));
         assert_eq!(view.selected, BOTS.len());
+    }
+
+    #[test]
+    fn alt_baixo_no_bot_seleciona_o_sub_agente_dele() {
+        let (mut view, _) = team("ok");
+        view.runs = vec![
+            Run::from_json(&serde_json::json!({
+                "id": "r1", "agent": "terra-dev", "message": "m1",
+                "from": BOTS[DIRETOR].id, "state": "running",
+                "level": 1, "hops": 1, "note": "n.md",
+            }))
+            .unwrap(),
+        ];
+        view.handle_key(alt(KeyCode::Down));
+        view.handle_key(alt(KeyCode::Down));
+        assert_eq!(view.run.as_deref(), Some("r1"));
     }
 
     #[test]

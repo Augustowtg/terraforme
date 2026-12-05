@@ -110,33 +110,11 @@ impl App {
 
     /// A aba só de leitura de uma execução, no fim da barra de chats.
     fn push_run(&mut self, run: &crate::orchestrator::run::Run, output: &std::path::Path) {
-        let intro = format!(
-            "▶ Execução {} do agente {}: mensagem de {} (nível {}, {} saltos). Nota: {}",
-            &run.id[..run.id.len().min(8)],
-            run.agent,
-            run.from,
-            run.level,
-            run.hops,
-            run.note.display()
-        );
-        use crate::agent::adapters::{antigravity, claude};
-        // A saída de cada provedor tem o leitor dele.
-        let (session, provider): (_, crate::tui::chat::ViewerProvider) = if run.is_antigravity() {
-            (
-                antigravity::follow(output),
-                (antigravity::NAME, str::to_string),
-            )
-        } else {
-            (
-                claude::follow(output),
-                (claude::NAME, claude::display_model),
-            )
-        };
         self.chats.push(ChatTab {
             id: hub::protocol::new_id(),
             run: Some(run.id.clone()),
             title: format!("▶ {}", run.agent),
-            chat: Chat::viewer(session, intro, provider),
+            chat: run_viewer(run, output),
         });
     }
 
@@ -169,4 +147,39 @@ impl App {
             hub.set_status(status);
         }
     }
+}
+
+/// O terminal só de leitura de uma execução: o pedido e a saída do agente.
+pub(crate) fn run_viewer(run: &crate::orchestrator::run::Run, output: &std::path::Path) -> Chat {
+    let mut intro = format!(
+        "▶ Execução {} do agente {}: mensagem de {} (nível {}, {} saltos). Nota: {}",
+        &run.id[..run.id.len().min(8)],
+        run.agent,
+        run.from,
+        run.level,
+        run.hops,
+        run.note.display()
+    );
+    // `output` é `<home>/runs/<id>/output.jsonl`.
+    let message = output
+        .ancestors()
+        .nth(3)
+        .and_then(|home| crate::orchestrator::message::load(home, &run.message));
+    if let Some(text) = message.and_then(|m| m.text) {
+        intro.push_str(&format!("\n\nPedido: {text}"));
+    }
+    use crate::agent::adapters::{antigravity, claude};
+    // A saída de cada provedor tem o leitor dele.
+    let (session, provider): (_, crate::tui::chat::ViewerProvider) = if run.is_antigravity() {
+        (
+            antigravity::follow(output),
+            (antigravity::NAME, str::to_string),
+        )
+    } else {
+        (
+            claude::follow(output),
+            (claude::NAME, claude::display_model),
+        )
+    };
+    Chat::viewer(session, intro, provider)
 }

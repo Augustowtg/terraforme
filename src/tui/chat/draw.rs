@@ -19,6 +19,8 @@ use crate::tui::widgets::badge;
 
 pub(super) const HELP_NORMAL: &str =
     "i escrever · Shift+Tab modo · PgUp/PgDn rolar · Tab trocar aba · Esc ir para Sair";
+// Terminal de uma execução: o Esc muda entre a aba Chat e a Teams, e fica de fora.
+const HELP_VIEWER: &str = "PgUp/PgDn rolar · Tab trocar aba";
 const HELP_INTERRUPT: &str = "Enter/s interromper · Esc/n continuar";
 const HELP_RUNNING: &str = "Esc interromper · i escrever · Shift+Tab modo · PgUp/PgDn rolar";
 // O Shift+Enter só pula linha nos terminais com o protocolo do kitty; no
@@ -55,6 +57,7 @@ impl Chat {
             _ if self.prompts.is_open() => HELP_PERMISSION,
             _ if self.input.command_picker_open() => HELP_COMMANDS,
             _ if self.input.picker_open() => HELP_PICKER,
+            _ if self.read_only => HELP_VIEWER,
             InputMode::Normal if self.run.is_some() => HELP_RUNNING,
             InputMode::Normal => HELP_NORMAL,
             InputMode::Insert => HELP_INSERT,

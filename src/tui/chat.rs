@@ -892,7 +892,7 @@ pub(crate) fn compact_count(n: u64) -> String {
 /// Ctrl+Shift+C, o copiar dos terminais. Só chega aqui nos terminais que o
 /// repassam (kitty, WezTerm, Windows Terminal...); no GNOME Terminal e no
 /// Ptyxis ele é do próprio terminal.
-fn is_copy_key(key: &KeyEvent) -> bool {
+pub(super) fn is_copy_key(key: &KeyEvent) -> bool {
     matches!(key.code, KeyCode::Char('c' | 'C'))
         && key
             .modifiers
