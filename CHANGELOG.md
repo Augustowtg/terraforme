@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.77] - 2026-12-05
+
+### Adicionado
+
+- Aba Teams: o chat Geral mostra, acima do input, cada bot trabalhando: a ferramenta em uso (ou o que espera de você), a tarefa e a fila (#209).
+
 ## [0.14.75] - 2026-12-05
 
 ### Corrigido

@@ -448,6 +448,22 @@ impl Chat {
         self.agent_activity.as_deref()
     }
 
+    /// A atividade com o detalhe: a ferramenta em uso e a entrada dela
+    /// (`None` com o chat parado).
+    pub fn doing(&self) -> Option<String> {
+        let activity = self.activity().filter(|_| self.is_running())?;
+        let tool = self.history.entries().iter().rev().find_map(|e| match e {
+            Entry::Tool { name, detail } => Some((name, detail)),
+            _ => None,
+        });
+        Some(match tool {
+            Some((name, detail)) if activity.starts_with("Usando") => {
+                format!("{name}: {}", detail.lines().next().unwrap_or_default())
+            }
+            _ => activity.to_string(),
+        })
+    }
+
     /// O pedido que espera o usuário neste chat, numa linha (ver
     /// [`permission::Prompts::summary`]).
     pub fn pending_request(&self) -> Option<String> {
