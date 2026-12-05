@@ -2190,7 +2190,7 @@ dependencies = [
 
 [[package]]
 name = "terraforme"
-version = "0.14.77"
+version = "0.14.78"
 dependencies = [
  "anyhow",
  "arboard",

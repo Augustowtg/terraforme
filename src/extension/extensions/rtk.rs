@@ -79,6 +79,7 @@ impl Extension for Rtk {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         })
     }
 

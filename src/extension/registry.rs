@@ -105,6 +105,7 @@ mod tests {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         }
     }
 
@@ -122,6 +123,7 @@ mod tests {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         };
         Registry::new(vec![
             Box::new(Fake {
