@@ -209,6 +209,7 @@ fn extensions_toggled_in_config_are_saved_and_reach_the_chat() {
                 scope: None,
                 isolated: false,
                 tools: None,
+                disallowed: Vec::new(),
             })
         }
     }

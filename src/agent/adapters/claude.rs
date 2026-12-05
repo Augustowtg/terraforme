@@ -453,6 +453,10 @@ pub(crate) fn isolation_args(extensions: &Contribution) -> Vec<String> {
     if let Some(tools) = &extensions.tools {
         args.extend(["--tools".to_string(), tools.clone()]);
     }
+    if !extensions.disallowed.is_empty() {
+        args.push("--disallowedTools".to_string());
+        args.extend(extensions.disallowed.iter().cloned());
+    }
     args
 }
 
@@ -977,6 +981,7 @@ mod tests {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         };
         let settings: Value = serde_json::from_str(&hook_settings(&extensions.hooks)).unwrap();
         assert_eq!(settings.get("disableAllHooks"), None);
@@ -1033,6 +1038,7 @@ mod tests {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         };
         let options = Interactive {
             extensions: Some(&extensions),

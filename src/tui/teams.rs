@@ -67,7 +67,7 @@ faça o trabalho dos outros. Só o Diretor fala com o usuário e chama os outros
 quando o Diretor manda uma tarefa (mensagem que começa com [Diretor]) e responde curto, só \
 pela sua função. Siga as regras do projeto (CLAUDE.md, AGENTS.md) quando existirem. Cada bot tem \
 O PRÓPRIO contexto, e cada tarefa do Diretor começa uma conversa nova: você não lembra das \
-tarefas anteriores, então use só o que a tarefa e o `docs/TODO.md` trazem e não leia a memória, as \
+tarefas anteriores, então use só o que a tarefa e o `docs/TODO.md` trazem e não leia as \
 sessões nem as respostas de outro bot; se precisar de algo de outro bot, peça ao Diretor. Para \
 cada tarefa, o to-do fica no arquivo `docs/TODO.md` do projeto (uma linha `- [Bot] passo` por \
 passo): o Analista cria, cada bot segue as linhas dele e só apaga uma linha quando esse passo \
@@ -226,13 +226,64 @@ arquivos em `/docs`; não mexa no código.",
 /// MCPs e as skills do usuário; os outros ficam com o padrão do terra e as
 /// extensões, para gastar menos tokens.
 fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
-    Contribution {
+    let mut scoped = Contribution {
         scope: Some(bot.id.to_string()),
         isolated: bot.id != ANALISTA,
         tools: bot.tools.map(str::to_string),
         ..extensions.clone()
-    }
+    };
+    // As ferramentas do ai-memory pesam em toda requisição: o Diretor tem
+    // todas, o Analista consulta, o Docs consulta e escreve, os outros nenhuma.
+    // Os hooks, que gravam a memória, ficam em todos.
+    let denied: &[&[&str]] = match bot.id {
+        "diretor" => &[],
+        ANALISTA => &[MEMORY_WRITE, MEMORY_ADMIN],
+        "docs" => &[MEMORY_ADMIN],
+        _ => {
+            scoped.mcp_servers.retain(|s| s.name != "ai-memory");
+            // Também o que o usuário tenha instalado na própria configuração.
+            scoped.disallowed.push("mcp__ai-memory".to_string());
+            &[]
+        }
+    };
+    // shortcut: lista de bloqueio; uma ferramenta nova do ai-memory entra
+    // liberada para o Analista e o Docs até ser listada aqui.
+    scoped.disallowed.extend(
+        denied
+            .iter()
+            .copied()
+            .flatten()
+            .map(|tool| format!("mcp__ai-memory__memory_{tool}")),
+    );
+    scoped
 }
+
+/// As ferramentas do ai-memory que gravam na memória.
+const MEMORY_WRITE: &[&str] = &[
+    "write_page",
+    "write_pages_batch",
+    "patch_page",
+    "delete_page",
+    "restore_page",
+    "resolve_write_target",
+    "feedback",
+];
+/// As de handoff, mensagens e manutenção (as que não são consulta nem escrita).
+const MEMORY_ADMIN: &[&str] = &[
+    "handoff_begin",
+    "handoff_accept",
+    "handoff_list",
+    "handoff_cancel",
+    "message_send",
+    "message_pop",
+    "message_list",
+    "message_cancel",
+    "forget_sweep",
+    "auto_improve",
+    "consolidate",
+    "install_self_routing",
+    "lint",
+];
 
 /// Até quantos caracteres da resposta de um bot vão ao Diretor.
 const REPLY_MAX: usize = 2000;
@@ -1078,13 +1129,44 @@ mod tests {
     }
 
     #[test]
+    fn cada_bot_tem_so_as_ferramentas_do_ai_memory_da_funcao() {
+        let ext = Contribution {
+            mcp_servers: vec![crate::extension::McpServer {
+                name: "ai-memory".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for bot in &BOTS {
+            let got = scoped(&ext, bot);
+            let denied = |tool: &str| {
+                got.disallowed
+                    .contains(&format!("mcp__ai-memory__memory_{tool}"))
+            };
+            let access = (denied("query"), denied("write_page"), denied("lint"));
+            match bot.id {
+                "diretor" => assert!(got.disallowed.is_empty()),
+                "analista" => assert_eq!(access, (false, true, true)),
+                "docs" => assert_eq!(access, (false, false, true)),
+                _ => {
+                    assert!(got.mcp_servers.is_empty(), "{}", bot.name);
+                    assert_eq!(got.disallowed, ["mcp__ai-memory"], "{}", bot.name);
+                    continue;
+                }
+            }
+            assert_eq!(got.mcp_servers.len(), 1, "{}", bot.name);
+        }
+    }
+
+    #[test]
     fn so_o_analista_tem_os_mcps_skills_e_ferramentas_do_usuario() {
         use crate::agent::adapters::claude::isolation_args;
         let ext = Contribution::default();
         for bot in &BOTS {
             let args = isolation_args(&scoped(&ext, bot));
             if bot.id == ANALISTA {
-                assert!(args.is_empty(), "{}", bot.name);
+                assert!(!args.contains(&"--strict-mcp-config".to_string()));
+                assert!(!args.contains(&"--tools".to_string()));
             } else {
                 assert!(
                     args.contains(&"--strict-mcp-config".to_string()),

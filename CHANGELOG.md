@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.78] - 2026-12-05
+
+### Alterado
+
+- Aba Teams: as ferramentas do ai-memory por bot, para gastar menos tokens: o Diretor tem todas, o Analista consulta, o Docs consulta e escreve e os outros não têm nenhuma. Os hooks continuam em todos (#212).
+
 ## [0.14.77] - 2026-12-05
 
 ### Adicionado

@@ -110,6 +110,9 @@ pub struct Contribution {
     /// As ferramentas embutidas do agente, separadas por vírgula (ex.:
     /// `Read,Grep`); `None` deixa todas.
     pub tools: Option<String>,
+    /// Ferramentas que o agente não recebe, pelo nome completo (no Claude,
+    /// `--disallowedTools`).
+    pub disallowed: Vec<String>,
 }
 
 impl Contribution {

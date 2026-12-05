@@ -50,6 +50,7 @@ impl AiMemory {
             scope: None,
             isolated: false,
             tools: None,
+            disallowed: Vec::new(),
         })
     }
 }
