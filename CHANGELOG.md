@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.74] - 2026-12-05
+
+### Adicionado
+
+- Aba Teams: os sub agentes de `terra send` na lista podem ser selecionados e mostram o terminal só de leitura, durante e depois da execução (#204).
+
 ## [0.14.73] - 2026-12-03
 
 ### Alterado
