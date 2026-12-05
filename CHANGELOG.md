@@ -10,6 +10,17 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 
 - Aba Teams: o chat Geral mostra, acima do input, cada bot trabalhando: a ferramenta em uso (ou o que espera de você), a tarefa e a fila (#209).
 
+## [0.14.76] - 2026-12-05
+
+### Adicionado
+
+- Aba Docs: `Ctrl+F` procura pelo nome do arquivo e `Ctrl+Shift+F` pelo texto dos `.md`; a lista mostra só os achados e `↑`/`↓` abrem cada um (#208).
+- Aba Docs: arrastar com o mouse seleciona e copia o texto, e `Ctrl+C` copia a seleção (#208).
+
+### Corrigido
+
+- Aba Docs: a página abre no topo, e não no fim (#208).
+
 ## [0.14.75] - 2026-12-05
 
 ### Corrigido

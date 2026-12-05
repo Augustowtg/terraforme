@@ -119,7 +119,9 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `↑` / `↓` (aba Extensões) | Escolhem a extensão; `r` atualiza o relatório dela |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
 | `Alt+S` (aba Teams) | Para todos os bots |
-| `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` rolam o documento |
+| `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` ou `Shift+Alt+↑/↓` rolam o documento |
+| `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo |
+| Mouse (aba Docs) | A roda rola o documento; arrastar seleciona e copia o texto (o `Ctrl+C` copia a seleção em vez de sair); clique duplo copia o documento inteiro |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` instala a versão nova; `↑`/`↓` rolam as notas |
 | `Shift+Tab` (aba Configurações) | Alterna entre a seção Agente e a seção Extensões |
 | `Espaço` (aba Configurações, Extensões) | Passa a extensão em foco de inativa para ativa nesta conta, usar sempre e inativa de novo; `←`/`→` trocam de página |
