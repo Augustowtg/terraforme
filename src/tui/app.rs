@@ -406,7 +406,11 @@ impl App {
     /// O Ctrl+C comum, quando o terminal não distingue do Ctrl+Shift+C: copia
     /// o trecho selecionado do chat em vez de sair, se houver um.
     pub fn copy_ambient_selection(&mut self) -> bool {
-        self.tab == Tab::Chat && self.current_chat_mut().copy_ambient_selection()
+        match self.tab {
+            Tab::Chat => self.current_chat_mut().copy_ambient_selection(),
+            Tab::Docs => self.docs.copy_selection(),
+            _ => false,
+        }
     }
 
     fn uses_provider(&self) -> bool {
@@ -421,6 +425,7 @@ impl App {
         let caps_lock = keyboard::caps_lock().unwrap_or(false);
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
+        self.docs.tick();
         if self.tab == Tab::Docs {
             self.docs.open();
         }

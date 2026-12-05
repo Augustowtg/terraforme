@@ -4,6 +4,17 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.76] - 2026-12-05
+
+### Adicionado
+
+- Aba Docs: `Ctrl+F` procura pelo nome do arquivo e `Ctrl+Shift+F` pelo texto dos `.md`; a lista mostra só os achados e `↑`/`↓` abrem cada um (#208).
+- Aba Docs: arrastar com o mouse seleciona e copia o texto, e `Ctrl+C` copia a seleção (#208).
+
+### Corrigido
+
+- Aba Docs: a página abre no topo, e não no fim (#208).
+
 ## [0.14.75] - 2026-12-05
 
 ### Corrigido

@@ -162,6 +162,9 @@ impl App {
         if self.tab == Tab::Teams && self.focus == Focus::Tabs {
             self.teams.current_mut().handle_paste(text);
         }
+        if self.tab == Tab::Docs && self.focus == Focus::Tabs {
+            self.docs.paste(text);
+        }
     }
 
     /// Na barra de chats, `Alt+N` abre um chat novo, `Alt+←/→` troca de chat
@@ -187,7 +190,8 @@ impl App {
         true
     }
 
-    /// Mouse: no input da aba Chat (posicionar o cursor e selecionar) e nos
+    /// Mouse: no input da aba Chat (posicionar o cursor e selecionar), na
+    /// página da aba Docs (selecionar) e nos
     /// botões do gráfico da aba Consumo.
     pub fn handle_mouse(&mut self, mouse: MouseEvent) {
         if self.focus != Focus::Tabs {
@@ -198,7 +202,8 @@ impl App {
             Tab::Chat => self.current_chat_mut().handle_mouse(mouse),
             Tab::Teams => self.teams.current_mut().handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
-            Tab::Extensoes | Tab::Docs | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
+            Tab::Docs => self.docs.handle_mouse(mouse),
+            Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
         }
     }
 }

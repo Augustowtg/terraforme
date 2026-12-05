@@ -160,6 +160,8 @@ pub struct History {
     entries: Vec<Entry>,
     /// Linhas roladas para cima a partir do fim (0 = acompanhando o fim).
     scroll: Cell<usize>,
+    /// Preso ao começo até o usuário rolar (a página dos Docs).
+    from_top: bool,
     /// Quanto dá para rolar, calculado no último frame.
     max_scroll: Cell<usize>,
     area: Cell<Rect>,
@@ -306,18 +308,27 @@ impl History {
     }
 
     pub fn scroll_up(&mut self, lines: usize) {
+        // Sem o que rolar, a página continua presa ao começo.
+        self.from_top &= self.max_scroll.get() == 0;
         self.scroll
             .set((self.scroll.get() + lines).min(self.max_scroll.get()));
         self.last_scroll = Some(self.ticks);
     }
 
     pub fn scroll_down(&mut self, lines: usize) {
+        self.from_top &= self.max_scroll.get() == 0;
         self.scroll.set(self.scroll.get().saturating_sub(lines));
         self.last_scroll = Some(self.ticks);
     }
 
+    /// Mostra o começo, em vez de acompanhar o fim.
+    pub fn to_top(&mut self) {
+        self.from_top = true;
+    }
+
     /// Volta a acompanhar o fim da conversa.
     pub fn follow(&mut self) {
+        self.from_top = false;
         self.scroll.set(0);
     }
 
@@ -501,7 +512,9 @@ impl History {
         // Rolado para cima, o trecho na tela fica onde está enquanto a
         // conversa cresce embaixo (ex.: a resposta chegando).
         let grown = max.saturating_sub(self.max_scroll.replace(max));
-        if self.scroll.get() > 0 {
+        if self.from_top {
+            self.scroll.set(max);
+        } else if self.scroll.get() > 0 {
             self.scroll.set(self.scroll.get() + grown);
         }
         let top = max - self.scroll.get().min(max);
