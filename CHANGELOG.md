@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.87] - 2026-12-07
+
+### Adicionado
+
+- Config, seção Teams: **Analista responde** define em quanto tempo o Analista responde por você uma pergunta parada. As opções vão de 1 a 30 min (padrão 5), e **Nunca** desliga a resposta automática (#230).
+
 ## [0.14.86] - 2026-12-07
 
 ### Adicionado

@@ -445,11 +445,12 @@ impl App {
             .collect();
         let extensions = chats[0].extensions().clone();
         let settings = &self.settings;
-        let (note, spent) = self
-            .auto_answer
-            .tick(std::time::Instant::now(), &mut chats, || {
-                super::teams::decider(settings, &extensions)
-            });
+        let wait = std::time::Duration::from_secs(60 * u64::from(settings.auto_answer_minutes()));
+        let (note, spent) =
+            self.auto_answer
+                .tick(std::time::Instant::now(), wait, &mut chats, || {
+                    super::teams::decider(settings, &extensions)
+                });
         for chat in chats {
             chat.auto_note = chat.pending_question().and(note.clone());
         }
