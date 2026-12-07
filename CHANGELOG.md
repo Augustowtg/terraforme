@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.85] - 2026-12-07
+
+### Corrigido
+
+- Aba Terminal: a saída que passa da tela agora fica num histórico de 10 mil linhas, e dá para rolar com a roda do mouse ou com `Shift+PgUp/PgDn`. Digitar volta ao fim (#226).
+
 ## [0.14.84] - 2026-12-07
 
 ### Alterado

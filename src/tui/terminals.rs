@@ -16,8 +16,10 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 use super::term::Term;
 use crate::theme;
 
-pub const HELP: &str =
-    "Enter entrar no terminal · Alt+N novo terminal · Alt+↑/↓ trocar terminal · Tab trocar aba";
+pub const HELP: &str = "Enter entrar no terminal · Alt+N novo terminal · Alt+↑/↓ trocar terminal · roda do mouse ou \
+     Shift+PgUp/PgDn rolar · Tab trocar aba";
+/// As linhas que a roda do mouse rola por vez.
+const WHEEL_LINES: isize = 3;
 const SIDEBAR_WIDTH: u16 = 22;
 
 /// O id desta janela no hub: vai ao ambiente dos agentes, e o `terra term`
@@ -120,9 +122,21 @@ impl Terminals {
         }
     }
 
-    /// Clique numa linha da sidebar seleciona esse terminal.
+    /// Clique numa linha da sidebar seleciona esse terminal; a roda rola a
+    /// saída dele.
     pub fn handle_mouse(&mut self, mouse: MouseEvent) {
         let [side, _] = split(self.area);
+        let wheel = match mouse.kind {
+            MouseEventKind::ScrollUp => WHEEL_LINES,
+            MouseEventKind::ScrollDown => -WHEEL_LINES,
+            _ => 0,
+        };
+        if wheel != 0 {
+            if let Some((_, term)) = self.list.get_mut(self.selected) {
+                term.scroll(wheel);
+            }
+            return;
+        }
         if mouse.kind != MouseEventKind::Down(MouseButton::Left)
             || !side.contains((mouse.column, mouse.row).into())
         {
@@ -160,12 +174,19 @@ impl Terminals {
         true
     }
 
-    /// Dentro do terminal: o `Ctrl+Q` sai, o resto vai ao shell.
+    /// Dentro do terminal: o `Ctrl+Q` sai, o `Shift+PgUp/PgDn` rola a
+    /// saída e o resto vai ao shell.
     pub fn send_key(&mut self, key: KeyEvent) {
+        let page = self.main_area().height.max(2) as isize - 1;
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
             self.focus = false;
         } else if let Some((_, term)) = self.list.get_mut(self.selected) {
-            term.send_key(key);
+            match key.code {
+                KeyCode::PageUp if shift => term.scroll(page),
+                KeyCode::PageDown if shift => term.scroll(-page),
+                _ => term.send_key(key),
+            }
         }
     }
 
@@ -242,6 +263,39 @@ fn split(area: Rect) -> [Rect; 2] {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mouse_wheel_scrolls_back_to_output_that_left_the_screen() {
+        let mut terminals = Terminals::default();
+        let mut command = Command::new("sh");
+        command.args(["-c", "seq 1 50; sleep 5"]);
+        let term = Term::spawn(&command, 5, 40).unwrap();
+        terminals.list.push(("1".into(), term));
+        let read = |t: &mut Terminals| t.remote("read", "1", "").unwrap();
+        let start = std::time::Instant::now();
+        while !read(&mut terminals).contains("50") {
+            assert!(start.elapsed().as_secs() < 5, "a saída não apareceu");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let wheel = |kind| MouseEvent {
+            kind,
+            column: 30,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        };
+        for _ in 0..20 {
+            terminals.handle_mouse(wheel(MouseEventKind::ScrollUp));
+        }
+        assert!(
+            read(&mut terminals).starts_with("1\n"),
+            "{}",
+            read(&mut terminals)
+        );
+        for _ in 0..20 {
+            terminals.handle_mouse(wheel(MouseEventKind::ScrollDown));
+        }
+        assert!(read(&mut terminals).contains("50"));
+    }
 
     #[test]
     fn send_writes_to_the_terminal_and_read_returns_the_output() {
