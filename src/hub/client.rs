@@ -611,7 +611,7 @@ pub fn send_input(endpoint: &Endpoint, tab: &str, text: &str) -> io::Result<Valu
     )
 }
 
-/// O `terra term`: `op` (`list`, `read` ou `send`) nos terminais da janela
+/// O `terra term`: `op` (`open`, `list`, `read` ou `send`) nos terminais da janela
 /// `window`. A resposta é `term_reply` (com `ok` e `text`) ou `rejected`.
 pub fn send_term(
     endpoint: &Endpoint,

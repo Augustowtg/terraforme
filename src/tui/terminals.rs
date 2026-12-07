@@ -5,7 +5,6 @@
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
@@ -25,8 +24,6 @@ const SIDEBAR_WIDTH: u16 = 22;
 /// O id desta janela no hub: vai ao ambiente dos agentes, e o `terra term`
 /// de dentro deles só alcança os terminais dela.
 static WINDOW: OnceLock<String> = OnceLock::new();
-/// Há terminal aberto: só aí o prompt do agente fala do `terra term`.
-static OPEN: AtomicBool = AtomicBool::new(false);
 
 pub fn set_window(id: &str) {
     let _ = WINDOW.set(id.to_string());
@@ -38,12 +35,12 @@ pub fn window_env() -> Option<(String, String)> {
     Some((crate::orchestrator::WINDOW_ENV.to_string(), id.clone()))
 }
 
-/// O trecho do prompt do agente sobre os terminais, com algum aberto.
+/// O trecho do prompt do agente sobre os terminais da aba Terminal.
 pub fn prompt() -> Option<&'static str> {
-    (WINDOW.get().is_some() && OPEN.load(Ordering::Relaxed)).then_some(
-        "O usuário tem terminais abertos na aba Terminal do terra. `terra term list` lista os \
-         nomes, `terra term read <nome>` mostra a tela do terminal e `terra term send <nome> \
-         <texto>` digita o texto nele e aperta Enter.",
+    WINDOW.get().is_some().then_some(
+        "O terra tem uma aba Terminal com terminais do usuário. `terra term open` abre um e \
+         mostra o nome, `terra term list` lista os nomes, `terra term read <nome>` mostra a \
+         tela do terminal e `terra term send <nome> <texto>` digita o texto nele e aperta Enter.",
     )
 }
 
@@ -69,8 +66,8 @@ impl Terminals {
         self.list.iter().map(|(name, _)| name.as_str()).collect()
     }
 
-    /// Abre um shell do usuário em `dir`.
-    pub fn open(&mut self, dir: Option<&Path>) {
+    /// Abre um shell do usuário em `dir`; com `focus`, as teclas vão a ele.
+    pub fn open(&mut self, dir: Option<&Path>, focus: bool) -> Result<String, String> {
         let program = if cfg!(windows) {
             std::env::var("COMSPEC").unwrap_or_else(|_| "cmd".into())
         } else {
@@ -85,13 +82,19 @@ impl Terminals {
             Ok(term) => {
                 self.next += 1;
                 self.list.push((self.next.to_string(), term));
-                self.selected = self.list.len() - 1;
-                self.focus = true;
+                // Não troca o terminal em que o usuário está digitando.
+                if focus || !self.focus {
+                    self.selected = self.list.len() - 1;
+                }
+                self.focus |= focus;
                 self.error = None;
+                Ok(self.next.to_string())
             }
-            Err(err) => self.error = Some(err),
+            Err(err) => {
+                self.error = Some(err.clone());
+                Err(err)
+            }
         }
-        OPEN.store(!self.list.is_empty(), Ordering::Relaxed);
     }
 
     /// Tira os terminais cujo processo saiu e acompanha o tamanho de `area`
@@ -113,7 +116,6 @@ impl Terminals {
                     self.selected = self.selected.min(self.list.len().saturating_sub(1));
                 }
             }
-            OPEN.store(!self.list.is_empty(), Ordering::Relaxed);
         }
         self.area = area;
         let main = self.main_area();
@@ -158,15 +160,25 @@ impl Terminals {
         split(area)[1]
     }
 
-    /// Fora do terminal: `Enter` entra (abrindo um, se não há), `Alt+N`
-    /// abre outro e `Alt+↑/↓` trocam. Retorna se a tecla foi usada.
+    /// Fora do terminal: `Enter` entra (abrindo um, se não há), digitar
+    /// uma letra entra com ela, `Alt+N` abre outro e `Alt+↑/↓` trocam.
+    /// Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent, dir: Option<&Path>) -> bool {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let plain = !key
+            .modifiers
+            .intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
         let total = self.list.len().max(1);
         match key.code {
-            KeyCode::Enter if self.list.is_empty() => self.open(dir),
+            KeyCode::Enter if self.list.is_empty() => _ = self.open(dir, true),
             KeyCode::Enter => self.focus = true,
-            KeyCode::Char('n' | 'N') if alt => self.open(dir),
+            // O terminal fora de foco parece o mesmo: a letra digitada nele
+            // entra, e o Tab seguinte completa em vez de trocar de aba.
+            KeyCode::Char(_) if plain && !self.list.is_empty() => {
+                self.focus = true;
+                self.send_key(key);
+            }
+            KeyCode::Char('n' | 'N') if alt => _ = self.open(dir, true),
             KeyCode::Up if alt => self.selected = (self.selected + total - 1) % total,
             KeyCode::Down if alt => self.selected = (self.selected + 1) % total,
             _ => return false,
@@ -196,11 +208,19 @@ impl Terminals {
         }
     }
 
-    /// Um pedido do `terra term`: `list`, `read <nome>` ou `send <nome>
-    /// <texto>`.
-    pub fn remote(&mut self, op: &str, name: &str, text: &str) -> Result<String, String> {
-        if op == "list" {
-            return Ok(self.names().join("\n"));
+    /// Um pedido do `terra term`: `open`, `list`, `read <nome>` ou `send
+    /// <nome> <texto>`. O `open` abre em `dir` sem tirar as teclas do usuário.
+    pub fn remote(
+        &mut self,
+        op: &str,
+        name: &str,
+        text: &str,
+        dir: Option<&Path>,
+    ) -> Result<String, String> {
+        match op {
+            "open" => return self.open(dir, false),
+            "list" => return Ok(self.names().join("\n")),
+            _ => {}
         }
         let Some((_, term)) = self.list.iter_mut().find(|(n, _)| n == name) else {
             return Err(format!(
@@ -271,7 +291,7 @@ mod tests {
         command.args(["-c", "seq 1 50; sleep 5"]);
         let term = Term::spawn(&command, 5, 40).unwrap();
         terminals.list.push(("1".into(), term));
-        let read = |t: &mut Terminals| t.remote("read", "1", "").unwrap();
+        let read = |t: &mut Terminals| t.remote("read", "1", "", None).unwrap();
         let start = std::time::Instant::now();
         while !read(&mut terminals).contains("50") {
             assert!(start.elapsed().as_secs() < 5, "a saída não apareceu");
@@ -298,16 +318,30 @@ mod tests {
     }
 
     #[test]
+    fn agent_opens_a_terminal_and_typing_a_letter_enters_it() {
+        let mut terminals = Terminals::default();
+        assert_eq!(terminals.remote("open", "", "", None), Ok("1".into()));
+        assert_eq!(terminals.names(), ["1"]);
+        assert!(
+            !terminals.focused(),
+            "o agente não tira as teclas do usuário"
+        );
+        let e = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE);
+        assert!(terminals.handle_key(e, None));
+        assert!(terminals.focused(), "o Tab seguinte vai ao shell");
+    }
+
+    #[test]
     fn send_writes_to_the_terminal_and_read_returns_the_output() {
         let mut terminals = Terminals::default();
         let term = Term::spawn(&Command::new("cat"), 5, 40).unwrap();
         terminals.list.push(("1".into(), term));
-        assert_eq!(terminals.remote("list", "", ""), Ok("1".into()));
-        assert!(terminals.remote("send", "2", "oi").is_err());
-        terminals.remote("send", "1", "oi terra").unwrap();
+        assert_eq!(terminals.remote("list", "", "", None), Ok("1".into()));
+        assert!(terminals.remote("send", "2", "oi", None).is_err());
+        terminals.remote("send", "1", "oi terra", None).unwrap();
         let start = std::time::Instant::now();
         while !terminals
-            .remote("read", "1", "")
+            .remote("read", "1", "", None)
             .unwrap()
             .contains("oi terra")
         {

@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.86] - 2026-12-07
+
+### Adicionado
+
+- O agente abre terminais na aba Terminal com `terra term open`, que mostra o nome do terminal novo. Ele abre na pasta do workspace sem tirar as teclas do terminal em que o usuário digita, e o prompt do agente fala do `terra term` mesmo sem terminal aberto (#228).
+
+### Corrigido
+
+- Aba Terminal: com o terminal fora de foco (depois do `Ctrl+Q`), digitar uma letra entra nele. Assim, o `Tab` seguinte completa o comando no shell em vez de trocar de aba (#228).
+
 ## [0.14.85] - 2026-12-07
 
 ### Corrigido

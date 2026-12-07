@@ -47,7 +47,7 @@ enum Command {
     Status(StatusArgs),
     /// Manda uma mensagem a outro agente (pelo orquestrador)
     Send(SendArgs),
-    /// Lê e escreve nos terminais da aba Terminal do terra que abriu o agente
+    /// Abre, lê e escreve nos terminais da aba Terminal do terra que abriu o agente
     #[command(subcommand)]
     Term(TermCommand),
     /// Notas de handoff entre agentes
@@ -131,6 +131,8 @@ struct SendArgs {
 
 #[derive(Subcommand)]
 enum TermCommand {
+    /// Abre um terminal na pasta do workspace e mostra o nome dele
+    Open,
     /// Lista os nomes dos terminais abertos
     List,
     /// Mostra a tela do terminal
@@ -317,6 +319,7 @@ fn term(command: TermCommand) -> Result<()> {
     let window = env::var(orchestrator::WINDOW_ENV)
         .context("o `terra term` só funciona de dentro de um agente do terra")?;
     let (op, name, text) = match command {
+        TermCommand::Open => ("open", String::new(), String::new()),
         TermCommand::List => ("list", String::new(), String::new()),
         TermCommand::Read { name } => ("read", name, String::new()),
         TermCommand::Send { name, text } => ("send", name, text.join(" ")),

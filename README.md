@@ -91,7 +91,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `terra send <agente> [texto] [--ref <arquivo>]... [--handoff <arquivo>] [--tag <tag>]` | Manda uma mensagem a outro agente: a uma aba com nome (`/agente`), que só mostra, ou a um agente do `~/.terraforme/orchestrator.toml`, que a processa numa execução do `claude` (veja `docs/infra/orquestrador.md`) |
 | `terra send --lote <arquivo \| ->` | Manda várias mensagens de uma vez, uma por linha (`agente: texto`), sem um agente coordenando |
 | `terra handoff new <agente>` | Cria uma nota de handoff em branco e mostra o caminho (para o `terra send --handoff`) |
-| `terra term list` / `terra term read <nome>` / `terra term send <nome> <texto>` | Só de dentro de um agente do terra: lista os terminais da aba Terminal da janela, mostra a tela de um ou digita o texto nele e aperta `Enter` |
+| `terra term open` / `terra term list` / `terra term read <nome>` / `terra term send <nome> <texto>` | Só de dentro de um agente do terra: abre um terminal na aba Terminal da janela (e mostra o nome), lista os terminais, mostra a tela de um ou digita o texto nele e aperta `Enter` |
 | `terra done [resumo]` | Dentro de uma execução despachada: guarda o resumo do que foi feito |
 | `terra upgrade --repo` | Atualiza pelo instalador do repositório do diretório atual (`install-linux.sh` no Linux, `install.ps1` no Windows). Os argumentos passam para o instalador (ex.: `terra upgrade --repo --dev`) |
 

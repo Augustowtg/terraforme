@@ -12,7 +12,7 @@
 //! app remoto → hub:  {"t":"input","tab":"<id da aba>","text":"…"}
 //! hub → app remoto:  {"t":"ok"} ou {"t":"rejected",…}
 //! hub → janela:     {"t":"input","tab":"…","text":"…"} (digitado na aba)
-//! terra term → hub: {"t":"term","window":"<id>","op":"list|read|send","name":"…","text":"…"}
+//! terra term → hub: {"t":"term","window":"<id>","op":"open|list|read|send","name":"…","text":"…"}
 //! hub → janela:     {"t":"term","req":N,"op":…,"name":…,"text":…}
 //! janela → hub:     {"t":"term_reply","req":N,"ok":true,"text":"…"}
 //! hub → terra term: o `term_reply` da janela ou {"t":"rejected",…}
