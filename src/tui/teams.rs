@@ -164,7 +164,10 @@ no código vai para o Desenvolvedor.",
 critérios de aceite, testa a função específica da mudança, os casos de uso e os de borda, a \
 experiência e as mensagens, e confere a formatação e o lint (ex.: `cargo fmt --check`, `cargo clippy`). \
 Só abra a aplicação na tela numa mudança grande de interface ou quando a tarefa pedir; nas outras, \
-confira pelo diff e pelos testes. Responda com aprovado ou reprovado e a lista do que falta. Não \
+confira pelo diff e pelos testes. Teste por comando o que der (ex.: `terra term list|read|send`) e \
+só abra o chat de um agente quando o teste for do próprio chat. Ao capturar a tela de um TUI, leia \
+só o texto limpo e as linhas que importam (sem `\\0` nem códigos de escape, ex.: `tr -d '\\0'` \
+e `tail`), não a captura crua. Responda com aprovado ou reprovado e a lista do que falta. Não \
 edite arquivos.",
     },
     Bot {
@@ -201,7 +204,8 @@ passam.",
         tools: Some(READ_TOOLS),
         name: "Revisor",
         prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
-(`git diff main...`) atrás de bugs, regressões, código que sobrou e regras do projeto \
+(comece pelo `git diff --stat main...` e leia o diff de um arquivo por vez) atrás de bugs, \
+regressões, código que sobrou e regras do projeto \
 quebradas (CLAUDE.md). Para cada achado, diga o arquivo e a linha, o problema e a correção; \
 termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
