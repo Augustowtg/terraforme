@@ -90,7 +90,8 @@ impl App {
                     name,
                     text,
                 } => {
-                    let result = self.terminals.remote(&op, &name, &text);
+                    let dir = self.workspace.as_ref().map(|w| w.dir.clone());
+                    let result = self.terminals.remote(&op, &name, &text, dir.as_deref());
                     if let Some(hub) = &self.hub {
                         hub.term_reply(req, result);
                     }
