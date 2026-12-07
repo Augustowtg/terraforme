@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.80] - 2026-12-07
+
+### Adicionado
+
+- Aba Docs: `e` edita o `.md` escolhido e `n` cria um `.md` na pasta aberta (digite o nome e `Enter`). Os dois abrem o editor do terminal (`$VISUAL`/`$EDITOR`; sem eles, `nano`, ou o `notepad` no Windows) e, ao voltar, a aba mostra o arquivo salvo (#216).
+
 ## [0.14.79] - 2026-12-05
 
 ### Adicionado

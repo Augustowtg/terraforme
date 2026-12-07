@@ -233,6 +233,11 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
                         outside_screen(terminal, enhanced, || run_extension_setup(&setup))?;
                         app.extension_setup_finished();
                     }
+                    if let Some(path) = app.take_doc_edit() {
+                        let result =
+                            outside_screen(terminal, enhanced, || docs::run_editor(&path))?;
+                        app.doc_edited(&path, result);
+                    }
                     if let Some((original, command)) = app.take_original() {
                         let result = outside_screen(terminal, enhanced, || run_original(original))?;
                         app.original_finished(&command, result);
