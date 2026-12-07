@@ -122,6 +122,10 @@ impl Chat {
             (Some(delegation), Some(role)) => Some(format!("{role}\n\n{delegation}")),
             (delegation, role) => delegation.or_else(|| role.clone()),
         };
+        let delegation = match (delegation, crate::tui::terminals::prompt()) {
+            (Some(prompt), Some(terms)) => Some(format!("{prompt}\n\n{terms}")),
+            (prompt, terms) => prompt.or_else(|| terms.map(str::to_string)),
+        };
         let started = adapter.start(Request {
             prompt,
             mode: self.permission_mode,

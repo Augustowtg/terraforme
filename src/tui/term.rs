@@ -165,6 +165,14 @@ impl Term {
         write(&self.writer, bytes.as_bytes());
     }
 
+    /// O texto da tela, para o agente ler a saída.
+    pub fn text(&self) -> String {
+        self.parser
+            .lock()
+            .map(|p| p.screen().contents())
+            .unwrap_or_default()
+    }
+
     /// `Some` quando o processo terminou: `Ok` se saiu com sucesso.
     pub fn finished(&mut self) -> Option<Result<(), String>> {
         match self.child.try_wait() {

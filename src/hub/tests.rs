@@ -391,6 +391,29 @@ mod messages {
     }
 
     #[test]
+    fn terra_term_reaches_only_its_own_window_and_gets_the_reply() {
+        let hub = Hub::start("");
+        let window = hub.window("t1", "frontend");
+        let endpoint = hub.endpoint.clone();
+        let id = window.id().to_string();
+        let asking =
+            std::thread::spawn(move || client::send_term(&endpoint, &id, "read", "1", "").unwrap());
+        let Event::Term { req, op, name, .. } = next_event(&window) else {
+            panic!("esperava o pedido do terminal");
+        };
+        assert_eq!((op.as_str(), name.as_str()), ("read", "1"));
+        window.term_reply(req, Ok("saída".into()));
+        let reply = asking.join().unwrap();
+        assert_eq!(
+            (reply["ok"].as_bool(), reply["text"].as_str()),
+            (Some(true), Some("saída"))
+        );
+        let reply = client::send_term(&hub.endpoint, "outra", "list", "", "").unwrap();
+        assert_eq!(reply["t"], "rejected");
+        drop(window);
+    }
+
+    #[test]
     fn a_name_belongs_to_one_tab_and_never_to_a_configured_agent() {
         // Pausado: a mensagem fica na fila (o despacho é testado em `dispatch`).
         let hub = Hub::start("[global]\npausado = true\n[agents.backend]\ncwd = \"/proj/api\"\n");

@@ -331,6 +331,8 @@ struct State {
     /// Na ordem em que chegaram.
     instances: Vec<(String, Entry)>,
     monitors: Vec<(u64, Outbox)>,
+    /// Os pedidos do `terra term` esperando a resposta da janela.
+    terms: std::collections::HashMap<u64, mpsc::Sender<Value>>,
 }
 
 impl State {
@@ -467,6 +469,7 @@ impl Hub {
                 Some("heartbeat") => self.signal(&id, None),
                 Some("status") => self.signal(&id, Some(&msg)),
                 Some("ack") => self.ack(msg["id"].as_str().unwrap_or_default()),
+                Some("term_reply") => self.term_reply(msg),
                 // A resposta do usuário a um pedido de permissão de uma
                 // execução (ver dispatch).
                 Some("permission_answer") => self.permission_answer(

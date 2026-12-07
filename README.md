@@ -80,7 +80,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | Comando | O que faz |
 | --- | --- |
 | `terra --version` | Mostra a versão |
-| `terra cli` | Abre a interface com as abas Chat, Teams, Docs, Atualização (só com versão nova), Consumo, Extensões, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
+| `terra cli` | Abre a interface com as abas Chat, Teams, Terminal, Docs, Atualização (só com versão nova), Consumo, Extensões, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
 | `terra workspace` | Lista Recentes e Salvos; `Enter` entra no diretório escolhido |
 | `terra workspace --list` | Só imprime os salvos e os recentes, sem abrir a lista; `--json` para scripts |
 | `terra workspace --save` | Salva o diretório atual como workspace |
@@ -91,6 +91,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `terra send <agente> [texto] [--ref <arquivo>]... [--handoff <arquivo>] [--tag <tag>]` | Manda uma mensagem a outro agente: a uma aba com nome (`/agente`), que só mostra, ou a um agente do `~/.terraforme/orchestrator.toml`, que a processa numa execução do `claude` (veja `docs/infra/orquestrador.md`) |
 | `terra send --lote <arquivo \| ->` | Manda várias mensagens de uma vez, uma por linha (`agente: texto`), sem um agente coordenando |
 | `terra handoff new <agente>` | Cria uma nota de handoff em branco e mostra o caminho (para o `terra send --handoff`) |
+| `terra term list` / `terra term read <nome>` / `terra term send <nome> <texto>` | Só de dentro de um agente do terra: lista os terminais da aba Terminal da janela, mostra a tela de um ou digita o texto nele e aperta `Enter` |
 | `terra done [resumo]` | Dentro de uma execução despachada: guarda o resumo do que foi feito |
 | `terra upgrade --repo` | Atualiza pelo instalador do repositório do diretório atual (`install-linux.sh` no Linux, `install.ps1` no Windows). Os argumentos passam para o instalador (ex.: `terra upgrade --repo --dev`) |
 
@@ -98,7 +99,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 | Tecla | Ação |
 | --- | --- |
-| `Tab` | Troca de aba (Chat, Teams, Docs, Atualização — só com versão nova —, Consumo, Extensões, Orquestrador e Configurações) |
+| `Tab` | Troca de aba (Chat, Teams, Terminal, Docs, Atualização — só com versão nova —, Consumo, Extensões, Orquestrador e Configurações) |
 | `i` / `a` (aba Chat) | Entra no modo INSERT da caixa de mensagem |
 | `Enter` (escrevendo) | Envia a mensagem ao Claude |
 | `↑` / `↓` (escrevendo) | Mostram as mensagens já enviadas (as 10 últimas guardadas no workspace, de execuções anteriores, e as desta execução), da mais nova para a mais antiga. Com o texto em várias linhas, primeiro andam entre as linhas. Depois da mais nova, o `↓` volta ao que estava sendo escrito |
@@ -119,6 +120,9 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `↑` / `↓` (aba Extensões) | Escolhem a extensão; `r` atualiza o relatório dela |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
 | `Alt+S` (aba Teams) | Para todos os bots |
+| `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai |
+| `Alt+N` (aba Terminal) | Abre um terminal novo |
+| `Alt+↑` / `Alt+↓` (aba Terminal) | Trocam de terminal |
 | `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` ou `Shift+Alt+↑/↓` rolam o documento |
 | `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo |
 | `e` / `n` (aba Docs) | `e` edita o `.md` escolhido e `n` cria um `.md` na pasta aberta (digite o nome e `Enter`; `Esc` cancela), no editor do terminal: `$VISUAL`/`$EDITOR` ou, sem eles, `nano` (`notepad` no Windows) |
@@ -139,6 +143,10 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 ### Aba Teams
 
 Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. No Geral, acima do input, aparece o que cada bot trabalhando faz agora (a ferramenta em uso ou o que espera de você), a tarefa e a fila. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O to-do de cada tarefa fica em `docs/TODO.md` do projeto, e quando um bot espera uma permissão ou uma resposta sua, o Geral avisa. O provedor, o modelo e se o bot está ativo (os desativados não são chamados) ficam na seção **Teams** da aba Configurações. Uma pergunta de qualquer agente da instância, sem resposta e sem você digitar por 5 min, é respondida pelo Analista (a contagem aparece acima dos tokens); permissões e perguntas que autorizam algo irreversível continuam esperando. Das ferramentas do ai-memory, o Diretor só tem as de consulta mais usadas, o Analista só consulta, o Docs consulta e escreve e os outros não têm nenhuma (os hooks, que gravam a memória, ficam em todos); o bloqueio por ferramenta vale no Claude.
+
+### Aba Terminal
+
+Ao lado da Teams: à esquerda a lista **Terminais** (`Terminal 1`, `Terminal 2`...) e à direita o selecionado. No `terra term`, o nome é só o número (`terra term read 1`). Cada um é o seu shell (`$SHELL`, ou `%COMSPEC%` no Windows), aberto no diretório do terra. O agente do chat também usa esses terminais pelo `terra term list|read|send`, **sem pedir confirmação**: o prompt dele só fala dos comandos quando há terminal aberto, e cada agente só alcança os terminais da própria janela (pelo hub). Um terminal cujo processo sai some da lista, e todos fecham junto com o terra.
 
 ### Aba Docs
 
