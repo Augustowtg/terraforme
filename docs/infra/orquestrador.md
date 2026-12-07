@@ -8,6 +8,7 @@ depois, controlar os terminais e os sub agentes. Hoje (v0.12.0), o hub:
 - recebe de cada terminal o que ele está fazendo (parado ou rodando, a tarefa do agente, os chats abertos);
 - separa os terminais **por workspace** na aba **Orquestrador** (seção **Sessões**: cada workspace fica fechado até o `Enter`, que mostra as instâncias vivas como `workspace-PID`, o nome e o status; as que saíram não aparecem) e no `terra status`;
 - leva as **mensagens entre agentes** (`terra send`): à aba manual com o nome, como uma notificação, ou à fila de um agente da configuração (veja a seção 7);
+- leva os pedidos do **`terra term`** (`list`, `read`, `send`) à janela do agente que o rodou e traz a resposta (veja a seção 9);
 - **despacha** as mensagens dos agentes da configuração: cada uma vira uma execução do `claude` em modo não interativo, com fila por agente, orçamento, timeout e escalonamento (veja a seção 8).
 
 ```
@@ -472,6 +473,31 @@ leitura**. Ela segue o `output.jsonl` com o mesmo parser do chat e mostra o
 que o `claude` faz até o resultado. Ela abre em segundo plano; com "Ao abrir:
 em primeiro plano" na aba Orquestrador, vai para a frente. No `status`, a aba
 tem `"kind":"execucao"` e o `"run"`. Com `segundo_plano`, nenhuma aba abre.
+
+## 9. Terminais da aba Terminal (v0.14.81)
+
+A aba **Terminal** do `terra cli` guarda shells do usuário (`src/tui/terminals.rs`). O agente do chat lê e escreve neles pelo `terra term`, sem confirmação:
+
+| Comando | O que faz |
+| --- | --- |
+| `terra term list` | Os nomes dos terminais abertos (o número: `1`, `2`...), um por linha |
+| `terra term read <nome>` | O texto da tela do terminal |
+| `terra term send <nome> <texto>` | Digita o texto (como um colar) e aperta `Enter` |
+
+Cada janela passa o próprio id aos agentes na variável `TERRA_WINDOW`; sem ela, o `terra term` falha ("só funciona de dentro de um agente do terra"). O hub leva o pedido só a essa janela e espera a resposta até 10 s:
+
+```jsonc
+// terra term → hub
+{"t":"term","window":"<id>","op":"list|read|send","name":"…","text":"…"}
+// hub → janela
+{"t":"term","req":N,"op":…,"name":…,"text":…}
+// janela → hub (e o hub repassa ao terra term)
+{"t":"term_reply","req":N,"ok":true,"text":"…"}
+// janela fechada ou sem resposta
+{"t":"rejected","code":"terminal","text":"…"}
+```
+
+Um nome que não existe volta como erro, com a lista dos abertos. O prompt do agente só fala do `terra term` quando há terminal aberto. Os shells são processos filhos da janela: fecham junto com o terra.
 
 ## Testes
 

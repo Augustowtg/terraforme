@@ -150,6 +150,14 @@ pub enum Event {
     RunFinished { run: String },
     /// Texto digitado na aba `tab` de fora (o app remoto), como no teclado.
     Input { tab: String, text: String },
+    /// Um pedido do `terra term` aos terminais da aba Terminal; a resposta
+    /// volta pelo [`Reporter::term_reply`].
+    Term {
+        req: u64,
+        op: String,
+        name: String,
+        text: String,
+    },
 }
 
 impl Event {
@@ -180,6 +188,12 @@ impl Event {
             "input" => Some(Event::Input {
                 tab: text("tab")?,
                 text: text("text")?,
+            }),
+            "term" => Some(Event::Term {
+                req: msg["req"].as_u64()?,
+                op: text("op")?,
+                name: text("name").unwrap_or_default(),
+                text: text("text").unwrap_or_default(),
             }),
             _ => None,
         }
@@ -246,6 +260,17 @@ impl Reporter {
             "request_id": request_id,
             "allow": allow,
         })));
+    }
+
+    /// A resposta ao pedido `req` do `terra term`.
+    pub fn term_reply(&self, req: u64, result: Result<String, String>) {
+        let (ok, text) = match result {
+            Ok(text) => (true, text),
+            Err(text) => (false, text),
+        };
+        let _ = self.tx.send(Msg::Raw(
+            json!({"t": "term_reply", "req": req, "ok": ok, "text": text}),
+        ));
     }
 
     /// O id desta instância no hub.
@@ -583,6 +608,22 @@ pub fn send_input(endpoint: &Endpoint, tab: &str, text: &str) -> io::Result<Valu
         endpoint,
         true,
         &json!({"t": "input", "tab": tab, "text": text}),
+    )
+}
+
+/// O `terra term`: `op` (`list`, `read` ou `send`) nos terminais da janela
+/// `window`. A resposta é `term_reply` (com `ok` e `text`) ou `rejected`.
+pub fn send_term(
+    endpoint: &Endpoint,
+    window: &str,
+    op: &str,
+    name: &str,
+    text: &str,
+) -> io::Result<Value> {
+    request(
+        endpoint,
+        false,
+        &json!({"t": "term", "window": window, "op": op, "name": name, "text": text}),
     )
 }
 

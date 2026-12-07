@@ -30,6 +30,7 @@ use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
 use super::teams::TeamsView;
 use super::term::Term;
+use super::terminals::Terminals;
 use super::update::UpdateView;
 use super::usage::{SessionUsage, UsageView};
 use crate::agent::adapters::ProviderOption;
@@ -49,6 +50,8 @@ pub enum Tab {
     Chat,
     /// Os bots com uma função cada e o chat Geral.
     Teams,
+    /// Os shells do usuário, que o agente do chat também usa.
+    Terminal,
     /// A documentação em markdown de `/docs`; liga na Configurações.
     Docs,
     /// Só com uma versão nova do terra no GitHub.
@@ -61,9 +64,10 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 8] = [
+    const ALL: [Tab; 9] = [
         Tab::Chat,
         Tab::Teams,
+        Tab::Terminal,
         Tab::Docs,
         Tab::Atualizacao,
         Tab::Consumo,
@@ -76,6 +80,7 @@ impl Tab {
         match self {
             Tab::Chat => "Chat",
             Tab::Teams => "Teams",
+            Tab::Terminal => "Terminal",
             Tab::Docs => "Docs",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
@@ -233,6 +238,8 @@ pub struct App {
     term: Option<Term>,
     /// As teclas vão para o terminal (até o `Ctrl+Q`).
     term_focus: bool,
+    /// Os terminais da aba Terminal.
+    terminals: Terminals,
     /// Este terra no daemon orquestrador (`None` nos testes ou sem o hub).
     hub: Option<Reporter>,
     /// A lista do orquestrador, assinada ao abrir a aba Orquestrador.
@@ -263,6 +270,9 @@ impl App {
                 ..Default::default()
             },
         );
+        if let Some(hub) = &hub {
+            super::terminals::set_window(hub.id());
+        }
         let limit_sweep = hub
             .as_ref()
             .and_then(|hub| limit_sweep::start(hub.id().to_string()));
@@ -404,7 +414,12 @@ impl App {
 
     /// As teclas vão para o terminal: o `Ctrl+C` também é dele.
     pub fn captures_keys(&self) -> bool {
-        self.tab == Tab::Chat && self.focus == Focus::Tabs && self.term_focus && self.term.is_some()
+        self.focus == Focus::Tabs
+            && match self.tab {
+                Tab::Chat => self.term_focus && self.term.is_some(),
+                Tab::Terminal => self.terminals.focused(),
+                _ => false,
+            }
     }
 
     /// O Ctrl+C comum, quando o terminal não distingue do Ctrl+Shift+C: copia

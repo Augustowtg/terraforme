@@ -4,6 +4,18 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.81] - 2026-12-07
+
+### Adicionado
+
+- Aba Terminal, ao lado do Teams: vários terminais listados numa sidebar. `Enter`/`Alt+N` abre um terminal, `Alt+↑/↓` troca, `Ctrl+Q` sai do terminal e o clique na lista seleciona (#218).
+- O chat e os bots do Teams leem e mandam comandos aos terminais com `terra term list|read|send`, sem pedir confirmação (#218).
+
+### Alterado
+
+- Os terminais fecham junto com o terra (#218).
+- O `PROTO` do hub subiu para 3: um hub antigo rodando reinicia sozinho ao abrir o terra novo (#218).
+
 ## [0.14.80] - 2026-12-07
 
 ### Adicionado

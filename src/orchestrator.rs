@@ -29,6 +29,9 @@ pub const HOPS_ENV: &str = "TERRA_HOPS";
 /// A execução despachada que está rodando: o `terra done` de dentro dela
 /// conclui essa execução.
 pub const RUN_ENV: &str = "TERRA_RUN";
+/// A janela do terra que abriu o agente: o `terra term` de dentro dele só
+/// alcança os terminais dela.
+pub const WINDOW_ENV: &str = "TERRA_WINDOW";
 /// O remetente quando o `terra send` não roda dentro de um agente.
 pub const USER: &str = "usuario";
 

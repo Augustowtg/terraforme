@@ -12,6 +12,10 @@
 //! app remoto → hub:  {"t":"input","tab":"<id da aba>","text":"…"}
 //! hub → app remoto:  {"t":"ok"} ou {"t":"rejected",…}
 //! hub → janela:     {"t":"input","tab":"…","text":"…"} (digitado na aba)
+//! terra term → hub: {"t":"term","window":"<id>","op":"list|read|send","name":"…","text":"…"}
+//! hub → janela:     {"t":"term","req":N,"op":…,"name":…,"text":…}
+//! janela → hub:     {"t":"term_reply","req":N,"ok":true,"text":"…"}
+//! hub → terra term: o `term_reply` da janela ou {"t":"rejected",…}
 //! hub → janela:     {"t":"deliver","tab":"<id da aba>","message":{ … }}
 //!                   {"t":"name_rejected","tab":"…","name":"…","reason":"…"}
 //! janela → hub:     {"t":"ack","id":"…"}
@@ -148,6 +152,10 @@ impl Hub {
             output.push(reply);
             return;
         }
+        if msg["t"] == "term" {
+            output.push(self.term(msg));
+            return;
+        }
         if msg["t"] == "input" {
             let tab = msg["tab"].as_str().unwrap_or_default();
             let text = msg["text"].as_str().unwrap_or_default();
@@ -177,6 +185,46 @@ impl Hub {
             },
         };
         output.push(reply);
+    }
+
+    /// Leva o pedido do `terra term` à janela `window` e espera a resposta
+    /// dela.
+    fn term(&self, mut msg: Value) -> Value {
+        let rejected = |text: &str| json!({"t": "rejected", "code": "terminal", "text": text});
+        let req = self
+            .next_conn
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let mut state = self.state();
+            let window = msg["window"].as_str().unwrap_or_default();
+            let Some(outbox) = state
+                .instances
+                .iter()
+                .find(|(id, entry)| id == window && entry.health != Health::Gone)
+                .map(|(_, entry)| entry.outbox.clone())
+            else {
+                return rejected("a janela do terra não está aberta");
+            };
+            msg["req"] = req.into();
+            if !outbox.push(msg) {
+                return rejected("a janela do terra não respondeu");
+            }
+            state.terms.insert(req, tx);
+        }
+        let reply = rx.recv_timeout(std::time::Duration::from_secs(10));
+        self.state().terms.remove(&req);
+        reply.unwrap_or_else(|_| rejected("a janela do terra não respondeu"))
+    }
+
+    /// A resposta da janela a um pedido do `terra term`.
+    pub(super) fn term_reply(&self, msg: Value) {
+        let waiter = msg["req"]
+            .as_u64()
+            .and_then(|req| self.state().terms.remove(&req));
+        if let Some(tx) = waiter {
+            let _ = tx.send(msg);
+        }
     }
 
     /// Confere a mensagem de novo e a leva: à fila do agente da

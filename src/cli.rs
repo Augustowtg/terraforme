@@ -47,6 +47,9 @@ enum Command {
     Status(StatusArgs),
     /// Manda uma mensagem a outro agente (pelo orquestrador)
     Send(SendArgs),
+    /// Lê e escreve nos terminais da aba Terminal do terra que abriu o agente
+    #[command(subcommand)]
+    Term(TermCommand),
     /// Notas de handoff entre agentes
     #[command(subcommand)]
     Handoff(HandoffCommand),
@@ -124,6 +127,16 @@ struct SendArgs {
     /// uma por linha: `agente: texto`. Linhas vazias e com `#` são puladas
     #[arg(long = "lote", value_name = "ARQUIVO", conflicts_with_all = ["agent", "refs", "handoff"])]
     batch: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+enum TermCommand {
+    /// Lista os nomes dos terminais abertos
+    List,
+    /// Mostra a tela do terminal
+    Read { name: String },
+    /// Digita o texto no terminal e aperta Enter
+    Send { name: String, text: Vec<String> },
 }
 
 #[derive(Subcommand)]
@@ -205,6 +218,7 @@ pub fn run() -> Result<()> {
         Command::Status(args) => status(args.json)?,
         Command::Send(args) => send(args)?,
         Command::Done { summary } => done(&summary.join(" "))?,
+        Command::Term(command) => term(command)?,
         Command::Remote(args) => crate::remote::serve(&args.bind, args.port)?,
         Command::Handoff(HandoffCommand::New { agent }) => {
             let (from, _) = orchestrator::sender();
@@ -293,6 +307,29 @@ fn status(as_json: bool) -> Result<()> {
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// O `terra term`: só de dentro de um agente do terra, nos terminais da
+/// janela dele.
+fn term(command: TermCommand) -> Result<()> {
+    let window = env::var(orchestrator::WINDOW_ENV)
+        .context("o `terra term` só funciona de dentro de um agente do terra")?;
+    let (op, name, text) = match command {
+        TermCommand::List => ("list", String::new(), String::new()),
+        TermCommand::Read { name } => ("read", name, String::new()),
+        TermCommand::Send { name, text } => ("send", name, text.join(" ")),
+    };
+    let endpoint = hub::endpoint::Endpoint::current()?;
+    let reply = hub::client::send_term(&endpoint, &window, op, &name, &text)
+        .context("não foi possível falar com o orquestrador")?;
+    let text = reply["text"].as_str().unwrap_or_default();
+    if reply["t"] != "term_reply" || reply["ok"] != true {
+        anyhow::bail!("{text}");
+    }
+    if !text.is_empty() {
+        println!("{text}");
     }
     Ok(())
 }

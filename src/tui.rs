@@ -13,6 +13,7 @@ mod login;
 mod orchestrator;
 pub(crate) mod teams;
 mod term;
+mod terminals;
 mod update;
 mod usage;
 mod widgets;

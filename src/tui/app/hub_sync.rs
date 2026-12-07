@@ -84,6 +84,17 @@ impl App {
                         chat.remote_input(&text);
                     }
                 }
+                Event::Term {
+                    req,
+                    op,
+                    name,
+                    text,
+                } => {
+                    let result = self.terminals.remote(&op, &name, &text);
+                    if let Some(hub) = &self.hub {
+                        hub.term_reply(req, result);
+                    }
+                }
             }
         }
     }

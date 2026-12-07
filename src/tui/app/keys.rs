@@ -48,6 +48,10 @@ impl App {
     /// Trata uma tecla. Retorna `true` quando a saída foi confirmada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         self.auto_answer.user_active(std::time::Instant::now());
+        if self.captures_keys() && self.tab == Tab::Terminal {
+            self.terminals.send_key(key);
+            return false;
+        }
         if self.captures_keys() {
             if is_ctrl(&key, 'q') {
                 self.term_focus = false;
@@ -82,6 +86,12 @@ impl App {
         }
         if self.tab == Tab::Teams && self.focus == Focus::Tabs && self.teams.handle_key(key) {
             return false;
+        }
+        if self.tab == Tab::Terminal && self.focus == Focus::Tabs {
+            let dir = self.workspace.as_ref().map(|w| w.dir.clone());
+            if self.terminals.handle_key(key, dir.as_deref()) {
+                return false;
+            }
         }
         if self.tab == Tab::Docs && self.focus == Focus::Tabs && self.docs.handle_key(key) {
             return false;
@@ -152,6 +162,10 @@ impl App {
     /// do chat; nas outras abas, é ignorado.
     pub fn handle_paste(&mut self, text: &str) {
         self.auto_answer.user_active(std::time::Instant::now());
+        if self.captures_keys() && self.tab == Tab::Terminal {
+            self.terminals.send_paste(text);
+            return;
+        }
         if self.captures_keys() {
             if let Some(term) = &mut self.term {
                 term.send_paste(text);
@@ -205,6 +219,7 @@ impl App {
             Tab::Teams => self.teams.current_mut().handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
             Tab::Docs => self.docs.handle_mouse(mouse),
+            Tab::Terminal => self.terminals.handle_mouse(mouse),
             Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
         }
     }

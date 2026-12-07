@@ -20,6 +20,7 @@ fn tab_key_cycles_tabs() {
     let mut app = App::default();
     assert_eq!(app.tab, Tab::Chat);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Docs);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Extensoes);
@@ -36,6 +37,7 @@ fn aba_atualizacao_so_com_versao_nova_e_enter_pede_instalar() {
         notes: "## [9.9.9] - 2099-01-01\n\n- novo".into(),
     }));
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Docs);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Atualizacao);
     assert!(!app.take_update_install());
@@ -55,8 +57,9 @@ fn orquestrador_tab_is_always_between_extensions_and_config() {
     assert_eq!(Tab::Orquestrador.next(false, true), Tab::Config);
     assert_eq!(Tab::Config.next(false, true), Tab::Chat);
     assert_eq!(Tab::Chat.next(false, true), Tab::Teams);
-    assert_eq!(Tab::Teams.next(false, true), Tab::Docs);
-    assert_eq!(Tab::Teams.next(false, false), Tab::Consumo);
+    assert_eq!(Tab::Teams.next(false, true), Tab::Terminal);
+    assert_eq!(Tab::Terminal.next(false, true), Tab::Docs);
+    assert_eq!(Tab::Terminal.next(false, false), Tab::Consumo);
     assert_eq!(Tab::Docs.next(true, true), Tab::Atualizacao);
     assert_eq!(Tab::Atualizacao.next(true, true), Tab::Consumo);
 }
@@ -118,7 +121,7 @@ fn config_tab_changes_settings_and_tab_still_switches() {
     use crate::settings::StartMode;
 
     let mut app = App::default();
-    for _ in 0..5 {
+    for _ in 0..6 {
         press(&mut app, KeyCode::Tab);
     }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
@@ -491,8 +494,8 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     assert_eq!(
         row(1),
         format!(
-            "│  Chat   Teams   Docs   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
-            " ".repeat(17)
+            "│  Chat   Teams   Terminal   Docs   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
+            " ".repeat(6)
         )
     );
     assert_eq!(row(2), format!("╰{}╯", "─".repeat(98)));
@@ -731,4 +734,19 @@ fn primeiro_quadro_nao_espera_o_launch_lento() {
     let pending = app.provider_pending.take().expect("comando em montagem");
     pending.recv().unwrap().unwrap();
     assert!(start.elapsed() >= Duration::from_secs(2));
+}
+
+#[cfg(unix)]
+#[test]
+fn terminal_tab_opens_a_terminal_in_the_list() {
+    let mut app = App::default();
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.terminals.names(), ["1"]);
+    assert!(app.captures_keys(), "as teclas vão ao terminal");
+    app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+    assert!(!app.captures_keys());
+    app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
+    assert_eq!(app.terminals.names(), ["1", "2"]);
 }

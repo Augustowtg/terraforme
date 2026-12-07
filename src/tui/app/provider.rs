@@ -142,6 +142,7 @@ impl App {
     /// sessão, continua rodando e reaparece ao voltar a Interface.
     pub fn sync_term(&mut self, screen: Rect) {
         let area = content_area(screen);
+        self.terminals.sync(area);
         if let Some(term) = &mut self.term
             && let Some(result) = term.finished()
         {
