@@ -4,6 +4,15 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.82] - 2026-12-07
+
+### Alterado
+
+- Os bots do Teams custam menos por pedido (#220):
+  - Usam o cache de 5 min em vez do de 1 h, que custa 2× na gravação. O Diretor fica com o de 1 h, porque espera os outros bots entre as rodadas.
+  - O Analista e a resposta automática passam do Opus para o Sonnet.
+  - O `SessionStart` do ai-memory continua registrando a sessão de cada bot, mas não injeta mais o histórico de outro bot como "sessão inacabada" (no Linux e no macOS).
+
 ## [0.14.81] - 2026-12-07
 
 ### Adicionado

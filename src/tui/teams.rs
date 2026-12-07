@@ -107,8 +107,8 @@ disso. As respostas longas dos bots chegam cortadas a você; o detalhe fica no G
     },
     Bot {
         id: "analista",
-        model: Some("opus"),
-        effort: Some("medium"),
+        model: Some("sonnet"),
+        effort: None,
         tools: None,
         name: "Analista",
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
@@ -238,9 +238,32 @@ pub(crate) fn decider(settings: &AgentSettings, extensions: &Contribution) -> Op
         tools: Some("Read".to_string()),
         disallowed: vec!["mcp__ai-memory".to_string()],
         mcp_servers: Vec::new(),
-        ..extensions.clone()
+        ..lean(extensions, true)
     });
     Some(chat)
+}
+
+/// As extensões sem o que só custa tokens num bot. O `SessionStart` do
+/// ai-memory injeta o histórico de outro bot em paralelo como "sessão
+/// inacabada": ele continua rodando, porque registra a sessão, mas a saída
+/// dele vai fora. Com `short_cache`, o cache de 5 min: o de 1 h custa 2× na
+/// gravação e um bot dura poucos minutos; só o Diretor espera os outros
+/// entre as rodadas.
+fn lean(extensions: &Contribution, short_cache: bool) -> Contribution {
+    let mut lean = extensions.clone();
+    // shortcut: só no Unix; no Windows o shell dos hooks varia e a saída fica.
+    if cfg!(unix) {
+        for hook in &mut lean.hooks {
+            if hook.event == "SessionStart" {
+                hook.command.push_str(" > /dev/null");
+            }
+        }
+    }
+    if short_cache {
+        lean.env
+            .push(("CLAUDE_CODE_PROMPT_CACHE_TTL".to_string(), "5m".to_string()));
+    }
+    lean
 }
 
 fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
@@ -248,7 +271,7 @@ fn scoped(extensions: &Contribution, bot: &Bot) -> Contribution {
         scope: Some(bot.id.to_string()),
         isolated: bot.id != ANALISTA,
         tools: bot.tools.map(str::to_string),
-        ..extensions.clone()
+        ..lean(extensions, bot.id != "diretor")
     };
     // As ferramentas do ai-memory pesam em toda requisição: o Diretor consulta
     // o essencial, o Analista consulta, o Docs consulta e escreve, os outros nenhuma.
@@ -1156,6 +1179,30 @@ mod tests {
         };
         view.geral.set_relay();
         (view, sent)
+    }
+
+    #[test]
+    fn bots_sem_contexto_do_session_start_e_com_cache_curto_menos_o_diretor() {
+        let hook = |event: &str| crate::extension::Hook {
+            event: event.into(),
+            matcher: String::new(),
+            command: "ai-memory".into(),
+        };
+        let ext = Contribution {
+            hooks: vec![hook("SessionStart"), hook("PostToolUse")],
+            ..Default::default()
+        };
+        for bot in &BOTS {
+            let got = scoped(&ext, bot);
+            let start = &got.hooks[0].command;
+            assert_eq!(start.ends_with("> /dev/null"), cfg!(unix), "{}", bot.name);
+            assert_eq!(got.hooks[1].command, "ai-memory", "{}", bot.name);
+            let short = got
+                .env
+                .iter()
+                .any(|(k, v)| k == "CLAUDE_CODE_PROMPT_CACHE_TTL" && v == "5m");
+            assert_eq!(short, bot.id != "diretor", "{}", bot.name);
+        }
     }
 
     #[test]

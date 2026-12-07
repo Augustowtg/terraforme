@@ -788,7 +788,7 @@ mod tests {
         };
         for (id, model, effort) in [
             ("diretor", Some("sonnet"), None),
-            ("analista", Some("opus"), Some("medium")),
+            ("analista", Some("sonnet"), None),
             ("seguranca", None, None),
             ("desenvolvedor", Some("sonnet"), None),
             ("tester", Some("sonnet"), None),
