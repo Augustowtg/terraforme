@@ -50,6 +50,8 @@ pub struct Bot {
     /// `None` é o do chat.
     pub model: Option<&'static str>,
     pub effort: Option<&'static str>,
+    /// Começa desativado num workspace novo (sem escolha salva).
+    pub off: bool,
 }
 
 /// As ferramentas do Diretor: ele coordena, não mexe no código.
@@ -82,6 +84,7 @@ pub const BOTS: [Bot; 10] = [
         id: "diretor",
         model: Some("sonnet"),
         effort: None,
+        off: false,
         tools: Some(DIRETOR_TOOLS),
         name: "Diretor",
         prompt: "Sua função: Diretor. Você coordena o time e é o único que recebe as mensagens do \
@@ -107,8 +110,9 @@ disso. As respostas longas dos bots chegam cortadas a você; o detalhe fica no G
     },
     Bot {
         id: "analista",
-        model: Some("sonnet"),
+        model: Some("opus"),
         effort: None,
+        off: false,
         tools: None,
         name: "Analista",
         prompt: "Sua função: Analista. Você entende o problema antes de alguém mexer no código. \
@@ -122,8 +126,9 @@ dele, só leia e não edite arquivos.",
     },
     Bot {
         id: "seguranca",
-        model: None,
+        model: Some("haiku"),
         effort: None,
+        off: true,
         tools: Some(READ_TOOLS),
         name: "Segurança",
         prompt: "Sua função: Segurança. Você revisa o código e as mudanças atrás de \
@@ -136,6 +141,7 @@ leia; não edite arquivos.",
         id: "desenvolvedor",
         model: Some("sonnet"),
         effort: None,
+        off: false,
         tools: Some(WRITE_TOOLS),
         name: "Desenvolvedor",
         prompt: "Sua função: Desenvolvedor. Você é quem escreve o código: implementa a mudança \
@@ -147,6 +153,7 @@ Versionador e do Deployment.",
         id: "tester",
         model: Some("sonnet"),
         effort: None,
+        off: true,
         tools: Some(WRITE_TOOLS),
         name: "Tester",
         prompt: "Sua função: Tester. Você escreve e roda os testes automatizados da mudança: só \
@@ -156,8 +163,9 @@ no código vai para o Desenvolvedor.",
     },
     Bot {
         id: "qa",
-        model: Some("sonnet"),
+        model: Some("haiku"),
         effort: None,
+        off: false,
         tools: Some(READ_TOOLS),
         name: "QA",
         prompt: "Sua função: QA. Você valida a entrega como o usuário vai usá-la: confere os \
@@ -174,6 +182,7 @@ edite arquivos.",
         id: "deployment",
         model: None,
         effort: None,
+        off: true,
         tools: Some(WRITE_TOOLS),
         name: "Deployment",
         prompt: "Sua função: Deployment. Você cuida de publicar: confere o CI (ex.: `gh pr \
@@ -185,8 +194,9 @@ corrige.",
     },
     Bot {
         id: "versionador",
-        model: Some("sonnet"),
+        model: Some("haiku"),
         effort: None,
+        off: false,
         tools: Some(WRITE_TOOLS),
         name: "Versionador",
         prompt: "Sua função: Versionador. Você é especialista em Git e cuida do git e das versões: \
@@ -201,6 +211,7 @@ passam.",
         id: "revisor",
         model: Some("sonnet"),
         effort: None,
+        off: false,
         tools: Some(READ_TOOLS),
         name: "Revisor",
         prompt: "Sua função: Revisor. Você entra depois do Versionador: revisa o diff do PR \
@@ -211,8 +222,9 @@ termine com aprovado ou reprovado. Só leia; não edite arquivos.",
     },
     Bot {
         id: "docs",
-        model: None,
+        model: Some("sonnet"),
         effort: None,
+        off: false,
         tools: Some(WRITE_TOOLS),
         name: "Docs",
         prompt: "Sua função: Docs. Você escreve e mantém a documentação do projeto em `/docs`, em \
@@ -230,7 +242,7 @@ arquivos em `/docs`; não mexa no código.",
 /// A conversa em que o Analista responde uma pergunta parada: sem MCPs,
 /// skills nem memória. `None` com o Analista desativado.
 pub(crate) fn decider(settings: &AgentSettings, extensions: &Contribution) -> Option<Chat> {
-    if settings.teams.get(ANALISTA).is_some_and(|b| b.disabled) {
+    if settings.team_bot_off(ANALISTA) {
         return None;
     }
     let bot = BOTS.iter().find(|b| b.id == ANALISTA)?;
@@ -493,7 +505,7 @@ impl TeamsView {
                     chat,
                     in_geral: false,
                     from_director: false,
-                    disabled: settings.teams.get(bot.id).is_some_and(|b| b.disabled),
+                    disabled: settings.team_bot_off(bot.id),
                     queue: VecDeque::new(),
                     asking: None,
                     tasks: 0,
@@ -613,7 +625,7 @@ impl TeamsView {
     /// As configurações mudaram: cada bot pega o provedor e o modelo dele.
     pub fn apply_settings(&mut self, settings: &AgentSettings, previous: &AgentSettings) {
         for (bot, member) in BOTS.iter().zip(&mut self.members) {
-            member.disabled = settings.teams.get(bot.id).is_some_and(|b| b.disabled);
+            member.disabled = settings.team_bot_off(bot.id);
             member.chat.apply_settings(
                 &settings.for_team_bot(bot.id),
                 Some(&previous.for_team_bot(bot.id)),
