@@ -54,6 +54,19 @@ impl App {
     }
 
     /// A interface original pedida por um comando da `/` do chat.
+    /// O `.md` que a aba Docs pediu para abrir no editor.
+    pub fn take_doc_edit(&mut self) -> Option<std::path::PathBuf> {
+        self.docs.take_edit()
+    }
+
+    pub fn doc_edited(
+        &mut self,
+        path: &std::path::Path,
+        result: std::io::Result<std::process::ExitStatus>,
+    ) {
+        self.docs.edited(path, result);
+    }
+
     pub fn take_original(&mut self) -> Option<(Command, String)> {
         self.current_chat_mut().take_original()
     }

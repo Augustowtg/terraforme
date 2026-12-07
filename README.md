@@ -121,6 +121,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `Alt+S` (aba Teams) | Para todos os bots |
 | `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` ou `Shift+Alt+↑/↓` rolam o documento |
 | `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo |
+| `e` / `n` (aba Docs) | `e` edita o `.md` escolhido e `n` cria um `.md` na pasta aberta (digite o nome e `Enter`; `Esc` cancela), no editor do terminal: `$VISUAL`/`$EDITOR` ou, sem eles, `nano` (`notepad` no Windows) |
 | Mouse (aba Docs) | A roda rola o documento; arrastar seleciona e copia o texto (o `Ctrl+C` copia a seleção em vez de sair); clique duplo copia o documento inteiro |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` instala a versão nova; `↑`/`↓` rolam as notas |
 | `Shift+Tab` (aba Configurações) | Alterna entre a seção Agente e a seção Extensões |

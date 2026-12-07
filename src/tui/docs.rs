@@ -2,11 +2,13 @@
 //! escolhem, `Enter` abre a pasta ou o arquivo, `←`/`Backspace` sobem); à
 //! direita, o arquivo em markdown (`PgUp/PgDn` ou `Shift+Alt+↑/↓` rolam; o
 //! mouse seleciona e copia). `Ctrl+F` procura pelo nome dos arquivos e
-//! `Ctrl+Shift+F` pelo texto. Liga e desliga na seção Teams da aba
+//! `Ctrl+Shift+F` pelo texto. `e` edita o arquivo escolhido e `n` cria um
+//! `.md` na pasta aberta, os dois no editor do terminal. Liga e desliga na seção Teams da aba
 //! Configurações.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
@@ -18,7 +20,7 @@ use super::history::{Entry, History};
 use crate::platform::clipboard;
 use crate::theme;
 
-pub const HELP: &str = "↑/↓ escolher · Enter abrir · ← voltar · PgUp/PgDn ou Shift+Alt+↑/↓ rolar · Ctrl+F nomes · Ctrl+Shift+F texto · mouse seleciona · Tab aba · Esc Sair";
+pub const HELP: &str = "↑/↓ escolher · Enter abrir · ← voltar · PgUp/PgDn ou Shift+Alt+↑/↓ rolar · Ctrl+F nomes · Ctrl+Shift+F texto · e editar · n novo · mouse seleciona · Tab aba · Esc Sair";
 /// A pasta da documentação, a partir do diretório do terra.
 const ROOT: &str = "docs";
 const SIDEBAR_WIDTH: u16 = 30;
@@ -44,6 +46,10 @@ pub struct DocsView {
     page: History,
     /// Com a pesquisa aberta, `items` são os achados, com o caminho em `root`.
     search: Option<Search>,
+    /// Com `n`, o nome do `.md` novo sendo digitado.
+    new_name: Option<String>,
+    /// O arquivo para o laço da tela abrir no editor ([`Self::take_edit`]).
+    edit: Option<PathBuf>,
     loaded: bool,
 }
 
@@ -62,6 +68,8 @@ impl DocsView {
             selected: 0,
             page: History::default(),
             search: None,
+            new_name: None,
+            edit: None,
             loaded: false,
         }
     }
@@ -91,24 +99,84 @@ impl DocsView {
         self.selected = 0;
     }
 
-    fn enter(&mut self) {
-        let Some(item) = self.items.get(self.selected) else {
-            return;
-        };
+    /// O caminho do item escolhido e se é uma pasta.
+    fn selected_path(&self) -> Option<(PathBuf, bool)> {
+        let item = self.items.get(self.selected)?;
         let base = match self.search {
             Some(_) => &self.root,
             None => &self.dir,
         };
-        let path = base.join(&item.name);
-        if item.dir {
+        Some((base.join(&item.name), item.dir))
+    }
+
+    fn enter(&mut self) {
+        let Some((path, dir)) = self.selected_path() else {
+            return;
+        };
+        if dir {
             self.dir = path;
             self.load();
             return;
         }
         let text = fs::read_to_string(&path).unwrap_or_else(|e| format!("Não abriu: {e}"));
+        self.show(text);
+    }
+
+    fn show(&mut self, text: String) {
         self.page = History::default();
         self.page.push(Entry::Assistant(text));
         self.page.to_top();
+    }
+
+    /// Cria o `.md` com o nome digitado na pasta aberta (se já existe, só
+    /// abre) e o manda para o editor.
+    fn create(&mut self) {
+        let Some(name) = self.new_name.take() else {
+            return;
+        };
+        let name = name.trim();
+        // Só um nome: barras ou `..` levariam o arquivo para fora da pasta aberta.
+        if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+            return;
+        }
+        let name = match name.strip_suffix(".md") {
+            Some(_) => name.to_string(),
+            None => format!("{name}.md"),
+        };
+        let path = self.dir.join(&name);
+        if !path.exists() {
+            let title = format!("# {}\n", name.trim_end_matches(".md"));
+            if let Err(e) = fs::create_dir_all(&self.dir).and_then(|_| fs::write(&path, title)) {
+                self.show(format!("Não criou {}: {e}", path.display()));
+                return;
+            }
+        }
+        self.edit = Some(path);
+    }
+
+    /// O arquivo que `e` ou `n` pediram para editar.
+    pub fn take_edit(&mut self) -> Option<PathBuf> {
+        self.edit.take()
+    }
+
+    /// Volta do editor: relê a lista e mostra o arquivo editado.
+    pub fn edited(&mut self, path: &Path, result: std::io::Result<ExitStatus>) {
+        self.search = None;
+        if let Some(dir) = path.parent() {
+            self.dir = dir.to_path_buf();
+        }
+        self.load();
+        if let Some(i) = self
+            .items
+            .iter()
+            .position(|i| self.dir.join(&i.name) == path)
+        {
+            self.selected = i;
+            self.enter();
+        }
+        if let Err(e) = result {
+            self.show(format!("Não abriu o editor: {e}"));
+        }
     }
 
     /// Refaz a lista com os `.md` que batem com a pesquisa.
@@ -141,7 +209,9 @@ impl DocsView {
     }
 
     pub fn paste(&mut self, text: &str) {
-        if let Some(search) = &mut self.search {
+        if let Some(name) = &mut self.new_name {
+            name.extend(text.chars().filter(|c| !c.is_control()));
+        } else if let Some(search) = &mut self.search {
             search
                 .query
                 .extend(text.chars().filter(|c| !c.is_control()));
@@ -203,6 +273,19 @@ impl DocsView {
             .contains(KeyModifiers::SHIFT | KeyModifiers::ALT);
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
+        if let Some(name) = &mut self.new_name {
+            match key.code {
+                KeyCode::Esc => self.new_name = None,
+                KeyCode::Enter => self.create(),
+                KeyCode::Backspace => {
+                    name.pop();
+                }
+                // Ctrl+Alt é o AltGr.
+                KeyCode::Char(c) if ctrl == alt => name.push(c),
+                _ => {}
+            }
+            return true;
+        }
         if ctrl && !alt && matches!(key.code, KeyCode::Char('f' | 'F')) {
             // Muitos terminais não distinguem o Ctrl+Shift+F: um segundo
             // Ctrl+F troca de nome para texto.
@@ -257,6 +340,12 @@ impl DocsView {
                 self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1))
             }
             KeyCode::Enter => self.enter(),
+            KeyCode::Char('e') if !ctrl && !alt => {
+                if let Some((path, false)) = self.selected_path() {
+                    self.edit = Some(path);
+                }
+            }
+            KeyCode::Char('n') if !ctrl && !alt => self.new_name = Some(String::new()),
             KeyCode::Left | KeyCode::Backspace => self.up(),
             KeyCode::PageUp => self.page.scroll_up(10),
             KeyCode::PageDown => self.page.scroll_down(10),
@@ -297,6 +386,7 @@ impl DocsView {
             lines
         };
         let title = match &self.search {
+            _ if self.new_name.is_some() => " Novo .md ".to_string(),
             Some(s) if s.content => " Procurar no texto ".to_string(),
             Some(_) => " Procurar nomes ".to_string(),
             None => format!(" {} ", self.dir.display()),
@@ -314,6 +404,12 @@ impl DocsView {
             let query = Line::styled(format!("🔍 {}▏", search.query), theme::text());
             frame.render_widget(Paragraph::new(query), input);
             inner = list;
+        } else if let Some(name) = &self.new_name {
+            let [input, list] =
+                Layout::vertical([Constraint::Length(2), Constraint::Fill(1)]).areas(inner);
+            let name = Line::styled(format!("📝 {name}▏"), theme::text());
+            frame.render_widget(Paragraph::new(name), input);
+            inner = list;
         }
         // A lista rola para o item escolhido ficar à vista.
         let top = (self.selected + 1).saturating_sub(inner.height as usize);
@@ -321,6 +417,20 @@ impl DocsView {
         let empty = vec![Line::styled(" Escolha um arquivo .md.", theme::muted())];
         self.page.draw(frame, main, empty);
     }
+}
+
+/// Abre `path` no editor do terminal (`$VISUAL`, `$EDITOR`; sem eles, `nano`
+/// ou o `notepad` no Windows) e espera fechar.
+pub fn run_editor(path: &Path) -> std::io::Result<ExitStatus> {
+    let editor = std::env::var("VISUAL")
+        .or_else(|_| std::env::var("EDITOR"))
+        .unwrap_or_default();
+    let fallback = if cfg!(windows) { "notepad" } else { "nano" };
+    let mut parts = editor.split_whitespace();
+    Command::new(parts.next().unwrap_or(fallback))
+        .args(parts)
+        .arg(path)
+        .status()
 }
 
 /// Os `.md` de `dir` e das subpastas; links para pastas não são seguidos.
@@ -372,6 +482,24 @@ mod tests {
 
     fn found(view: &DocsView) -> Vec<&str> {
         view.items.iter().map(|i| i.name.as_str()).collect()
+    }
+
+    #[test]
+    fn e_edits_and_n_creates_a_file() {
+        let root = temp("edit");
+        fs::write(root.join("a.md"), "# A").unwrap();
+        let mut view = DocsView::new(root.clone());
+        view.open();
+        view.selected = 1;
+        view.handle_key(KeyEvent::from(KeyCode::Char('e')));
+        assert_eq!(view.take_edit(), Some(root.join("a.md")));
+        view.handle_key(KeyEvent::from(KeyCode::Char('n')));
+        view.paste("novo");
+        view.handle_key(KeyEvent::from(KeyCode::Enter));
+        let path = root.join("novo.md");
+        assert_eq!(view.take_edit(), Some(path.clone()));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "# novo\n");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
