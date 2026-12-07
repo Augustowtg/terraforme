@@ -754,8 +754,7 @@ fn subagent_models(choices: &Choices) -> &[ModelOption] {
 
 /// O provedor e o modelo do bot da seção Teams em foco.
 fn team_bot(settings: &AgentSettings, choices: &Choices) -> TeamBot {
-    let id = teams::BOTS[choices.team_bot].id;
-    settings.teams.get(id).cloned().unwrap_or_default()
+    settings.team_bot(teams::BOTS[choices.team_bot].id)
 }
 
 /// O provedor tem contas (e, então, o `/new-login`).
@@ -819,7 +818,10 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
                 .chain(choices.providers.iter().map(|p| Some(p.id.clone())))
                 .collect();
             let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings.teams.entry(id.to_string()).or_default();
+            let bot = settings
+                .teams
+                .entry(id.to_string())
+                .or_insert_with(|| TeamBot::default_for(id));
             let i = options.iter().position(|p| *p == bot.provider).unwrap_or(0);
             bot.provider = options[cycle(i, options.len(), step)].clone();
             // O modelo é um id do provedor anterior.
@@ -827,12 +829,18 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
         }
         Field::TeamModel => {
             let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings.teams.entry(id.to_string()).or_default();
+            let bot = settings
+                .teams
+                .entry(id.to_string())
+                .or_insert_with(|| TeamBot::default_for(id));
             cycle_model(&mut bot.model, &choices.team_models, step);
         }
         Field::TeamActive => {
             let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings.teams.entry(id.to_string()).or_default();
+            let bot = settings
+                .teams
+                .entry(id.to_string())
+                .or_insert_with(|| TeamBot::default_for(id));
             bot.disabled = !bot.disabled;
         }
         Field::DocsTab => {

@@ -4,6 +4,15 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.84] - 2026-12-07
+
+### Alterado
+
+- Um workspace novo começa com o Teams do terraforme (#224):
+  - Desativados: Segurança, Tester e Deployment (ativáveis na Config).
+  - Modelos padrão no Claude: Analista no Opus, QA e Versionador no Haiku, Docs no Sonnet; os demais seguem no Sonnet.
+  - Os workspaces com escolha salva na Config não mudam.
+
 ## [0.14.83] - 2026-12-07
 
 ### Alterado

@@ -273,7 +273,30 @@ pub struct TeamBot {
 /// A chave em `teams` da aba Docs (não é um bot): `disabled` esconde a aba.
 pub const DOCS_TAB: &str = "aba-docs";
 
+impl TeamBot {
+    /// O de um bot sem escolha salva: desativado se o bot começa assim.
+    pub fn default_for(id: &str) -> Self {
+        Self {
+            disabled: teams::BOTS.iter().any(|b| b.id == id && b.off),
+            ..Self::default()
+        }
+    }
+}
+
 impl AgentSettings {
+    /// O bot `id` da aba Teams: o salvo ou o padrão dele.
+    pub fn team_bot(&self, id: &str) -> TeamBot {
+        self.teams
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| TeamBot::default_for(id))
+    }
+
+    /// O bot `id` está desativado.
+    pub fn team_bot_off(&self, id: &str) -> bool {
+        self.team_bot(id).disabled
+    }
+
     /// A aba Docs está desativada.
     pub fn docs_tab_off(&self) -> bool {
         self.teams.get(DOCS_TAB).is_some_and(|b| b.disabled)
@@ -750,6 +773,17 @@ mod tests {
     }
 
     #[test]
+    fn new_workspace_starts_with_the_default_team() {
+        let settings = AgentSettings::default();
+        let off: Vec<&str> = teams::BOTS
+            .iter()
+            .filter(|b| settings.team_bot_off(b.id))
+            .map(|b| b.id)
+            .collect();
+        assert_eq!(off, ["seguranca", "tester", "deployment"]);
+    }
+
+    #[test]
     fn config_file_stays_inside_workspace_folder() {
         let root = Path::new("/r");
         assert_eq!(
@@ -788,15 +822,15 @@ mod tests {
         };
         for (id, model, effort) in [
             ("diretor", Some("sonnet"), None),
-            ("analista", Some("sonnet"), None),
-            ("seguranca", None, None),
+            ("analista", Some("opus"), None),
+            ("seguranca", Some("haiku"), None),
             ("desenvolvedor", Some("sonnet"), None),
             ("tester", Some("sonnet"), None),
-            ("qa", Some("sonnet"), None),
+            ("qa", Some("haiku"), None),
             ("deployment", None, None),
-            ("versionador", Some("sonnet"), None),
+            ("versionador", Some("haiku"), None),
             ("revisor", Some("sonnet"), None),
-            ("docs", None, None),
+            ("docs", Some("sonnet"), None),
         ] {
             let bot = chat.for_team_bot(id);
             assert_eq!(
