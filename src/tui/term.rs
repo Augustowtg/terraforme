@@ -83,7 +83,7 @@ impl Term {
         let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
             nonzero(rows),
             nonzero(cols),
-            0,
+            SCROLLBACK,
             Queries::default(),
         )));
         let output = Arc::clone(&parser);
@@ -135,7 +135,18 @@ impl Term {
         self.sent
     }
 
+    /// Rola a saída `delta` linhas para cima (negativo: para baixo); `0` é
+    /// a tela atual.
+    pub fn scroll(&mut self, delta: isize) {
+        if let Ok(mut parser) = self.parser.lock() {
+            let screen = parser.screen_mut();
+            screen.set_scrollback(screen.scrollback().saturating_add_signed(delta));
+        }
+    }
+
     pub fn send_key(&mut self, key: KeyEvent) {
+        // Digitar volta à tela atual, como num terminal.
+        self.scroll(isize::MIN);
         if key.code == KeyCode::Enter && key.modifiers.is_empty() {
             self.sent = true;
         }
@@ -152,6 +163,7 @@ impl Term {
     /// pediu esse modo (o `claude` pede), para as quebras de linha não
     /// enviarem a mensagem.
     pub fn send_paste(&mut self, text: &str) {
+        self.scroll(isize::MIN);
         let bracketed = self
             .parser
             .lock()
@@ -207,7 +219,7 @@ impl Term {
                 target.set_style(cell_style(cell));
             }
         }
-        if focused && !screen.hide_cursor() {
+        if focused && !screen.hide_cursor() && screen.scrollback() == 0 {
             let (row, col) = screen.cursor_position();
             if row < area.height && col < area.width {
                 frame.set_cursor_position(Position::new(area.x + col, area.y + row));
@@ -222,6 +234,9 @@ impl Drop for Term {
         let _ = self.child.kill();
     }
 }
+
+/// As linhas que saíram da tela e ainda dá para rolar de volta.
+const SCROLLBACK: usize = 10_000;
 
 fn nonzero(n: u16) -> std::num::NonZeroU16 {
     std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN)
