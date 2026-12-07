@@ -1,4 +1,5 @@
-//! Pergunta parada: sem o usuário digitar por [`WAIT`], o Analista escolhe a
+//! Pergunta parada: sem o usuário digitar pelo tempo da Config (`Analista
+//! responde`; 0 desliga), o Analista escolhe a
 //! resposta, numa conversa só para isso (a do bot dele não é tocada). Só
 //! perguntas (`AskUserQuestion`); permissões continuam esperando o usuário.
 
@@ -8,9 +9,7 @@ use std::time::{Duration, Instant};
 use super::chat::Chat;
 use crate::agent::Question;
 
-pub const WAIT: Duration = Duration::from_secs(5 * 60);
-
-const PROMPT: &str = "Um agente fez as perguntas abaixo e o usuário está há 5 minutos sem \
+const PROMPT: &str = "Um agente fez as perguntas abaixo e o usuário está há um tempo sem \
 responder. Responda por ele, escolhendo a opção mais segura que deixa o trabalho andar. Não use \
 ferramentas. Responda só uma linha por pergunta, na ordem, no formato `N: rótulo exato da opção` \
 (várias, só se a pergunta aceitar, separadas por vírgula). Se alguma pergunta autoriza algo \
@@ -41,10 +40,12 @@ impl AutoAnswer {
     }
 
     /// Avança sobre os `chats` da instância; `analyst` cria a conversa que
-    /// decide (`None`: Analista desativado). Retorna o texto da contagem.
+    /// decide (`None`: Analista desativado) depois de `wait` (zero: nunca).
+    /// Retorna o texto da contagem.
     pub fn tick(
         &mut self,
         now: Instant,
+        wait: Duration,
         chats: &mut [&mut Chat],
         analyst: impl FnOnce() -> Option<Chat>,
     ) -> (Option<String>, u64) {
@@ -84,12 +85,15 @@ impl AutoAnswer {
             }
             return (None, chat.tokens_used());
         }
+        if wait.is_zero() {
+            return (None, 0);
+        }
         let next = pending
             .iter()
             .filter(|(_, id)| !self.left.contains(id))
             .map(|(i, id)| {
                 let since = self.input.map_or(self.seen[id], |t| t.max(self.seen[id]));
-                (WAIT.saturating_sub(now.duration_since(since)), *i, id)
+                (wait.saturating_sub(now.duration_since(since)), *i, id)
             })
             .min();
         let Some((left, i, id)) = next else {
@@ -153,7 +157,7 @@ mod tests {
     use crate::tui::chat::tests::{done, fake_chat};
 
     #[test]
-    fn depois_de_5_minutos_o_analista_responde_a_pergunta() {
+    fn depois_do_tempo_da_config_o_analista_responde_a_pergunta() {
         let (mut asker, _) = fake_chat(
             true,
             vec![AgentEvent::Question {
@@ -169,14 +173,17 @@ mod tests {
         asker.tick();
         let mut auto = AutoAnswer::default();
         let start = Instant::now();
-        let (label, _) = auto.tick(start, &mut [&mut asker], || None);
-        assert_eq!(label.as_deref(), Some("Auto em 5:00"));
+        let wait = Duration::from_secs(2 * 60);
+        let (label, _) = auto.tick(start, Duration::ZERO, &mut [&mut asker], || None);
+        assert_eq!(label, None, "desligado");
+        let (label, _) = auto.tick(start, wait, &mut [&mut asker], || None);
+        assert_eq!(label.as_deref(), Some("Auto em 2:00"));
         let analyst = || {
             let reply = vec![AgentEvent::Text("1: Azul".into()), done(1)];
             Some(fake_chat(true, reply).0)
         };
-        auto.tick(start + WAIT, &mut [&mut asker], analyst);
-        auto.tick(start + WAIT, &mut [&mut asker], || None);
+        auto.tick(start + wait, wait, &mut [&mut asker], analyst);
+        auto.tick(start + wait, wait, &mut [&mut asker], || None);
         assert!(asker.pending_question().is_none());
     }
 }

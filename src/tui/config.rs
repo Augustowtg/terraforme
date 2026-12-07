@@ -73,12 +73,14 @@ enum Field {
     TeamActive,
     TeamProvider,
     TeamModel,
+    /// Em quantos minutos o Analista responde uma pergunta parada.
+    AutoAnswer,
     /// A aba Docs aparece ou não.
     DocsTab,
     Skills,
 }
 
-const FIELDS: [Field; 20] = [
+const FIELDS: [Field; 21] = [
     Field::Provider,
     Field::Account,
     Field::AddAccount,
@@ -97,6 +99,7 @@ const FIELDS: [Field; 20] = [
     Field::TeamActive,
     Field::TeamProvider,
     Field::TeamModel,
+    Field::AutoAnswer,
     Field::DocsTab,
     Field::Skills,
 ];
@@ -109,7 +112,7 @@ const SUBAGENTS_START: usize = 12;
 /// Onde começa a seção Teams em [`FIELDS`].
 const TEAMS_START: usize = 14;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 19;
+const SKILLS_START: usize = 20;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), contas e modelos (e o catálogo, para o menu do `/model`), e
@@ -619,6 +622,7 @@ fn field_label(field: Field) -> &'static str {
         Field::TeamActive => "Ativo",
         Field::TeamProvider => "Provedor",
         Field::TeamModel => "Modelo",
+        Field::AutoAnswer => "Analista responde",
         Field::DocsTab => "Aba Docs",
         Field::Interface => "Interface",
         Field::ContextDisplay => "Display",
@@ -717,6 +721,10 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
             "Sim"
         }
         .to_string(),
+        Field::AutoAnswer => match settings.auto_answer_minutes() {
+            0 => "Nunca".to_string(),
+            m => format!("{m} min"),
+        },
         Field::DocsTab => if settings.docs_tab_off() {
             "Não"
         } else {
@@ -842,6 +850,12 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
                 .entry(id.to_string())
                 .or_insert_with(|| TeamBot::default_for(id));
             bot.disabled = !bot.disabled;
+        }
+        Field::AutoAnswer => {
+            let all = AgentSettings::AUTO_ANSWER;
+            let at = settings.auto_answer_minutes();
+            let i = all.iter().position(|m| *m == at).unwrap_or(0);
+            settings.auto_answer = Some(all[cycle(i, all.len(), step)]);
         }
         Field::DocsTab => {
             let bot = settings.teams.entry(DOCS_TAB.to_string()).or_default();
@@ -1512,8 +1526,9 @@ mod tests {
             context: ContextSettings::default(),
             usage: Default::default(),
             teams: Default::default(),
+            auto_answer: None,
         };
-        let mut terminal = Terminal::new(TestBackend::new(60, 31)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(60, 32)).unwrap();
         terminal
             .draw(|frame| {
                 let extensions = ExtensionSettings::default();
@@ -1560,9 +1575,10 @@ mod tests {
         assert_eq!(row(25), "   Ativo               Sim");
         assert_eq!(row(26), "   Provedor            Do chat");
         assert_eq!(row(27), "   Modelo              sonnet");
-        assert_eq!(row(28), "   Aba Docs            Sim");
-        assert_eq!(row(29), "");
-        assert_eq!(row(30), "  Skills");
+        assert_eq!(row(28), "   Analista responde   5 min");
+        assert_eq!(row(29), "   Aba Docs            Sim");
+        assert_eq!(row(30), "");
+        assert_eq!(row(31), "  Skills");
     }
 
     #[test]

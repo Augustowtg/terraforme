@@ -258,6 +258,9 @@ pub struct AgentSettings {
     /// O provedor e o modelo de cada bot da aba Teams (pelo id do bot); o
     /// bot sem escolha usa os do chat, ou o modelo padrão dele no Claude.
     pub teams: BTreeMap<String, TeamBot>,
+    /// Em quantos minutos o Analista responde uma pergunta parada (0:
+    /// desligado); `None` é o padrão ([`AgentSettings::AUTO_ANSWER_DEFAULT`]).
+    pub auto_answer: Option<u8>,
 }
 
 /// O provedor e o modelo de um bot da aba Teams; `None` é o do chat (no
@@ -284,6 +287,14 @@ impl TeamBot {
 }
 
 impl AgentSettings {
+    pub const AUTO_ANSWER: [u8; 8] = [0, 1, 2, 3, 5, 10, 15, 30];
+    pub const AUTO_ANSWER_DEFAULT: u8 = 5;
+
+    /// Os minutos até o Analista responder uma pergunta parada (0: nunca).
+    pub fn auto_answer_minutes(&self) -> u8 {
+        self.auto_answer.unwrap_or(Self::AUTO_ANSWER_DEFAULT)
+    }
+
     /// O bot `id` da aba Teams: o salvo ou o padrão dele.
     pub fn team_bot(&self, id: &str) -> TeamBot {
         self.teams
@@ -380,6 +391,10 @@ impl AgentSettings {
                     (id.clone(), bot)
                 })
                 .collect(),
+            auto_answer: agent["auto_answer_minutes"]
+                .as_u64()
+                .and_then(|m| u8::try_from(m).ok())
+                .filter(|m| Self::AUTO_ANSWER.contains(m)),
         })
     }
 
@@ -396,6 +411,7 @@ impl AgentSettings {
                 "subagent_model": self.subagent_model,
                 "subagent_provider": self.subagent_provider,
                 "interface": self.interface.key(),
+                "auto_answer_minutes": self.auto_answer,
                 "context": self.context.to_json(),
                 "usage": self.usage.to_json(),
                 "teams": self
@@ -641,6 +657,7 @@ mod tests {
                     disabled: true,
                 },
             )]),
+            auto_answer: Some(10),
         };
         settings.save_file(&path).unwrap();
         assert_eq!(AgentSettings::load_file(&path), Some(settings.clone()));
