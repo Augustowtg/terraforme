@@ -4,6 +4,15 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.83] - 2026-12-07
+
+### Alterado
+
+- O QA e o Revisor do Teams leem menos saída de ferramenta, que fica no contexto e é relida a cada chamada (#222):
+  - O QA testa por comando o que der (ex.: `terra term list|read|send`) e só abre o chat de um agente quando o teste é do próprio chat.
+  - O QA lê só o texto limpo da tela de um TUI, sem `\0` nem códigos de escape.
+  - O Revisor começa pelo `git diff --stat` e lê o diff de um arquivo por vez.
+
 ## [0.14.82] - 2026-12-07
 
 ### Alterado
