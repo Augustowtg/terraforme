@@ -446,16 +446,16 @@ impl App {
         let extensions = chats[0].extensions().clone();
         let settings = &self.settings;
         let wait = std::time::Duration::from_secs(60 * u64::from(settings.auto_answer_minutes()));
-        let (note, spent) =
-            self.auto_answer
-                .tick(std::time::Instant::now(), wait, &mut chats, || {
-                    super::teams::decider(settings, &extensions)
-                });
-        for chat in chats {
-            chat.auto_note = chat.pending_question().and(note.clone());
+        let tick = self
+            .auto_answer
+            .tick(std::time::Instant::now(), wait, &mut chats, || {
+                super::teams::decider(settings, &extensions)
+            });
+        for (chat, note) in chats.into_iter().zip(tick.notes) {
+            chat.auto_note = note;
         }
-        self.auto_tokens += spent;
-        self.teams.set_auto_note(note);
+        self.auto_tokens += tick.spent;
+        self.teams.set_auto_note(tick.summary);
     }
 
     /// Avança as animações; chamado a cada tick do loop.
