@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::{Hub, State};
-use crate::agent::adapters::{antigravity, claude};
+use crate::agent::adapters::{antigravity, claude, opencode};
 use crate::agent::{kill_tree, own_group};
 use crate::hub::protocol::{Health, new_id, now};
 use crate::orchestrator::config::{Config, RunMode};
@@ -239,6 +239,7 @@ impl Hub {
         let (bin, command) = match &self.claude {
             Some(fake) => ("claude", Some(std::process::Command::new(fake))),
             None if agent.is_antigravity() => ("agy", antigravity::run_command()),
+            None if agent.is_opencode() => ("opencode", opencode::run_command()),
             None => ("claude", claude::run_command()),
         };
         let Some(mut cmd) = command else {
@@ -565,7 +566,7 @@ impl Hub {
     fn finish(&self, mut run: Run, timed_out: bool) {
         let dir = run.dir(&self.home);
         let output = fs::read_to_string(dir.join(run::OUTPUT)).unwrap_or_default();
-        let outcome = run::outcome(&output, run.is_antigravity());
+        let outcome = run::outcome(&output, &run.provider);
         run.finished = Some(now());
         run.usage = outcome.usage;
         if outcome.model.is_some() {

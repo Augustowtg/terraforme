@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::config::{Agent, Config, PROVIDERS};
-use crate::agent::adapters::{antigravity, claude};
+use crate::agent::adapters::{antigravity, claude, opencode};
 use crate::extension::{Contribution, Registry};
 
 /// Onde as execuções ficam, na pasta do terra.
@@ -180,6 +180,10 @@ impl Run {
         self.provider == "antigravity"
     }
 
+    pub fn is_opencode(&self) -> bool {
+        self.provider == "opencode"
+    }
+
     /// Grava o `run.json` (temporário + rename).
     pub fn save(&self, home: &Path) -> io::Result<()> {
         let dir = self.dir(home);
@@ -266,9 +270,12 @@ pub fn prompt(agent: &str, note: &Path, text: Option<&str>, can_run_terra: bool)
 /// modo auto e o modelo: o `-p` do `agy` não tem lista de ferramentas nem
 /// limite de turnos).
 pub fn args(agent: &Agent, config: &Config, extensions: &Contribution) -> Vec<String> {
+    let model = agent.model.as_deref().map(|m| config.model_id(m));
     if agent.is_antigravity() {
-        let model = agent.model.as_deref().map(|m| config.model_id(m));
         return antigravity::run_args(model);
+    }
+    if agent.is_opencode() {
+        return opencode::run_args(model);
     }
     claude_args(agent, config, extensions)
 }
@@ -294,14 +301,14 @@ pub fn extensions(agent: &Agent) -> (Contribution, Vec<String>) {
 /// A execução do `agent` pergunta as permissões fora das ferramentas (o
 /// `perguntar_permissoes`): o `claude` fica com o stdin aberto e manda os
 /// pedidos pela saída (`--permission-prompt-tool stdio`). O `-p` do `agy`
-/// não pergunta.
+/// e o `run` do `opencode` não perguntam.
 pub fn asks(agent: &Agent, config: &Config) -> bool {
-    !agent.is_antigravity() && config.asks_permissions(agent)
+    agent.is_claude() && config.asks_permissions(agent)
 }
 
 /// O que vai na entrada do agente: o prompt, como texto para o `claude` que
 /// não pergunta e como uma mensagem em stream-json para o que pergunta e
-/// para o `agy`.
+/// para o `agy`; como texto para o `opencode`.
 pub fn input(agent: &Agent, config: &Config, prompt: &str) -> String {
     if agent.is_antigravity() {
         antigravity::run_input(prompt)
@@ -413,10 +420,12 @@ pub struct Outcome {
 }
 
 /// Lê o `result` (a última linha dele) e o modelo do `init` da saída: a do
-/// `claude` ou, com `antigravity`, a do `agy`.
-pub fn outcome(output: &str, antigravity: bool) -> Outcome {
-    if antigravity {
-        return agy_outcome(output);
+/// `claude` ou a do `agy` ou do `opencode`, pelo `provider`.
+pub fn outcome(output: &str, provider: &str) -> Outcome {
+    match provider {
+        "antigravity" => return agy_outcome(output),
+        "opencode" => return opencode_outcome(output),
+        _ => {}
     }
     let mut result = None;
     let mut model = None;
@@ -469,16 +478,65 @@ pub fn outcome(output: &str, antigravity: bool) -> Outcome {
     }
 }
 
-/// A última resposta do `claude` (o `result` da saída): o que a execução
-/// devolve a quem mandou.
+/// A última resposta do agente (o `result` do `claude` ou o último `text`
+/// do `opencode`): o que a execução devolve a quem mandou.
 pub fn final_text(output: &str) -> Option<String> {
     output
         .lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|value| value["type"] == "result")
-        .and_then(|value| value["result"].as_str().map(str::to_string))
+        .find_map(|value| match value["type"].as_str() {
+            Some("result") => value["result"].as_str().map(str::to_string),
+            Some("text") => value["part"]["text"].as_str().map(str::to_string),
+            _ => None,
+        })
         .filter(|text| !text.trim().is_empty())
+}
+
+/// O [`outcome`] do `opencode run --format json`: não há um `result`; cada
+/// passo do modelo termina num `step_finish` com o uso e o custo, e o último
+/// (o que não pede ferramentas) fecha a resposta. Um `error` é a falha.
+fn opencode_outcome(output: &str) -> Outcome {
+    let mut usage = Usage::default();
+    let mut last_reason = None;
+    let mut error = None;
+    for line in output.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        match value["type"].as_str() {
+            Some("step_finish") => {
+                let part = &value["part"];
+                let tokens = |key: &str| part["tokens"][key].as_u64().unwrap_or(0);
+                usage.input += tokens("input");
+                usage.output += tokens("output") + tokens("reasoning");
+                usage.cache_read += part["tokens"]["cache"]["read"].as_u64().unwrap_or(0);
+                usage.cache_creation += part["tokens"]["cache"]["write"].as_u64().unwrap_or(0);
+                usage.cost_usd += part["cost"].as_f64().unwrap_or(0.0);
+                usage.turns += 1;
+                last_reason = part["reason"].as_str().map(str::to_string);
+            }
+            Some("error") => {
+                let err = &value["error"];
+                error = err["data"]["message"]
+                    .as_str()
+                    .or(err["message"].as_str())
+                    .or(err["name"].as_str())
+                    .map(str::to_string)
+                    .or(Some("erro do opencode".into()));
+            }
+            _ => {}
+        }
+    }
+    let finished = last_reason.as_deref().is_some_and(|r| r != "tool-calls");
+    let error =
+        error.or_else(|| (!finished).then(|| "o opencode terminou sem resultado".to_string()));
+    Outcome {
+        success: error.is_none(),
+        usage: (usage.turns > 0).then_some(usage),
+        error,
+        model: None,
+    }
 }
 
 /// O [`outcome`] do `agy`: o `result` tem `status` e `error`, e o uso da
@@ -695,7 +753,7 @@ mod tests {
     fn the_outcome_comes_from_the_result_line() {
         let ok = r#"{"type":"system","subtype":"init","model":"claude-haiku-5-5"}
 {"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.0048,"usage":{"input_tokens":6,"output_tokens":590,"cache_read_input_tokens":64151,"cache_creation_input_tokens":19247}}"#;
-        let outcome = outcome(ok, false);
+        let outcome = outcome(ok, "claude");
         assert!(outcome.success);
         assert_eq!(outcome.model.as_deref(), Some("claude-haiku-5-5"));
         let usage = outcome.usage.unwrap();
@@ -703,14 +761,14 @@ mod tests {
         assert_eq!(usage.cache_read, 64151);
 
         let turns = r#"{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":2,"errors":["Reached maximum number of turns (1)"]}"#;
-        let failed = super::outcome(turns, false);
+        let failed = super::outcome(turns, "claude");
         assert!(!failed.success);
         assert_eq!(
             failed.error.as_deref(),
             Some("Reached maximum number of turns (1)")
         );
 
-        let nothing = super::outcome("não é json\n", false);
+        let nothing = super::outcome("não é json\n", "claude");
         assert!(!nothing.success && nothing.usage.is_none());
     }
 
@@ -745,7 +803,7 @@ mod tests {
 {"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":100,"output_tokens":20,"cache_read_tokens":60}}}
 {"event":"step_update","step_update":{"step_index":4,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":50,"output_tokens":5}}}
 {"event":"result","result":{"status":"SUCCESS","response":"oi","num_turns":1,"usage":{"input_tokens":99999}}}"#;
-        let outcome = outcome(ok, true);
+        let outcome = outcome(ok, "antigravity");
         assert!(outcome.success);
         assert_eq!(outcome.model.as_deref(), Some("gemini-3.8-flash"));
         let usage = outcome.usage.unwrap();
@@ -753,13 +811,33 @@ mod tests {
         assert_eq!(usage.turns, 1);
 
         let error = r#"{"event":"result","result":{"status":"ERROR","error":"You are not logged into Antigravity"}}"#;
-        let failed = super::outcome(error, true);
+        let failed = super::outcome(error, "antigravity");
         assert!(!failed.success);
         assert_eq!(
             failed.error.as_deref(),
             Some("You are not logged into Antigravity")
         );
-        assert!(!super::outcome("", true).success);
+        assert!(!super::outcome("", "antigravity").success);
+    }
+
+    #[test]
+    fn the_outcome_of_opencode_sums_the_steps_and_the_answer_is_the_last_text() {
+        let ok = r#"{"type":"step_finish","part":{"reason":"tool-calls","cost":0,"tokens":{"input":100,"output":10,"reasoning":0,"cache":{"read":0,"write":0}}}}
+{"type":"text","part":{"id":"t1","text":"pronto"}}
+{"type":"step_finish","part":{"reason":"stop","cost":0,"tokens":{"input":50,"output":5,"reasoning":0,"cache":{"read":40,"write":0}}}}"#;
+        let outcome = outcome(ok, "opencode");
+        assert!(outcome.success);
+        let usage = outcome.usage.unwrap();
+        assert_eq!((usage.input, usage.output, usage.cache_read), (150, 15, 40));
+        assert_eq!(final_text(ok).as_deref(), Some("pronto"));
+
+        let error =
+            r#"{"type":"error","error":{"name":"APIError","data":{"message":"model not loaded"}}}"#;
+        assert_eq!(
+            super::outcome(error, "opencode").error.as_deref(),
+            Some("model not loaded")
+        );
+        assert!(!super::outcome("", "opencode").success);
     }
 
     #[test]

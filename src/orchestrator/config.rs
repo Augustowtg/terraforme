@@ -18,7 +18,7 @@
 //! [agents.backend]
 //! descricao = "API e banco"      # para o chat principal escolher a quem delegar
 //! cwd = "/proj/api"
-//! provedor = "claude"            # "claude" (padrão) ou "antigravity"
+//! provedor = "claude"            # "claude" (padrão), "antigravity" ou "opencode"
 //! modelo = "forte"
 //! ferramentas = ["Read", "Edit", "Bash(npm test:*)", "Bash(terra:*)"]
 //! max_turnos = 30
@@ -66,7 +66,7 @@ pub enum RunMode {
 
 /// Os provedores que o hub sabe lançar (os ids de
 /// [`crate::agent::adapters::options`]); o primeiro é o padrão.
-pub const PROVIDERS: [&str; 2] = ["claude", "antigravity"];
+pub const PROVIDERS: [&str; 3] = ["claude", "antigravity", "opencode"];
 
 /// O valor do `tempo_limite_min` sem limite.
 pub const INFINITE: &str = "infinito";
@@ -150,11 +150,11 @@ pub struct Agent {
 pub const DEFAULT_EXTENSIONS: [&str; 1] = ["ai-memory"];
 
 impl Agent {
-    /// As extensões que a execução liga (ids). No ambiente completo e no
-    /// Antigravity, nenhuma: um já tem as do usuário e o `-p` do `agy` não
-    /// as recebe.
+    /// As extensões que a execução liga (ids). No ambiente completo e fora
+    /// do Claude, nenhuma: um já tem as do usuário e os outros não recebem
+    /// os hooks delas.
     pub fn extensions(&self) -> Vec<String> {
-        if self.full_env || self.is_antigravity() {
+        if self.full_env || !self.is_claude() {
             return Vec::new();
         }
         self.extensions
@@ -177,6 +177,16 @@ impl Agent {
     /// turnos no `-p`.
     pub fn is_antigravity(&self) -> bool {
         self.provider() == "antigravity"
+    }
+
+    /// Roda no OpenCode, que também não tem lista de ferramentas nem limite
+    /// de turnos no `run`.
+    pub fn is_opencode(&self) -> bool {
+        self.provider() == "opencode"
+    }
+
+    pub fn is_claude(&self) -> bool {
+        self.provider() == PROVIDERS[0]
     }
 }
 
@@ -626,14 +636,16 @@ modelo = "leve"
     }
 
     #[test]
-    fn the_provider_is_claude_or_antigravity() {
+    fn the_provider_is_claude_antigravity_or_opencode() {
         let config = Config::parse(&portable(
-            "[agents.web]\ncwd = \"/w\"\nprovedor = \"antigravity\"\n",
+            "[agents.web]\ncwd = \"/w\"\nprovedor = \"antigravity\"\n\
+             [agents.local]\ncwd = \"/l\"\nprovedor = \"opencode\"\n",
         ))
         .unwrap();
         let web = config.agent("web").unwrap();
         assert_eq!(web.provider(), "antigravity");
         assert!(web.is_antigravity());
+        assert!(config.agent("local").unwrap().is_opencode());
     }
 
     #[test]

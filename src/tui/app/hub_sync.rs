@@ -180,12 +180,17 @@ pub(crate) fn run_viewer(run: &crate::orchestrator::run::Run, output: &std::path
     if let Some(text) = message.and_then(|m| m.text) {
         intro.push_str(&format!("\n\nPedido: {text}"));
     }
-    use crate::agent::adapters::{antigravity, claude};
+    use crate::agent::adapters::{antigravity, claude, opencode};
     // A saída de cada provedor tem o leitor dele.
     let (session, provider): (_, crate::tui::chat::ViewerProvider) = if run.is_antigravity() {
         (
             antigravity::follow(output),
             (antigravity::NAME, str::to_string),
+        )
+    } else if run.is_opencode() {
+        (
+            opencode::follow(output),
+            (opencode::NAME, opencode::display_model),
         )
     } else {
         (

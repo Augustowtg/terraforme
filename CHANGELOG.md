@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.88] - 2026-12-07
+
+### Adicionado
+
+- Teams: os agentes despachados rodam também no OpenCode (`provedor = "opencode"` no `orchestrator.toml`, ou o OpenCode como provedor dos sub agentes na Config), inclusive com modelos locais, como os do LM Studio (`modelo = "lmstudio/qwen/qwen3-4b-2507"`). A execução roda `opencode run --auto`, e o uso, o erro e a resposta saem da saída JSON dele (#232).
+
 ## [0.14.87] - 2026-12-07
 
 ### Adicionado

@@ -177,6 +177,32 @@ fn cli_args<'a>(
     args
 }
 
+/// O `opencode` de uma execução despachada (`None` sem ele no `PATH`), sem
+/// as skills do Claude Code.
+pub fn run_command() -> Option<Command> {
+    let mut cmd = command(&find_opencode()?);
+    cmd.env(NO_CLAUDE_SKILLS.0, NO_CLAUDE_SKILLS.1);
+    Some(cmd)
+}
+
+/// Os argumentos do `opencode` de uma execução despachada: o `--auto` (sem
+/// ninguém para aprovar) e o modelo. O prompt vai pela entrada, que o hub
+/// fecha em seguida.
+pub fn run_args(model: Option<&str>) -> Vec<String> {
+    cli_args(PermissionMode::Yolo, None, model)
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Segue a saída de uma execução despachada (ver [`crate::agent::follow`]).
+/// O `run` não tem um evento final: o fim é o `step_finish` que não pede
+/// ferramentas.
+pub fn follow(path: &Path) -> Box<dyn Session> {
+    let mut parser = StreamParser::new(None);
+    crate::agent::follow(path, "\"reason\":\"stop\"", move |line| parser.parse(line))
+}
+
 /// As extensões sem o lançador do Headroom. O `headroom wrap opencode` troca o
 /// provider do OpenCode pelo proxy dele, o que desliga o cache de prompt
 /// (7.7k -> 11k tokens numa mensagem simples), registra um MCP a mais e
@@ -209,7 +235,7 @@ fn find_opencode() -> Option<PathBuf> {
 }
 
 /// O nome do provedor, como o adapter mostra.
-const NAME: &str = "OpenCode";
+pub const NAME: &str = "OpenCode";
 
 /// O OpenCode no `ai-memory run`.
 const HARNESS: &str = "opencode";
@@ -326,7 +352,7 @@ fn last_lines(text: &str, n: usize) -> Option<String> {
 }
 
 /// O id do modelo como o OpenCode o mostra (`provider/modelo`).
-fn display_model(id: &str) -> String {
+pub fn display_model(id: &str) -> String {
     id.to_string()
 }
 
