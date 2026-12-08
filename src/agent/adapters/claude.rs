@@ -685,7 +685,8 @@ impl Run {
             cmd.arg("--fork-session");
         }
         if let Some(prompt) = request.system_prompt {
-            cmd.args(["--append-system-prompt", prompt]);
+            cmd.arg("--append-system-prompt")
+                .arg(system_prompt_arg(claude, prompt));
             // Com a delegação do terra ligada, os sub agentes são os do
             // `terra send`: o Agent nativo do Claude fica de fora.
             cmd.args(["--disallowedTools", NATIVE_SUBAGENT_TOOLS]);
@@ -851,15 +852,19 @@ pub fn run_command() -> Option<Command> {
 /// O Claude no `ai-memory run`.
 const HARNESS: &str = "claude";
 
-/// O processo do `claude`. Instalado pelo npm no Windows, ele é um `.cmd`,
-/// que precisa do `cmd.exe`.
+/// O processo do `claude`. Instalado pelo npm no Windows, ele é um `.cmd`:
+/// direto, sem `cmd /C`, para o std escapar os argumentos (ou recusar).
 fn command(claude: &Path) -> Command {
+    Command::new(claude)
+}
+
+/// O `.cmd` corta o argumento na primeira quebra de linha: nele, o prompt vai
+/// numa linha só.
+fn system_prompt_arg(claude: &Path, prompt: &str) -> String {
     if claude.extension().is_some_and(|ext| ext == "cmd") {
-        let mut cmd = Command::new("cmd");
-        cmd.arg("/C").arg(claude);
-        cmd
+        prompt.replace("\r\n", " ").replace(['\r', '\n'], " ")
     } else {
-        Command::new(claude)
+        prompt.to_string()
     }
 }
 
@@ -909,6 +914,12 @@ pub fn display_model(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cmd_claude_gets_the_system_prompt_in_one_line() {
+        let arg = system_prompt_arg(Path::new("claude.cmd"), "papel\r\nregras\nfim");
+        assert_eq!(arg, "papel regras fim");
+    }
 
     const NO_HOOKS: &str = r#"{"disableAllHooks":true}"#;
 
