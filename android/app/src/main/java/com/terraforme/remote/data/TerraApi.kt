@@ -1,5 +1,6 @@
 package com.terraforme.remote.data
 
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,6 +57,62 @@ class TerraApi {
                 content = o.optString("content")
             )
         }
+    }
+
+    /** Os bots do Teams da instância `instance`. */
+    suspend fun getTeams(baseUrl: String, instance: String): List<TeamBot> = withContext(Dispatchers.IO) {
+        val instances = JSONObject(httpGet("${cleanUrl(baseUrl)}/api/teams")).optJSONArray("instances") ?: JSONArray()
+        val bots = (0 until instances.length()).map { instances.getJSONObject(it) }
+            .firstOrNull { it.optString("id") == instance }?.optJSONArray("bots") ?: JSONArray()
+        (0 until bots.length()).map { i ->
+            val b = bots.getJSONObject(i)
+            val subs = b.optJSONArray("subagents") ?: JSONArray()
+            val runs = b.optJSONArray("runs") ?: JSONArray()
+            TeamBot(
+                id = b.optString("id"),
+                name = b.optString("name"),
+                role = b.optString("role"),
+                running = b.optBoolean("running"),
+                task = if (b.isNull("task")) null else b.optString("task"),
+                subagents = (0 until subs.length()).map { j ->
+                    val o = subs.getJSONObject(j)
+                    TeamSubagent(o.optString("id"), o.optString("note"), o.optString("status"))
+                },
+                runs = (0 until runs.length()).map { j ->
+                    val o = runs.getJSONObject(j)
+                    TeamRun(o.optString("id"), o.optString("agent"), o.optString("state"), o.optString("color"))
+                }
+            )
+        }
+    }
+
+    /** Os nomes dos terminais abertos na instância. */
+    suspend fun getTerminals(baseUrl: String, instance: String): List<String> = withContext(Dispatchers.IO) {
+        strings(JSONObject(httpGet("${cleanUrl(baseUrl)}/api/terminals/$instance")).optJSONArray("terminals"))
+    }
+
+    /** A saída do terminal `name`, só leitura. */
+    suspend fun readTerminal(baseUrl: String, instance: String, name: String): String = withContext(Dispatchers.IO) {
+        textOf(httpGet("${cleanUrl(baseUrl)}/api/terminals/$instance/${Uri.encode(name)}"))
+    }
+
+    /** Os arquivos do `docs/` da instância, com o caminho relativo. */
+    suspend fun listDocs(baseUrl: String, instance: String): List<String> = withContext(Dispatchers.IO) {
+        strings(JSONObject(httpGet("${cleanUrl(baseUrl)}/api/docs/$instance")).optJSONArray("files"))
+    }
+
+    suspend fun readDoc(baseUrl: String, instance: String, file: String): String = withContext(Dispatchers.IO) {
+        textOf(httpGet("${cleanUrl(baseUrl)}/api/docs/$instance/${file.split("/").joinToString("/") { Uri.encode(it) }}"))
+    }
+
+    private fun strings(arr: JSONArray?): List<String> =
+        arr?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+
+    /** O `text` da resposta; o `error` vira exceção. */
+    private fun textOf(body: String): String {
+        val json = JSONObject(body)
+        if (json.has("error")) throw IllegalStateException(json.optString("error"))
+        return json.optString("text")
     }
 
     fun parseStatus(jsonStr: String): List<Instance> {

@@ -35,6 +35,7 @@ impl App {
             chats: tabs.len(),
             agents: tabs.len() - 1,
             tabs,
+            bots: self.teams.hub_bots(),
         }
     }
 

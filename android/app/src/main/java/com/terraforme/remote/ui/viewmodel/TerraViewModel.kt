@@ -10,6 +10,7 @@ import com.terraforme.remote.data.HostStore
 import com.terraforme.remote.data.Instance
 import com.terraforme.remote.data.RunDetail
 import com.terraforme.remote.data.RunItem
+import com.terraforme.remote.data.TeamBot
 import com.terraforme.remote.data.Usage
 import com.terraforme.remote.data.TerraApi
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,15 @@ data class TerraUiState(
     val sendResult: String? = null,
     val isDiscovering: Boolean = false,
     val openInstanceId: String? = null,
-    val history: List<ChatMessage> = emptyList()
+    val history: List<ChatMessage> = emptyList(),
+    /** A tela da instância aberta, escolhida no menu: Chat, Terminal, Teams ou Docs. */
+    val section: String = "Chat",
+    val teams: List<TeamBot> = emptyList(),
+    val terminals: List<String> = emptyList(),
+    val docs: List<String> = emptyList(),
+    /** O terminal ou o arquivo de docs aberto e o texto dele. */
+    val openFile: String? = null,
+    val fileText: String? = null
 )
 
 class TerraViewModel(app: Application) : AndroidViewModel(app) {
@@ -60,6 +69,7 @@ class TerraViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pollJob: Job? = null
     private var historyJob: Job? = null
+    private var fileJob: Job? = null
 
     init {
         startPolling()
@@ -96,9 +106,15 @@ class TerraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Abre a instância `id` e acompanha o histórico do chat da aba `tab`. */
     fun openInstance(id: String?, tab: String? = null) {
-        _uiState.value = _uiState.value.copy(openInstanceId = id, sendResult = null, history = emptyList())
+        _uiState.value = _uiState.value.copy(
+            openInstanceId = id, sendResult = null, history = emptyList(),
+            section = if (id == null) "Chat" else _uiState.value.section
+        )
         historyJob?.cancel()
-        if (id == null) return
+        if (id == null) {
+            fileJob?.cancel()
+            return
+        }
         val tabId = tab ?: _uiState.value.instances.find { it.id == id }?.status?.tabs?.firstOrNull()?.id ?: return
         historyJob = viewModelScope.launch {
             while (isActive) {
@@ -107,6 +123,54 @@ class TerraViewModel(app: Application) : AndroidViewModel(app) {
                 delay(2000)
             }
         }
+    }
+
+    /** Troca a tela da instância aberta e carrega o que ela mostra. */
+    fun openSection(section: String) {
+        val id = _uiState.value.openInstanceId ?: return
+        if (section == "Chat") openInstance(id)
+        closeFile()
+        _uiState.value = _uiState.value.copy(section = section)
+        val url = _uiState.value.serverUrl
+        viewModelScope.launch {
+            when (section) {
+                "Terminal" -> runCatching { api.getTerminals(url, id) }
+                    .onSuccess { _uiState.value = _uiState.value.copy(terminals = it) }
+                "Docs" -> runCatching { api.listDocs(url, id) }
+                    .onSuccess { _uiState.value = _uiState.value.copy(docs = it) }
+                "Teams" -> pollTeams()
+            }
+        }
+    }
+
+    /** Abre o terminal `name` (relido a cada 2s) ou o arquivo `name` do docs/. */
+    fun openFile(name: String) {
+        val id = _uiState.value.openInstanceId ?: return
+        val terminal = _uiState.value.section == "Terminal"
+        fileJob?.cancel()
+        _uiState.value = _uiState.value.copy(openFile = name, fileText = null)
+        fileJob = viewModelScope.launch {
+            while (isActive) {
+                val url = _uiState.value.serverUrl
+                val text = runCatching {
+                    if (terminal) api.readTerminal(url, id, name) else api.readDoc(url, id, name)
+                }.getOrElse { "Erro: ${it.localizedMessage}" }
+                _uiState.value = _uiState.value.copy(fileText = text)
+                if (!terminal) break
+                delay(2000)
+            }
+        }
+    }
+
+    fun closeFile() {
+        fileJob?.cancel()
+        _uiState.value = _uiState.value.copy(openFile = null, fileText = null)
+    }
+
+    private suspend fun pollTeams() {
+        val id = _uiState.value.openInstanceId ?: return
+        runCatching { api.getTeams(_uiState.value.serverUrl, id) }
+            .onSuccess { _uiState.value = _uiState.value.copy(teams = it) }
     }
 
     fun updateServerUrl(url: String) {
@@ -124,6 +188,7 @@ class TerraViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = viewModelScope.launch {
             while (isActive) {
                 pollStatus()
+                if (_uiState.value.section == "Teams") pollTeams()
                 delay(2000)
             }
         }

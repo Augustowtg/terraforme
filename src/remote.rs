@@ -6,7 +6,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
@@ -131,6 +131,39 @@ fn handle_client(mut stream: TcpStream, endpoint: Arc<Endpoint>) -> Result<()> {
         ("GET", p) if p.starts_with("/api/history/") => {
             match history(&endpoint, &p["/api/history/".len()..]) {
                 Ok(messages) => (200, "OK", json!({ "messages": messages })),
+                Err(e) => (404, "Not Found", json!({ "error": format!("{e:#}") })),
+            }
+        }
+
+        // Os bots do Teams de cada janela, com os subagentes e as execuções deles.
+        ("GET", "/api/teams") => match hub::client::snapshot_with(&endpoint, true) {
+            Ok(instances) => (200, "OK", teams(&endpoint.home, &instances)),
+            Err(e) => (
+                500,
+                "Internal Server Error",
+                json!({ "error": format!("{e:#}") }),
+            ),
+        },
+
+        // Os terminais de uma janela e a saída de um deles; só leitura.
+        ("GET", p) if p.starts_with("/api/terminals/") => {
+            let (instance, name) = p["/api/terminals/".len()..]
+                .split_once('/')
+                .map_or((&p["/api/terminals/".len()..], None), |(i, n)| (i, Some(n)));
+            match terminals(&endpoint, instance, name) {
+                Ok(value) => (200, "OK", value),
+                Err(e) => (404, "Not Found", json!({ "error": format!("{e:#}") })),
+            }
+        }
+
+        // Os arquivos do `docs/` de uma janela e o texto de um deles; só leitura.
+        // shortcut: o caminho não é decodificado (%20); decodificar se um doc tiver espaço no nome.
+        ("GET", p) if p.starts_with("/api/docs/") => {
+            let (instance, file) = p["/api/docs/".len()..]
+                .split_once('/')
+                .map_or((&p["/api/docs/".len()..], None), |(i, f)| (i, Some(f)));
+            match docs(&endpoint, instance, file) {
+                Ok(value) => (200, "OK", value),
                 Err(e) => (404, "Not Found", json!({ "error": format!("{e:#}") })),
             }
         }
@@ -485,17 +518,26 @@ fn handle_client(mut stream: TcpStream, endpoint: Arc<Endpoint>) -> Result<()> {
 /// conversa, e o histórico está no banco do workspace.
 fn history(endpoint: &Endpoint, tab: &str) -> Result<Vec<Value>> {
     let instances = hub::client::snapshot_with(endpoint, true)?;
+    history_in(&endpoint.home, &instances, tab)
+}
+
+/// O [`history`] com as instâncias já lidas: `tab` é o id de uma aba ou de
+/// um bot do Teams.
+// shortcut: o id do bot é o mesmo em toda janela; vale a primeira que o tem. Pôr a instância na rota se o app abrir duas.
+fn history_in(home: &Path, instances: &[Value], tab: &str) -> Result<Vec<Value>> {
     let (workspace, conversation) = instances
         .iter()
         .find_map(|i| {
-            let t = i["status"]["tabs"]
-                .as_array()?
+            let status = &i["status"];
+            let t = ["tabs", "bots"]
                 .iter()
+                .filter_map(|key| status[key].as_array())
+                .flatten()
                 .find(|t| t["id"] == tab)?;
             Some((i["workspace"].as_str()?, t["conversation"].as_i64()))
         })
         .context("aba não encontrada")?;
-    let file = crate::settings::history_file(&endpoint.home, workspace);
+    let file = crate::settings::history_file(home, workspace);
     if !file.is_file() {
         return Ok(Vec::new());
     }
@@ -509,6 +551,119 @@ fn history(endpoint: &Endpoint, tab: &str) -> Result<Vec<Value>> {
         .into_iter()
         .map(|(role, tool, content)| json!({ "role": role, "tool": tool, "content": content }))
         .collect())
+}
+
+/// Os bots do Teams de cada instância, cada um com as execuções que mandou
+/// (as de hoje e as que não terminaram, como na aba Teams).
+fn teams(home: &Path, instances: &[Value]) -> Value {
+    let runs = crate::tui::teams::runs_today(home);
+    let instances: Vec<Value> = instances
+        .iter()
+        .filter_map(|i| {
+            let bots = i["status"]["bots"].as_array()?;
+            let bots: Vec<Value> = bots
+                .iter()
+                .map(|bot| {
+                    let mut bot = bot.clone();
+                    bot["runs"] = runs
+                        .iter()
+                        .filter(|r| bot["id"] == r.from.as_str())
+                        .map(|r| {
+                            json!({
+                                "id": r.id,
+                                "agent": r.agent,
+                                "state": r.state.key(),
+                                "color": run_color(r.state),
+                            })
+                        })
+                        .collect();
+                    bot
+                })
+                .collect();
+            Some(json!({ "id": i["id"], "workspace": i["workspace"], "bots": bots }))
+        })
+        .collect();
+    json!({ "instances": instances })
+}
+
+/// A cor do estado da execução, a mesma da aba Teams.
+fn run_color(state: run::RunState) -> &'static str {
+    match state {
+        run::RunState::Failed | run::RunState::Rejected | run::RunState::Timeout => "danger",
+        run::RunState::Done => "success",
+        run::RunState::Queued | run::RunState::Running => "muted",
+    }
+}
+
+/// Os terminais abertos na janela `instance` (`name` `None`) ou a saída do
+/// terminal `name`, pelo `terra term`. Só `list` e `read`: nada é digitado.
+pub(crate) fn terminals(endpoint: &Endpoint, instance: &str, name: Option<&str>) -> Result<Value> {
+    let op = if name.is_some() { "read" } else { "list" };
+    let reply = hub::client::send_term(endpoint, instance, op, name.unwrap_or_default(), "")?;
+    let text = reply["text"].as_str().unwrap_or_default();
+    if reply["t"] != "term_reply" || reply["ok"] != true {
+        anyhow::bail!("{text}");
+    }
+    Ok(match name {
+        None => json!({ "terminals": text.lines().collect::<Vec<_>>() }),
+        Some(name) => json!({ "name": name, "text": text }),
+    })
+}
+
+/// Os arquivos do `docs/` da janela `instance` (`file` `None`) ou o texto
+/// de um deles.
+fn docs(endpoint: &Endpoint, instance: &str, file: Option<&str>) -> Result<Value> {
+    let instances = hub::client::snapshot_with(endpoint, true)?;
+    let cwd = instances
+        .iter()
+        .find(|i| i["id"] == instance)
+        .and_then(|i| i["cwd"].as_str())
+        .context("instância não encontrada")?;
+    let root = Path::new(cwd).join("docs");
+    Ok(match file {
+        None => json!({ "files": doc_files(&root) }),
+        Some(file) => {
+            let path = doc_path(&root, file)?;
+            json!({ "name": file, "text": fs::read_to_string(path)? })
+        }
+    })
+}
+
+/// Os arquivos de `root`, com o caminho relativo a ela; sem seguir links.
+fn doc_files(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            } else if kind.is_file() {
+                if let Ok(rel) = entry.path().strip_prefix(root) {
+                    files.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// O arquivo `rel` dentro de `root`. Recusa o caminho absoluto, o `..`, o
+/// link e o que, resolvido, sai de `root`.
+fn doc_path(root: &Path, rel: &str) -> Result<PathBuf> {
+    let rel = Path::new(rel);
+    if !rel.components().all(|c| matches!(c, Component::Normal(_))) {
+        anyhow::bail!("caminho fora de docs/");
+    }
+    let path = root.join(rel);
+    let inside = path.canonicalize()?.starts_with(root.canonicalize()?);
+    if !inside || fs::symlink_metadata(&path)?.file_type().is_symlink() {
+        anyhow::bail!("caminho fora de docs/");
+    }
+    Ok(path)
 }
 
 /// O IP desta máquina no Tailscale, que o app prefere ao da rede local. A rota
@@ -548,4 +703,58 @@ fn send_response(
     stream.write_all(response.as_bytes())?;
     stream.flush()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn teams_lists_a_bot_with_its_run_and_history_finds_the_bot() {
+        let home = tempfile::tempdir().unwrap();
+        let run = run::Run::from_json(&json!({
+            "id": "r1", "agent": "terra-dev", "message": "m", "from": "dev",
+            "level": 0, "hops": 0, "note": "n", "state": "done",
+            "created": hub::protocol::now(),
+        }))
+        .unwrap();
+        run.save(home.path()).unwrap();
+        let file = crate::settings::history_file(home.path(), "w");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut store = crate::db::history::ChatHistory::open(&file).unwrap();
+        let conversation = store.start_conversation().unwrap();
+        let message = crate::db::history::Message {
+            role: "user",
+            tool: None,
+            content: "oi",
+        };
+        store
+            .append(
+                conversation,
+                crate::db::history::Conversation::default(),
+                &[message],
+            )
+            .unwrap();
+        let instances = [json!({
+            "id": "i1", "workspace": "w",
+            "status": {"bots": [{"id": "dev", "conversation": conversation}]},
+        })];
+
+        let bot = &teams(home.path(), &instances)["instances"][0]["bots"][0];
+        assert_eq!(bot["runs"][0]["id"], "r1");
+        assert_eq!(bot["runs"][0]["color"], "success");
+        let messages = history_in(home.path(), &instances, "dev").unwrap();
+        assert_eq!(messages[0]["content"], "oi");
+    }
+
+    #[test]
+    fn a_docs_path_with_dot_dot_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("docs");
+        fs::create_dir(&root).unwrap();
+        fs::write(dir.path().join("secret"), "x").unwrap();
+        fs::write(root.join("TODO.md"), "x").unwrap();
+        assert!(doc_path(&root, "../secret").is_err());
+        assert!(doc_path(&root, "TODO.md").is_ok());
+    }
 }

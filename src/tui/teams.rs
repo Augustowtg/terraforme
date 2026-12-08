@@ -54,6 +54,15 @@ pub struct Bot {
     pub off: bool,
 }
 
+impl Bot {
+    /// A função do bot numa frase: a primeira do prompt depois de
+    /// `Sua função: <nome>.`.
+    pub fn role(&self) -> &'static str {
+        let rest = self.prompt.split_once(". ").map_or(self.prompt, |(_, r)| r);
+        rest.split_once(". ").map_or(rest, |(first, _)| first)
+    }
+}
+
 /// As ferramentas do Diretor: ele coordena, não mexe no código.
 const DIRETOR_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion";
 /// As dos bots que só leem o código (o `Edit` é para as linhas deles no
@@ -656,6 +665,33 @@ impl TeamsView {
         self.members.iter_mut().map(|m| &mut m.chat)
     }
 
+    /// Os bots para o status do hub (o app remoto): o que cada um faz e os
+    /// subagentes nativos dele.
+    pub fn hub_bots(&self) -> Vec<serde_json::Value> {
+        BOTS.iter()
+            .zip(&self.members)
+            .map(|(bot, m)| {
+                let subagents: Vec<_> = m
+                    .chat
+                    .subagents()
+                    .iter()
+                    .map(|(id, note, status)| {
+                        serde_json::json!({"id": id, "note": note, "status": status})
+                    })
+                    .collect();
+                serde_json::json!({
+                    "id": bot.id,
+                    "name": bot.name,
+                    "role": bot.role(),
+                    "running": m.chat.is_running(),
+                    "conversation": m.chat.conversation(),
+                    "task": (!m.task.is_empty()).then_some(&m.task),
+                    "subagents": subagents,
+                })
+            })
+            .collect()
+    }
+
     pub fn set_auto_note(&mut self, note: Option<String>) {
         self.auto_note = note;
     }
@@ -1173,7 +1209,7 @@ impl TeamsView {
 
 /// As execuções criadas hoje e as que ainda não terminaram: as concluídas
 /// continuam na lista quando o terra abre de novo.
-fn runs_today(home: &std::path::Path) -> Vec<Run> {
+pub(crate) fn runs_today(home: &std::path::Path) -> Vec<Run> {
     let today = run::today();
     run::list(home)
         .into_iter()

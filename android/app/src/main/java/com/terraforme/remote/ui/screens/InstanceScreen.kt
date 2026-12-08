@@ -58,6 +58,7 @@ fun InstanceScreen(
     history: List<ChatMessage>,
     onSelectTab: (String) -> Unit,
     onSend: (tab: String, text: String) -> Unit,
+    onSection: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val tabs = instance?.status?.tabs.orEmpty()
@@ -68,7 +69,7 @@ fun InstanceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(instance?.workspace ?: "Instância fechada", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                title = { InstanceMenu(instance?.workspace ?: "Instância fechada", onSection) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = TextPrimary)

@@ -4,6 +4,13 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.92] - 2026-12-08
+
+### Adicionado
+
+- App Android (terra-remote): um menu ao lado do nome da instância abre Chat, Terminal, Teams, Docs e Configurações. O Teams mostra os bots, os subagentes e as execuções com o estado e a cor; o Terminal mostra a saída de cada terminal; o Docs abre os arquivos do `docs/` (#240).
+- `terra remote`: rotas novas só de leitura `/api/teams`, `/api/terminals/<instância>[/<nome>]` e `/api/docs/<instância>[/<arquivo>]`. Elas não enviam teclas aos terminais e não leem fora do `docs/` (#240).
+
 ## [0.14.91] - 2026-12-08
 
 ### Corrigido
