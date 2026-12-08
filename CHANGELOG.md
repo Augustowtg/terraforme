@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.89] - 2026-12-07
+
+### Corrigido
+
+- O Analista responde as perguntas paradas de todos os chats e bots, cada uma com o seu tempo (o de **Analista responde** na Config) e a sua decisão em paralelo; antes ele decidia uma por vez e deixava de fora as perguntas do próprio Analista no Teams. A nota da resposta não diz mais "após 5 min" quando o tempo configurado é outro (#234).
+
 ## [0.14.88] - 2026-12-07
 
 ### Adicionado

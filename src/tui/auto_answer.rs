@@ -22,33 +22,46 @@ pub struct AutoAnswer {
     seen: HashMap<String, Instant>,
     /// A última tecla ou colagem do usuário.
     input: Option<Instant>,
-    /// A conversa decidindo e o id da pergunta.
-    deciding: Option<(Chat, String)>,
+    /// As conversas decidindo, cada uma com o id da sua pergunta.
+    deciding: Vec<(Chat, String)>,
     /// As que o Analista deixou para o usuário.
     left: Vec<String>,
 }
 
+/// O que um [`AutoAnswer::tick`] mostra e gastou.
+pub struct Tick {
+    /// O texto da contagem de cada chat, na ordem recebida.
+    pub notes: Vec<Option<String>>,
+    /// O resumo de todos: decidindo, ou a contagem mais próxima.
+    pub summary: Option<String>,
+    /// Os tokens das decisões que terminaram.
+    pub spent: u64,
+}
+
+const DECIDING: &str = "Analista decidindo…";
+
 impl AutoAnswer {
-    /// O usuário digitou: a contagem recomeça e a decisão em curso é largada.
+    /// O usuário digitou: a contagem recomeça e as decisões em curso são
+    /// largadas.
     pub fn user_active(&mut self, now: Instant) {
         self.input = Some(now);
-        self.deciding = None;
+        self.deciding.clear();
     }
 
     pub fn tokens_used(&self) -> u64 {
-        self.deciding.as_ref().map_or(0, |(c, _)| c.tokens_used())
+        self.deciding.iter().map(|(c, _)| c.tokens_used()).sum()
     }
 
-    /// Avança sobre os `chats` da instância; `analyst` cria a conversa que
-    /// decide (`None`: Analista desativado) depois de `wait` (zero: nunca).
-    /// Retorna o texto da contagem.
+    /// Avança sobre os `chats` da instância: cada pergunta parada tem o seu
+    /// `wait` (zero: nunca) e a sua decisão, numa conversa criada por
+    /// `analyst` (`None`: Analista desativado).
     pub fn tick(
         &mut self,
         now: Instant,
         wait: Duration,
         chats: &mut [&mut Chat],
-        analyst: impl FnOnce() -> Option<Chat>,
-    ) -> (Option<String>, u64) {
+        analyst: impl Fn() -> Option<Chat>,
+    ) -> Tick {
         let pending: Vec<(usize, String)> = chats
             .iter()
             .enumerate()
@@ -59,16 +72,23 @@ impl AutoAnswer {
         for (_, id) in &pending {
             self.seen.entry(id.clone()).or_insert(now);
         }
-        if let Some((mut chat, id)) = self.deciding.take() {
+        let mut tick = Tick {
+            notes: vec![None; chats.len()],
+            summary: None,
+            spent: 0,
+        };
+        for (mut chat, id) in std::mem::take(&mut self.deciding) {
             chat.tick();
             let Some((i, _)) = pending.iter().find(|p| p.1 == id) else {
-                return (None, chat.tokens_used());
+                tick.spent += chat.tokens_used();
+                continue;
             };
             // A conversa que decide não usa ferramentas nem pergunta.
             let stuck = chat.pending_request().is_some();
             if chat.is_running() && !stuck {
-                self.deciding = Some((chat, id));
-                return (Some("Analista decidindo…".to_string()), 0);
+                tick.notes[*i] = Some(DECIDING.to_string());
+                self.deciding.push((chat, id));
+                continue;
             }
             let answers = chats[*i]
                 .pending_question()
@@ -83,39 +103,46 @@ impl AutoAnswer {
                     self.left.push(id);
                 }
             }
-            return (None, chat.tokens_used());
+            tick.spent += chat.tokens_used();
         }
-        if wait.is_zero() {
-            return (None, 0);
+        let mut soonest: Option<Duration> = None;
+        for (i, id) in pending.iter().filter(|_| !wait.is_zero()) {
+            let current = chats[*i].pending_question().map(|(q, _)| q) == Some(id.as_str());
+            let busy = self.deciding.iter().any(|(_, d)| d == id);
+            if !current || busy || self.left.contains(id) {
+                continue;
+            }
+            let since = self.input.map_or(self.seen[id], |t| t.max(self.seen[id]));
+            let remaining = wait.saturating_sub(now.duration_since(since));
+            if !remaining.is_zero() {
+                let secs = remaining.as_secs_f64().ceil() as u64;
+                tick.notes[*i] = Some(format!("Auto em {}:{:02}", secs / 60, secs % 60));
+                soonest = Some(soonest.map_or(remaining, |s| s.min(remaining)));
+                continue;
+            }
+            let Some(mut chat) = analyst() else {
+                break;
+            };
+            let Some((_, questions)) = chats[*i].pending_question() else {
+                continue;
+            };
+            chat.submit(&format!("{PROMPT}\n\n{}", describe(questions)));
+            if !chat.is_running() {
+                self.left.push(id.clone());
+                continue;
+            }
+            tick.notes[*i] = Some(DECIDING.to_string());
+            self.deciding.push((chat, id.clone()));
         }
-        let next = pending
-            .iter()
-            .filter(|(_, id)| !self.left.contains(id))
-            .map(|(i, id)| {
-                let since = self.input.map_or(self.seen[id], |t| t.max(self.seen[id]));
-                (wait.saturating_sub(now.duration_since(since)), *i, id)
+        tick.summary = if self.deciding.is_empty() {
+            soonest.map(|s| {
+                let secs = s.as_secs_f64().ceil() as u64;
+                format!("Auto em {}:{:02}", secs / 60, secs % 60)
             })
-            .min();
-        let Some((left, i, id)) = next else {
-            return (None, 0);
+        } else {
+            Some(DECIDING.to_string())
         };
-        if !left.is_zero() {
-            let secs = left.as_secs_f64().ceil() as u64;
-            return (Some(format!("Auto em {}:{:02}", secs / 60, secs % 60)), 0);
-        }
-        let Some(mut chat) = analyst() else {
-            return (None, 0);
-        };
-        let Some((_, questions)) = chats[i].pending_question() else {
-            return (None, 0);
-        };
-        chat.submit(&format!("{PROMPT}\n\n{}", describe(questions)));
-        if !chat.is_running() {
-            self.left.push(id.clone());
-            return (None, 0);
-        }
-        self.deciding = Some((chat, id.clone()));
-        (Some("Analista decidindo…".to_string()), 0)
+        tick
     }
 }
 
@@ -156,12 +183,11 @@ mod tests {
     use crate::agent::AgentEvent;
     use crate::tui::chat::tests::{done, fake_chat};
 
-    #[test]
-    fn depois_do_tempo_da_config_o_analista_responde_a_pergunta() {
+    fn asking(id: &str) -> Chat {
         let (mut asker, _) = fake_chat(
             true,
             vec![AgentEvent::Question {
-                id: "q1".into(),
+                id: id.into(),
                 questions: vec![Question {
                     text: "Qual cor?".into(),
                     options: vec![("Azul".into(), String::new())],
@@ -171,19 +197,26 @@ mod tests {
         );
         asker.submit("oi");
         asker.tick();
+        asker
+    }
+
+    #[test]
+    fn depois_do_tempo_da_config_o_analista_responde_a_pergunta_de_cada_um() {
+        let (mut a, mut b) = (asking("q1"), asking("q2"));
         let mut auto = AutoAnswer::default();
         let start = Instant::now();
         let wait = Duration::from_secs(2 * 60);
-        let (label, _) = auto.tick(start, Duration::ZERO, &mut [&mut asker], || None);
-        assert_eq!(label, None, "desligado");
-        let (label, _) = auto.tick(start, wait, &mut [&mut asker], || None);
-        assert_eq!(label.as_deref(), Some("Auto em 2:00"));
+        let tick = auto.tick(start, Duration::ZERO, &mut [&mut a, &mut b], || None);
+        assert_eq!(tick.notes, [None, None], "desligado");
+        let tick = auto.tick(start, wait, &mut [&mut a, &mut b], || None);
+        assert_eq!(tick.notes[1].as_deref(), Some("Auto em 2:00"));
         let analyst = || {
             let reply = vec![AgentEvent::Text("1: Azul".into()), done(1)];
             Some(fake_chat(true, reply).0)
         };
-        auto.tick(start + wait, wait, &mut [&mut asker], analyst);
-        auto.tick(start + wait, wait, &mut [&mut asker], || None);
-        assert!(asker.pending_question().is_none());
+        auto.tick(start + wait, wait, &mut [&mut a, &mut b], analyst);
+        auto.tick(start + wait, wait, &mut [&mut a, &mut b], || None);
+        assert!(a.pending_question().is_none());
+        assert!(b.pending_question().is_none());
     }
 }

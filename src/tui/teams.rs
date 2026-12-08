@@ -651,12 +651,10 @@ impl TeamsView {
         }
     }
 
-    /// Os chats dos bots, menos o do Analista (ele não responde a si mesmo).
+    /// Os chats dos bots, o do Analista também: quem decide é outra conversa
+    /// ([`decider`]).
     pub fn askers(&mut self) -> impl Iterator<Item = &mut Chat> {
-        BOTS.iter()
-            .zip(&mut self.members)
-            .filter(|(bot, _)| bot.id != ANALISTA)
-            .map(|(_, m)| &mut m.chat)
+        self.members.iter_mut().map(|m| &mut m.chat)
     }
 
     pub fn set_auto_note(&mut self, note: Option<String>) {

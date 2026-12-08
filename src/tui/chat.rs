@@ -493,10 +493,7 @@ impl Chat {
             self.agent_activity = Some("Pensando...".to_string());
         }
         let text: Vec<String> = answers.iter().map(|(q, a)| format!("{q} → {a}")).collect();
-        self.note(format!(
-            "Respondido pelo Analista após 5 min: {}",
-            text.join(" · ")
-        ));
+        self.note(format!("Respondido pelo Analista: {}", text.join(" · ")));
     }
 
     /// A resposta foi interrompida desde a última chamada.
