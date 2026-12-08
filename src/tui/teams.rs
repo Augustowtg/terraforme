@@ -10,10 +10,11 @@
 //! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
 //! Configurações.
 
+use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -25,7 +26,6 @@ use super::history::Entry;
 use crate::agent::UsageWindow;
 use crate::db::history::ChatHistory;
 use crate::extension::Contribution;
-use crate::hub::protocol::now;
 use crate::orchestrator::run::{self, Run, RunState};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
@@ -478,8 +478,8 @@ pub struct TeamsView {
     run: Option<String>,
     /// O terminal só de leitura de cada execução já aberta.
     viewers: HashMap<String, Chat>,
-    /// Quando a aba abriu (segundos Unix).
-    opened: u64,
+    /// A sidebar e quanto ela rolou no último frame, para o clique do mouse.
+    side: Cell<(Rect, usize)>,
 }
 
 impl TeamsView {
@@ -490,7 +490,6 @@ impl TeamsView {
             return;
         }
         // O Geral não fala com o agente; o provedor é só para o painel.
-        self.opened = now();
         self.geral = Chat::connect(settings);
         self.geral.set_relay();
         self.members = BOTS
@@ -725,10 +724,7 @@ impl TeamsView {
         if !self.members.is_empty() && self.runs_read.is_none_or(|t| t.elapsed() >= RUNS_EVERY) {
             self.runs_read = Some(std::time::Instant::now());
             if let Ok(endpoint) = crate::hub::endpoint::Endpoint::current() {
-                self.runs = run::list(&endpoint.home)
-                    .into_iter()
-                    .filter(|r| r.created >= self.opened)
-                    .collect();
+                self.runs = runs_today(&endpoint.home);
             }
         }
         self.tick_viewers();
@@ -918,8 +914,51 @@ impl TeamsView {
         let at = rows.iter().position(|row| *row == current).unwrap_or(0);
         let next = (at + if down { 1 } else { rows.len() - 1 }) % rows.len();
         let (selected, run) = (rows[next].0, rows[next].1.cloned());
+        self.select(selected, run);
+    }
+
+    /// Seleciona o chat `selected` e, com `run`, o terminal dessa execução
+    /// (o `tick` o abre).
+    fn select(&mut self, selected: usize, run: Option<String>) {
         self.selected = selected;
         self.run = run;
+    }
+
+    /// O que cada linha da sidebar seleciona, na ordem de [`Self::sidebar`]:
+    /// o bot, os subagentes nativos (só o estado, então o próprio bot) e as
+    /// execuções dele.
+    fn row_at(&self, line: usize) -> Option<(usize, Option<String>)> {
+        let mut rows = Vec::new();
+        for i in (0..=self.members.len()).filter(|i| !self.is_off(*i)) {
+            rows.push((i, None));
+            if let Some(member) = i.checked_sub(1).and_then(|b| self.members.get(b)) {
+                rows.extend(std::iter::repeat_n(
+                    (i, None),
+                    member.chat.subagents().len(),
+                ));
+                rows.extend(self.runs_of(i - 1).map(|r| (i, Some(r.id.clone()))));
+            }
+        }
+        rows.into_iter().nth(line)
+    }
+
+    /// Clique numa linha da sidebar seleciona o bot ou a execução (como o
+    /// `Alt+↑/↓`); o resto do mouse vai para o chat aberto.
+    pub fn handle_mouse(&mut self, mouse: MouseEvent) {
+        let (side, scroll) = self.side.get();
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && side.contains((mouse.column, mouse.row).into())
+        {
+            // A primeira linha fica abaixo da borda de cima.
+            let line = usize::from(mouse.row.saturating_sub(side.y + 1)) + scroll;
+            if let Some((selected, run)) = self.row_at(line).filter(|_| {
+                mouse.row > side.y && mouse.row < side.y + side.height.saturating_sub(4)
+            }) {
+                self.select(selected, run);
+            }
+            return;
+        }
+        self.current_mut().handle_mouse(mouse);
     }
 
     /// As execuções do `terra send` mandadas pelo bot `bot`.
@@ -945,6 +984,7 @@ impl TeamsView {
         let scroll = at.map_or(0, |at| {
             (at + 1).saturating_sub(side.height.saturating_sub(7).max(1).into())
         });
+        self.side.set((side, scroll));
         let list = Paragraph::new(list).scroll((scroll as u16, 0));
         frame.render_widget(list.block(sidebar_block()), side);
         // Nas três últimas linhas de dentro da box: o total de tokens, sem
@@ -1129,6 +1169,19 @@ impl TeamsView {
             Span::styled(format!(" · {provider} · {model}"), theme::muted()),
         ])
     }
+}
+
+/// As execuções criadas hoje e as que ainda não terminaram: as concluídas
+/// continuam na lista quando o terra abre de novo.
+fn runs_today(home: &std::path::Path) -> Vec<Run> {
+    let today = run::today();
+    run::list(home)
+        .into_iter()
+        .filter(|r| {
+            matches!(r.state, RunState::Queued | RunState::Running)
+                || run::local_date(r.created) == Some(today)
+        })
+        .collect()
 }
 
 fn status_label(state: RunState) -> &'static str {
@@ -1588,6 +1641,53 @@ mod tests {
         assert!(text[3].contains("└ achar o bug rodando"));
         assert!(text[4].contains("└ terra-dev concluído"));
         assert!(text[5].ends_with(BOTS[2].name));
+    }
+
+    fn done_run(created: u64) -> Run {
+        Run {
+            id: "r1".into(),
+            agent: "terra-dev".into(),
+            message: "m1".into(),
+            from: BOTS[1].id.into(),
+            level: 1,
+            hops: 1,
+            note: Default::default(),
+            state: RunState::Done,
+            created,
+            started: None,
+            finished: None,
+            provider: "claude".into(),
+            model: None,
+            usage: None,
+            error: None,
+            summary: None,
+        }
+    }
+
+    #[test]
+    fn a_execucao_concluida_aparece_ao_abrir_o_terra_de_novo() {
+        let home = tempfile::tempdir().unwrap();
+        done_run(crate::hub::protocol::now() - 1)
+            .save(home.path())
+            .unwrap();
+        let runs = runs_today(home.path());
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].state, RunState::Done);
+    }
+
+    #[test]
+    fn o_clique_na_linha_da_execucao_abre_o_terminal_dela() {
+        let (mut view, _) = team("ok");
+        view.runs.push(done_run(0));
+        view.side.set((Rect::new(0, 0, SIDEBAR_WIDTH, 20), 0));
+        // Geral, o bot 0, o bot 1 e, embaixo dele, a execução (borda + 3).
+        view.handle_mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 3,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!((view.selected, view.run.as_deref()), (2, Some("r1")));
     }
 
     #[test]
