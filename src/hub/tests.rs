@@ -391,6 +391,23 @@ mod messages {
     }
 
     #[test]
+    fn the_app_lists_the_terminals_of_a_window() {
+        let hub = Hub::start("");
+        let window = hub.window("t1", "frontend");
+        let endpoint = hub.endpoint.clone();
+        let id = window.id().to_string();
+        let asking =
+            std::thread::spawn(move || crate::remote::terminals(&endpoint, &id, None).unwrap());
+        let Event::Term { req, op, .. } = next_event(&window) else {
+            panic!("esperava o pedido do terminal");
+        };
+        assert_eq!(op, "list");
+        window.term_reply(req, Ok("1\n2".into()));
+        assert_eq!(asking.join().unwrap()["terminals"], json!(["1", "2"]));
+        drop(window);
+    }
+
+    #[test]
     fn terra_term_reaches_only_its_own_window_and_gets_the_reply() {
         let hub = Hub::start("");
         let window = hub.window("t1", "frontend");

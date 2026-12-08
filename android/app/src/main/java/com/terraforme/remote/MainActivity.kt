@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terraforme.remote.ui.screens.CostScreen
+import com.terraforme.remote.ui.screens.FilesScreen
+import com.terraforme.remote.ui.screens.TeamsScreen
 import com.terraforme.remote.ui.screens.InstanceScreen
 import com.terraforme.remote.ui.screens.MonitorScreen
 import com.terraforme.remote.ui.screens.RunDetailScreen
@@ -126,16 +128,56 @@ fun MainAppScreen(viewModel: TerraViewModel) {
     }
 
     if (state.openInstanceId != null) {
-        BackHandler { viewModel.openInstance(null) }
-        InstanceScreen(
-            instance = state.instances.find { it.id == state.openInstanceId },
-            isSending = state.isSending,
-            sendResult = state.sendResult,
-            history = state.history,
-            onSelectTab = { viewModel.openInstance(state.openInstanceId, it) },
-            onSend = { tab, text -> viewModel.sendInput(tab, text) },
-            onBack = { viewModel.openInstance(null) }
-        )
+        val instance = state.instances.find { it.id == state.openInstanceId }
+        val title = instance?.workspace ?: "Instância fechada"
+        val back = { viewModel.openInstance(null) }
+        val onSection = { section: String ->
+            if (section == "Configurações") showSettingsDialog = true else viewModel.openSection(section)
+        }
+        BackHandler { if (state.openFile != null) viewModel.closeFile() else if (state.section != "Chat") viewModel.openSection("Chat") else back() }
+        when (state.section) {
+            "Teams" -> TeamsScreen(
+                title = title,
+                bots = state.teams,
+                history = state.history,
+                onOpenBot = { viewModel.openInstance(state.openInstanceId, it) },
+                onOpenRun = { viewModel.loadRunDetail(it) },
+                onSection = onSection,
+                onBack = back
+            )
+            "Terminal", "Docs" -> FilesScreen(
+                title = title,
+                empty = if (state.section == "Docs") "Nenhum arquivo em docs/." else "Nenhum terminal aberto.",
+                names = if (state.section == "Docs") state.docs else state.terminals,
+                open = state.openFile,
+                text = state.fileText,
+                markdown = state.section == "Docs",
+                onOpen = { viewModel.openFile(it) },
+                onClose = { viewModel.closeFile() },
+                onSection = onSection,
+                onBack = back
+            )
+            else -> InstanceScreen(
+                instance = instance,
+                isSending = state.isSending,
+                sendResult = state.sendResult,
+                history = state.history,
+                onSelectTab = { viewModel.openInstance(state.openInstanceId, it) },
+                onSend = { tab, text -> viewModel.sendInput(tab, text) },
+                onSection = onSection,
+                onBack = back
+            )
+        }
+        if (showSettingsDialog) {
+            ServerSettingsDialog(
+                currentUrl = state.serverUrl,
+                onDismiss = { showSettingsDialog = false },
+                onSave = { newUrl ->
+                    viewModel.updateServerUrl(newUrl)
+                    showSettingsDialog = false
+                }
+            )
+        }
         return
     }
 

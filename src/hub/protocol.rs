@@ -46,6 +46,9 @@ pub struct Status {
     pub agents: usize,
     /// As abas com agente desta janela: o chat principal e os do `Alt+N`.
     pub tabs: Vec<Tab>,
+    /// Os bots da aba Teams (`id`, `name`, `role`, `running`,
+    /// `conversation`, `task`, `subagents`), para o app remoto.
+    pub bots: Vec<Value>,
 }
 
 /// Uma aba com agente numa janela do terra (um chat).
@@ -106,6 +109,7 @@ impl Status {
             "chats": self.chats,
             "agents": self.agents,
             "tabs": self.tabs.iter().map(Tab::to_json).collect::<Vec<_>>(),
+            "bots": self.bots,
         })
     }
 
@@ -119,6 +123,7 @@ impl Status {
                 .as_array()
                 .map(|tabs| tabs.iter().filter_map(Tab::from_json).collect())
                 .unwrap_or_default(),
+            bots: value["bots"].as_array().cloned().unwrap_or_default(),
         }
     }
 }
@@ -305,6 +310,7 @@ mod tests {
                 ask: Some("Pergunta: Qual cor?".into()),
                 conversation: Some(7),
             }],
+            bots: vec![json!({"id": "dev", "running": true})],
         };
         assert_eq!(Status::from_json(&status.to_json()), status);
         assert_eq!(status.to_json()["tabs"][0]["kind"], "manual");

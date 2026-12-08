@@ -104,3 +104,19 @@ data class ChatMessage(
     val tool: String?,
     val content: String
 )
+
+/** Um bot da aba Teams do terra, com os subagentes nativos e as execuções que mandou. */
+data class TeamBot(
+    val id: String,
+    val name: String,
+    val role: String,
+    val running: Boolean,
+    val task: String?,
+    val subagents: List<TeamSubagent>,
+    val runs: List<TeamRun>
+)
+
+data class TeamSubagent(val id: String, val note: String, val status: String)
+
+/** `color`: `success`, `danger` ou `muted`, como na aba Teams. */
+data class TeamRun(val id: String, val agent: String, val state: String, val color: String)

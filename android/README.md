@@ -26,6 +26,26 @@ Aplicativo mobile nativo em **Kotlin + Jetpack Compose** para monitorar e contro
 4. **Configuração de Conexão Rápida:**
    - Botão no cabeçalho para alternar entre conexão **USB via ADB** (`localhost:8765`) e **Wi-Fi** (IP da rede local).
 
+5. **Menu da Instância:**
+   - Botão ao lado do nome da instância abre as telas dela:
+     - **Chat:** histórico da sessão com markdown.
+     - **Terminal:** os terminais da janela e a saída de cada um (só leitura; o app não envia teclas).
+     - **Teams:** os bots, os subagentes e as execuções, com o estado e a cor de cada uma; tocar num bot abre o histórico dele.
+     - **Docs:** os arquivos `.md` do `docs/` do projeto e o texto de cada um.
+     - **Configurações:** a conexão com o computador.
+
+### Rotas da API usadas pelo menu
+
+Todas são `GET` e só leem; nenhuma muda o estado do terra.
+
+| Rota | Retorna |
+|------|---------|
+| `/api/teams` | Os bots do Teams de cada janela, com os subagentes e as execuções deles. |
+| `/api/terminals/<instância>` | Os terminais abertos na janela. |
+| `/api/terminals/<instância>/<nome>` | A saída de um terminal. |
+| `/api/docs/<instância>` | Os arquivos do `docs/` da janela. |
+| `/api/docs/<instância>/<arquivo>` | O texto de um arquivo; caminhos que saem do `docs/` (`..`) são recusados. |
+
 ---
 
 ## 🚀 Como Usar
