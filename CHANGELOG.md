@@ -4,6 +4,13 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.91] - 2026-12-08
+
+### Corrigido
+
+- Teams: as execuções concluídas continuam na lista quando o terra abre de novo, então o terminal de um subagente volta a abrir (#238).
+- Teams: clicar numa linha da barra lateral seleciona o bot ou a execução, como `Alt+↑/↓`; antes o clique não fazia nada (#238).
+
 ## [0.14.90] - 2026-12-07
 
 ### Corrigido

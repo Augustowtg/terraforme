@@ -216,7 +216,7 @@ impl App {
         match self.tab {
             Tab::Chat if self.uses_provider() => {}
             Tab::Chat => self.current_chat_mut().handle_mouse(mouse),
-            Tab::Teams => self.teams.current_mut().handle_mouse(mouse),
+            Tab::Teams => self.teams.handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
             Tab::Docs => self.docs.handle_mouse(mouse),
             Tab::Terminal => self.terminals.handle_mouse(mouse),
