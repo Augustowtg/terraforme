@@ -27,12 +27,33 @@ pub fn target(word: &str, cwd: &Path) -> Option<Target> {
         return Some(Target::Url(word.to_string()));
     }
     let word = word.strip_prefix("file://").unwrap_or(word);
-    // `arquivo:linha` ou `arquivo:linha:coluna`.
+    // `arquivo:linha` ou `arquivo:linha:coluna`, lidos do fim: o `C:` do
+    // Windows também tem `:`.
+    let from_end = match number(word) {
+        Some((rest, n)) => match number(rest) {
+            Some((file, line)) => (file, Some(line)),
+            None => (rest, Some(n)),
+        },
+        None => (word, None),
+    };
+    // Senão, como antes: tudo até o primeiro `:` (`arquivo:12:texto`).
     let mut parts = word.splitn(3, ':');
-    let file = parts.next()?;
-    let line = parts.next().and_then(|n| n.parse().ok());
-    let path = cwd.join(file);
-    (!file.is_empty() && path.exists()).then_some(Target::File { path, line })
+    let from_start = parts
+        .next()
+        .map(|file| (file, parts.next().and_then(|n| n.parse().ok())));
+    [Some(from_end), from_start]
+        .into_iter()
+        .flatten()
+        .find_map(|(file, line)| {
+            let path = cwd.join(file);
+            (!file.is_empty() && path.exists()).then_some(Target::File { path, line })
+        })
+}
+
+/// `texto:número` → (`texto`, número).
+fn number(text: &str) -> Option<(&str, u32)> {
+    text.rsplit_once(':')
+        .and_then(|(rest, n)| Some((rest, n.parse().ok()?)))
 }
 
 /// Abre `target` num processo à parte; `false` se não deu para rodar.
@@ -47,34 +68,36 @@ pub fn open(target: &Target) -> bool {
             if let Some(line) = line {
                 arg = format!("{arg}:{line}");
             }
-            spawn(shell("code", &["-g", &arg])) || system_open(&path.to_string_lossy())
+            code().is_some_and(|code| {
+                let mut c = Command::new(code);
+                c.args(["-g", &arg]);
+                spawn(c)
+            }) || system_open(&path.to_string_lossy())
         }
     }
 }
 
 fn system_open(target: &str) -> bool {
-    if cfg!(windows) {
-        spawn(shell("start", &["", target]))
+    // No Windows, o `explorer` abre url e arquivo sem o `cmd`, que leria o
+    // `&` de uma url; o std escapa o argumento.
+    let mut c = Command::new(if cfg!(windows) {
+        "explorer"
     } else {
-        spawn({
-            let mut c = Command::new("xdg-open");
-            c.arg(target);
-            c
-        })
-    }
+        "xdg-open"
+    });
+    c.arg(target);
+    spawn(c)
 }
 
-/// No Windows, `code` e `start` só existem pelo `cmd`.
-fn shell(bin: &str, args: &[&str]) -> Command {
-    let mut command = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/c", bin]);
-        c
-    } else {
-        Command::new(bin)
-    };
-    command.args(args);
-    command
+/// O `code`. No Windows ele é um `code.cmd`, que o `Command::new("code")` não
+/// acha: vai pelo caminho, sem o `cmd`, para o std escapar os argumentos.
+fn code() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return Some(PathBuf::from("code"));
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join("code.cmd"))
+        .find(|path| path.is_file())
 }
 
 fn spawn(mut command: Command) -> bool {
@@ -106,6 +129,36 @@ mod tests {
                 line: Some(12)
             })
         );
+        assert_eq!(
+            target("src/main.rs:12:fn", cwd),
+            Some(Target::File {
+                path: cwd.join("src/main.rs"),
+                line: Some(12)
+            })
+        );
         assert_eq!(target("palavra", cwd), None);
+    }
+
+    #[test]
+    fn a_drive_like_path_keeps_its_line() {
+        let file = if cfg!(windows) {
+            // Absoluto, com a letra do disco.
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src")
+                .join("main.rs")
+        } else {
+            let dir = std::env::temp_dir().join(format!("terra-opener-{}", std::process::id()));
+            std::fs::create_dir_all(dir.join("C:")).unwrap();
+            std::fs::write(dir.join("C:").join("f.rs"), "").unwrap();
+            dir.join("C:").join("f.rs")
+        };
+        let found = target(&format!("{}:12:3", file.display()), Path::new("."));
+        assert_eq!(
+            found,
+            Some(Target::File {
+                path: file.clone(),
+                line: Some(12)
+            })
+        );
     }
 }

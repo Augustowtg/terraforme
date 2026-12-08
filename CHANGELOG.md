@@ -4,6 +4,14 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.90] - 2026-12-07
+
+### Corrigido
+
+- Windows: com o `claude` instalado pelo npm (`claude.cmd`), o prompt de sistema vai numa linha só. Antes o `cmd /C` cortava o prompt na primeira quebra de linha, e os bots do Teams e o chat recebiam só o começo do papel (#236).
+- Windows: abrir uma url com `Ctrl+clique` não passa mais pelo `cmd`, que lia `&`, `|` e `^` da url como comando e abria a url cortada. Um caminho com esses caracteres abre pelo sistema em vez do VS Code (#236).
+- Windows: um caminho absoluto como `C:\dir\arquivo.rs:12` abre na linha 12; antes ele era cortado no `:` da letra do disco (#236).
+
 ## [0.14.89] - 2026-12-07
 
 ### Corrigido
