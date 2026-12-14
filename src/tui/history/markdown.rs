@@ -2,13 +2,14 @@
 //! itálico e `código` ficam estilizados, sem os marcadores. Blocos cercados
 //! por ``` viram uma caixa de borda arredondada, como a do input, com a
 //! linguagem (`md`, `rust`...) no canto superior esquerdo; os de código
-//! saem realçados (ver `code`). Tabelas (`| a | b |` com a linha `|---|`)
+//! saem realçados (ver `code`) e os `mermaid` viram o fluxograma desenhado
+//! (ver `mermaid`). Tabelas (`| a | b |` com a linha `|---|`)
 //! viram uma caixa com as colunas alinhadas e o cabeçalho em destaque.
 
 use ratatui::style::{Modifier, Style};
 use unicode_width::UnicodeWidthChar;
 
-use super::{Glyph, Row, code, glyphs, measure, wrap};
+use super::{Glyph, Row, code, glyphs, measure, mermaid, wrap};
 use crate::theme::{self, Variant};
 
 /// Um trecho da resposta: texto corrido ou bloco cercado por ```.
@@ -127,7 +128,12 @@ fn boxed(
         entry,
     }];
 
-    let bodies: Vec<Vec<Glyph>> = if markdown {
+    let diagram = (lang == "mermaid")
+        .then(|| mermaid::draw(lines, inner))
+        .flatten();
+    let bodies: Vec<Vec<Glyph>> = if let Some(diagram) = diagram {
+        diagram
+    } else if markdown {
         lines.iter().map(|line| line_glyphs(line)).collect()
     } else {
         code::highlight(lang, lines)

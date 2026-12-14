@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.93] - 2026-12-14
+
+### Adicionado
+
+- Chat, Teams e Docs: os blocos ```` ```mermaid ```` de fluxograma (`graph`/`flowchart`) viram um diagrama desenhado no terminal. Os nós aparecem como caixas coloridas pela forma (retângulo, arredondada, decisão), as ligações como linhas com seta e texto (sólidas, pontilhadas ou grossas) e os laços ficam listados embaixo. Os outros tipos de diagrama continuam aparecendo como código (#243).
+
 ## [0.14.92] - 2026-12-08
 
 ### Adicionado
