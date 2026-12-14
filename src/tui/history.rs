@@ -14,6 +14,7 @@
 
 mod code;
 mod markdown;
+mod mermaid;
 
 use std::cell::{Cell, RefCell};
 
