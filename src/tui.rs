@@ -49,6 +49,9 @@ pub use workspace::run_workspace;
 
 /// Intervalo das animações da tela principal (spinner e cursor piscante).
 const TICK: Duration = Duration::from_millis(100);
+/// Quanto esperar pela próxima tecla de uma rajada: o console do Windows
+/// entrega uma colagem longa em pedaços, com intervalos curtos entre eles.
+const BURST_GAP: Duration = Duration::from_millis(5);
 
 pub use app::ConfigFiles;
 
@@ -198,8 +201,16 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
             None if event::poll(TICK.saturating_sub(last_tick.elapsed()))? => {
                 let event = event::read()?;
                 match &event {
-                    Event::Key(key) if !app.captures_keys() && is_text_key(key) => {
-                        match paste_burst(*key, &mut pending)? {
+                    // Também com o terminal do provedor em foco: lá cada Enter
+                    // da colagem enviaria a mensagem do `claude`.
+                    Event::Key(key) if burst_char(key).is_some() => {
+                        let next = || -> Result<Option<Event>> {
+                            Ok(match event::poll(BURST_GAP)? {
+                                true => Some(event::read()?),
+                                false => None,
+                            })
+                        };
+                        match paste_burst(*key, next, &mut pending)? {
                             Some(text) => Some(Event::Paste(text)),
                             None => pending.pop_front(),
                         }
@@ -255,30 +266,47 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
     }
 }
 
-/// Uma tecla que um texto colado gera: caractere, Enter ou Tab, sem Ctrl
-/// nem Alt.
-fn is_text_key(key: &KeyEvent) -> bool {
-    key.kind == KeyEventKind::Press
-        && !key
-            .modifiers
-            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-        && matches!(key.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Tab)
+/// O caractere que uma tecla de um texto colado gera: caractere, Enter ou
+/// Tab, sem Ctrl nem Alt. No console do Windows, a quebra de linha colada
+/// pode chegar como Ctrl+J, e os caracteres do AltGr chegam com Ctrl+Alt.
+fn burst_char(key: &KeyEvent) -> Option<char> {
+    if key.kind != KeyEventKind::Press {
+        return None;
+    }
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let alt = key.modifiers.contains(KeyModifiers::ALT);
+    match key.code {
+        KeyCode::Enter if !ctrl && !alt => Some('\n'),
+        KeyCode::Tab if !ctrl && !alt => Some('\t'),
+        KeyCode::Char('j') if ctrl && !alt => Some('\n'),
+        KeyCode::Char(c) if ctrl == alt => Some(c),
+        _ => None,
+    }
 }
 
 /// Nos terminais sem bracketed paste (ex.: o console do Windows), o texto
 /// colado chega como teclas, uma atrás da outra, e cada Enter enviaria a
-/// mensagem. Com `first` e as teclas que já estão na fila, junta a rajada: se
-/// ela tem uma quebra de linha ou passa de 100 caracteres, é uma colagem.
+/// mensagem. Com `first` e as teclas seguintes (`next`, enquanto chegam
+/// juntas), junta a rajada: se ela tem uma quebra de linha ou passa de 100
+/// caracteres, é uma colagem.
 /// Fora do Windows, onde a colagem quase sempre chega pelo bracketed paste,
 /// uma rajada curta que só tem o Enter no fim é digitação que chegou junta
 /// (terminal lento, SSH): o Enter envia.
 /// Senão, as teclas (e o evento que interrompeu a rajada) vão para `pending`,
 /// para serem tratadas uma a uma.
-fn paste_burst(first: KeyEvent, pending: &mut VecDeque<Event>) -> Result<Option<String>> {
+fn paste_burst(
+    first: KeyEvent,
+    mut next: impl FnMut() -> Result<Option<Event>>,
+    pending: &mut VecDeque<Event>,
+) -> Result<Option<String>> {
     let mut keys = vec![first];
-    while event::poll(Duration::ZERO)? {
-        match event::read()? {
-            Event::Key(key) if is_text_key(&key) => keys.push(key),
+    let mut text: String = burst_char(&first).into_iter().collect();
+    while let Some(event) = next()? {
+        match event {
+            Event::Key(key) if burst_char(&key).is_some() => {
+                text.extend(burst_char(&key));
+                keys.push(key);
+            }
             // As de Release (Windows) não contam.
             Event::Key(key) if key.kind == KeyEventKind::Release => {}
             other => {
@@ -288,14 +316,6 @@ fn paste_burst(first: KeyEvent, pending: &mut VecDeque<Event>) -> Result<Option<
             }
         }
     }
-    let text: String = keys
-        .iter()
-        .map(|key| match key.code {
-            KeyCode::Char(c) => c,
-            KeyCode::Tab => '\t',
-            _ => '\n',
-        })
-        .collect();
     if keys.len() > 1 && is_paste(&text, cfg!(windows)) {
         return Ok(Some(text));
     }
@@ -342,6 +362,30 @@ mod tests {
         // Digitado rápido, com o Enter no fim: no Windows não dá para saber.
         assert!(!is_paste("oi\n", false));
         assert!(is_paste("oi\n", true));
+    }
+
+    #[test]
+    fn a_pasted_text_with_line_breaks_is_one_paste_on_the_windows_console() {
+        let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        let none = KeyModifiers::NONE;
+        let altgr = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        let mut events = VecDeque::from([
+            key(KeyCode::Char('b'), none),
+            key(KeyCode::Enter, none),
+            key(KeyCode::Char('j'), KeyModifiers::CONTROL),
+            key(KeyCode::Char('/'), altgr),
+            key(KeyCode::Enter, none),
+            key(KeyCode::Char('c'), none),
+        ]);
+        let mut pending = VecDeque::new();
+        let pasted = paste_burst(
+            KeyEvent::new(KeyCode::Char('a'), none),
+            || Ok(events.pop_front()),
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(pasted.as_deref(), Some("ab\n\n/\nc"));
+        assert!(pending.is_empty());
     }
 
     #[test]

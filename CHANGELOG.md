@@ -10,6 +10,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 
 - Chat: com o ai-memory, cada mensagem travava a tela por ~0,7 s no Windows antes de enviar, porque o terra criava o workstream do agente de novo a cada envio. Agora ele é criado só na primeira mensagem de cada execução do terra (#246).
 
+## [0.14.94] - 2026-12-16
+
+### Corrigido
+
+- Windows: colar (`Ctrl+V`) um texto com quebra de linha enviava cada linha como uma mensagem separada. Com a interface original do provedor ou um terminal da aba Terminal em foco, as teclas da colagem iam uma a uma ao processo, e cada Enter enviava; e uma quebra de linha que chegava como `Ctrl+J` ou um caractere do AltGr (`Ctrl+Alt`) quebrava a colagem. Agora o texto colado entra inteiro, sem enviar, também no terminal do provedor (#245).
+
 ## [0.14.93] - 2026-12-14
 
 ### Adicionado
