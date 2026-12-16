@@ -399,27 +399,41 @@ pub fn launch(
     let mut extensions = extensions.clone();
     let workstream = extensions.workstream(harness);
     let env = extensions.env.clone();
-    extensions.launchers.retain(|launcher| {
-        let key = (launcher.program.clone(), workstream.clone());
-        if launcher.create.is_empty() || CREATED.lock().unwrap().contains(&key) {
+    extensions.launchers.retain_mut(|launcher| {
+        if launcher.create.is_empty() {
             return true;
         }
-        let mut create = Command::new(&launcher.program);
-        // Como o agente, fora do console do terra (veja [`own_group`]).
-        own_group(&mut create);
-        let child = create
-            .args(launcher.create_line(harness, &workstream))
-            .envs(env.iter().map(|(k, v)| (k, v)))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        let timed_out = child.is_ok_and(|mut child| wait_or_kill(&mut child, CREATE_TIMEOUT));
+        let key = (launcher.program.clone(), workstream.clone());
+        let known = CREATED
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, p)| p.clone());
+        if let Some(project) = known {
+            if let Some(id) = project {
+                launcher.args.splice(1..1, ["--project-id".to_string(), id]);
+            }
+            return true;
+        }
+        let mut args = launcher.create_line(harness, &workstream);
+        let (mut timed_out, error) = run_create(&launcher.program, &args, &env);
+        // Numa pasta sem projeto gravado, o `ai-memory run` sem terminal não
+        // escolhe o projeto, nem com uma opção só: o terra a escolhe, e o
+        // `ai-memory` a grava para a pasta.
+        let project = only_project_choice(&error);
+        if let Some(id) = &project {
+            args.splice(1..1, ["--project-id".to_string(), id.clone()]);
+            launcher
+                .args
+                .splice(1..1, ["--project-id".to_string(), id.clone()]);
+            timed_out = run_create(&launcher.program, &args, &env).0;
+        }
         // Encerrado por tempo, pode não ter criado o workstream, e o
         // `--workstream` só seleciona um que existe.
         let created = !timed_out || has_workstream(&launcher.program, &workstream, &env);
         if created {
-            CREATED.lock().unwrap().push(key);
+            CREATED.lock().unwrap().push((key, project));
         }
         created
     });
@@ -434,10 +448,62 @@ pub fn launch(
     }
 }
 
+/// Roda o `create` de um lançador, fora do console do terra (veja
+/// [`own_group`]). Devolve se ele foi encerrado por tempo e o que escreveu
+/// no stderr.
+fn run_create(program: &str, args: &[String], env: &[(String, String)]) -> (bool, String) {
+    let mut create = Command::new(program);
+    own_group(&mut create);
+    let child = create
+        .args(args)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn();
+    let Ok(mut child) = child else {
+        return (false, String::new());
+    };
+    let Some(mut stderr) = child.stderr.take() else {
+        return (wait_or_kill(&mut child, CREATE_TIMEOUT), String::new());
+    };
+    // Lê em outra thread: com o pipe cheio, o processo não sairia.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        let _ = tx.send(text);
+    });
+    let timed_out = wait_or_kill(&mut child, CREATE_TIMEOUT);
+    let text = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+    (timed_out, text)
+}
+
+/// O id do projeto quando o `ai-memory run` falhou com `project name is
+/// ambiguous` e listou uma opção só em `Authorized choices` (uma por linha,
+/// `<id> (<nome>)`). Com várias, `None`: o erro, com a lista, chega ao
+/// usuário.
+fn only_project_choice(error: &str) -> Option<String> {
+    if !error.contains("project name is ambiguous") {
+        return None;
+    }
+    let (_, choices) = error.split_once("Authorized choices:")?;
+    let ids: Vec<&str> = choices
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|id| id.len() >= 8 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        .collect();
+    match ids.as_slice() {
+        [id] => Some(id.to_string()),
+        _ => None,
+    }
+}
+
 /// Os workstreams (lançador, nome) que [`launch`] já criou nesta execução:
 /// o `create` roda na thread da tela e, no Windows, leva ~0,7 s, então só
 /// roda na primeira mensagem de cada um.
-static CREATED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+/// Com o id do projeto que o terra escolheu para o `ai-memory`, se escolheu.
+static CREATED: Mutex<Vec<((String, String), Option<String>)>> = Mutex::new(Vec::new());
 
 /// O quanto [`launch`], que roda na thread da tela, espera cada chamada ao
 /// lançador.
@@ -527,6 +593,22 @@ pub fn kill_tree(child: &mut std::process::Child) {
     let _ = tree;
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(test)]
+mod project_tests {
+    use super::*;
+
+    #[test]
+    fn an_ambiguous_project_with_one_choice_is_chosen() {
+        let error = "Error: opening managed workstream; the agent was not started\n\
+            Caused by:\n    project name is ambiguous; rerun with --project-id <id>. \
+            Authorized choices:\n    01a1f94b-b13c-7fb1-a307-d3654cb0b137 (Administrator)\n";
+        assert_eq!(
+            only_project_choice(error).as_deref(),
+            Some("01a1f94b-b13c-7fb1-a307-d3654cb0b137")
+        );
+    }
 }
 
 #[cfg(test)]
