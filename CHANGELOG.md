@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.94] - 2026-12-16
+
+### Corrigido
+
+- Windows: colar (`Ctrl+V`) um texto com quebra de linha enviava cada linha como uma mensagem separada. Com a interface original do provedor ou um terminal da aba Terminal em foco, as teclas da colagem iam uma a uma ao processo, e cada Enter enviava; e uma quebra de linha que chegava como `Ctrl+J` ou um caractere do AltGr (`Ctrl+Alt`) quebrava a colagem. Agora o texto colado entra inteiro, sem enviar, também no terminal do provedor (#245).
+
 ## [0.14.93] - 2026-12-14
 
 ### Adicionado
