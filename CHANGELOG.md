@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.95] - 2026-12-16
+
+### Corrigido
+
+- Chat: com o ai-memory, cada mensagem travava a tela por ~0,7 s no Windows antes de enviar, porque o terra criava o workstream do agente de novo a cada envio. Agora ele é criado só na primeira mensagem de cada execução do terra (#246).
+
 ## [0.14.94] - 2026-12-16
 
 ### Corrigido
