@@ -10,6 +10,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 
 - Chat: numa pasta que ainda não tinha projeto do ai-memory gravado, o agente não iniciava e aparecia `project name is ambiguous; rerun with --project-id <id>`, mesmo com uma opção só (o `ai-memory run` sem terminal não escolhe o projeto). Agora, com uma opção só, o terra a escolhe (`--project-id`) e o agente inicia; o ai-memory grava a escolha para a pasta. Com várias, o erro continua listando as opções (#249).
 
+## [0.14.95] - 2026-12-16
+
+### Corrigido
+
+- Chat: com o ai-memory, cada mensagem travava a tela por ~0,7 s no Windows antes de enviar, porque o terra criava o workstream do agente de novo a cada envio. Agora ele é criado só na primeira mensagem de cada execução do terra (#246).
+
 ## [0.14.94] - 2026-12-16
 
 ### Corrigido

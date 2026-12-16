@@ -9,6 +9,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -402,19 +403,39 @@ pub fn launch(
         if launcher.create.is_empty() {
             return true;
         }
+        let key = (launcher.program.clone(), workstream.clone());
+        let known = CREATED
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, p)| p.clone());
+        if let Some(project) = known {
+            if let Some(id) = project {
+                launcher.args.splice(1..1, ["--project-id".to_string(), id]);
+            }
+            return true;
+        }
         let mut args = launcher.create_line(harness, &workstream);
         let (mut timed_out, error) = run_create(&launcher.program, &args, &env);
         // Numa pasta sem projeto gravado, o `ai-memory run` sem terminal não
         // escolhe o projeto, nem com uma opção só: o terra a escolhe, e o
         // `ai-memory` a grava para a pasta.
-        if let Some(id) = only_project_choice(&error) {
+        let project = only_project_choice(&error);
+        if let Some(id) = &project {
             args.splice(1..1, ["--project-id".to_string(), id.clone()]);
-            launcher.args.splice(1..1, ["--project-id".to_string(), id]);
+            launcher
+                .args
+                .splice(1..1, ["--project-id".to_string(), id.clone()]);
             timed_out = run_create(&launcher.program, &args, &env).0;
         }
         // Encerrado por tempo, pode não ter criado o workstream, e o
         // `--workstream` só seleciona um que existe.
-        !timed_out || has_workstream(&launcher.program, &workstream, &env)
+        let created = !timed_out || has_workstream(&launcher.program, &workstream, &env);
+        if created {
+            CREATED.lock().unwrap().push((key, project));
+        }
+        created
     });
     let line = extensions.launch_line(&bin.to_string_lossy(), harness, fresh);
     match line.split_first() {
@@ -477,6 +498,12 @@ fn only_project_choice(error: &str) -> Option<String> {
         _ => None,
     }
 }
+
+/// Os workstreams (lançador, nome) que [`launch`] já criou nesta execução:
+/// o `create` roda na thread da tela e, no Windows, leva ~0,7 s, então só
+/// roda na primeira mensagem de cada um.
+/// Com o id do projeto que o terra escolheu para o `ai-memory`, se escolheu.
+static CREATED: Mutex<Vec<((String, String), Option<String>)>> = Mutex::new(Vec::new());
 
 /// O quanto [`launch`], que roda na thread da tela, espera cada chamada ao
 /// lançador.
@@ -581,6 +608,40 @@ mod project_tests {
             only_project_choice(error).as_deref(),
             Some("01a1f94b-b13c-7fb1-a307-d3654cb0b137")
         );
+    }
+}
+
+#[cfg(test)]
+mod create_tests {
+    use super::*;
+    use crate::extension::Launcher;
+
+    #[test]
+    fn the_workstream_is_created_only_on_the_first_message() {
+        // Um `create` que demora ~1 s.
+        let (program, create) = if cfg!(windows) {
+            ("ping", vec!["-n", "2", "127.0.0.1"])
+        } else {
+            ("sleep", vec!["1"])
+        };
+        let extensions = Contribution {
+            launchers: vec![Launcher {
+                program: program.to_string(),
+                create: create.into_iter().map(str::to_string).collect(),
+                ..Launcher::default()
+            }],
+            scope: Some("create-uma-vez".to_string()),
+            ..Contribution::default()
+        };
+        let send = || {
+            let start = Instant::now();
+            launch(Path::new("agente"), "claude", &extensions, false, |bin| {
+                Command::new(bin)
+            });
+            start.elapsed()
+        };
+        assert!(send() >= Duration::from_millis(500));
+        assert!(send() < Duration::from_millis(500));
     }
 }
 
