@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.97] - 2026-12-16
+
+### Corrigido
+
+- Chat e Teams com o OpenCode 2: toda conversa nova falhava com `Missing value for flag --title. Expected: string`, porque o terra passava o `--title` sem valor. Agora o título é a primeira linha da mensagem (até 50 caracteres) no chat e o nome do agente no Teams (#242).
+
 ## [0.14.96] - 2026-12-16
 
 ### Corrigido

@@ -156,12 +156,13 @@ impl ChatAdapter for OpenCodeAdapter {
 
 /// Argumentos do `opencode run` para uma mensagem. O prompt vai pela entrada.
 /// No Yolo, `--auto` aprova o que o OpenCode pediria. Numa conversa nova, o
-/// `--title` sem valor faz o título ser o começo do prompt, sem a chamada
-/// extra ao modelo que o OpenCode faria para gerá-lo.
+/// `--title` dá o título, sem a chamada extra ao modelo que o OpenCode faria
+/// para gerá-lo (o OpenCode 2 não aceita o `--title` sem valor).
 fn cli_args<'a>(
     mode: PermissionMode,
     session: Option<&'a str>,
     model: Option<&'a str>,
+    title: &'a str,
 ) -> Vec<&'a str> {
     let mut args = vec!["run", "--format", "json"];
     if mode == PermissionMode::Yolo {
@@ -172,7 +173,7 @@ fn cli_args<'a>(
     }
     match session {
         Some(id) => args.extend(["-s", id]),
-        None => args.push("--title"),
+        None => args.extend(["--title", title]),
     }
     args
 }
@@ -186,13 +187,25 @@ pub fn run_command() -> Option<Command> {
 }
 
 /// Os argumentos do `opencode` de uma execução despachada: o `--auto` (sem
-/// ninguém para aprovar) e o modelo. O prompt vai pela entrada, que o hub
-/// fecha em seguida.
-pub fn run_args(model: Option<&str>) -> Vec<String> {
-    cli_args(PermissionMode::Yolo, None, model)
+/// ninguém para aprovar), o modelo e o título. O prompt vai pela entrada, que
+/// o hub fecha em seguida.
+pub fn run_args(model: Option<&str>, title: &str) -> Vec<String> {
+    cli_args(PermissionMode::Yolo, None, model, title)
         .into_iter()
         .map(str::to_string)
         .collect()
+}
+
+/// O título de uma conversa nova: a primeira linha do prompt, até 50
+/// caracteres.
+fn title(prompt: &str) -> String {
+    let line = prompt.trim().lines().next().unwrap_or_default().trim();
+    let title: String = line.chars().take(50).collect();
+    if title.is_empty() {
+        "terra".to_string()
+    } else {
+        title
+    }
 }
 
 /// Segue a saída de uma execução despachada (ver [`crate::agent::follow`]).
@@ -267,7 +280,13 @@ impl Run {
             request.session_id.is_none(),
             command,
         );
-        cmd.args(cli_args(request.mode, request.session_id, request.model));
+        let title = title(request.prompt);
+        cmd.args(cli_args(
+            request.mode,
+            request.session_id,
+            request.model,
+            &title,
+        ));
         cmd.envs(request.extensions.env.iter().map(|(k, v)| (k, v)));
         cmd.env(NO_CLAUDE_SKILLS.0, NO_CLAUDE_SKILLS.1);
         // Num grupo próprio, para o fim do turno levar junto o que os
@@ -379,7 +398,12 @@ mod tests {
 
     #[test]
     fn cli_args_run_json_and_resume_the_session() {
-        let args = cli_args(PermissionMode::Plan, Some("ses_1"), Some("opencode/modelo"));
+        let args = cli_args(
+            PermissionMode::Plan,
+            Some("ses_1"),
+            Some("opencode/modelo"),
+            "t",
+        );
         assert_eq!(
             args,
             [
@@ -394,8 +418,19 @@ mod tests {
         );
         assert!(!args.contains(&"--auto"));
 
-        let args = cli_args(PermissionMode::Yolo, None, None);
-        assert_eq!(args, ["run", "--format", "json", "--auto", "--title"]);
+        let args = cli_args(PermissionMode::Yolo, None, None, "Oi");
+        assert_eq!(args, ["run", "--format", "json", "--auto", "--title", "Oi"]);
+    }
+
+    #[test]
+    fn title_is_the_first_line_of_the_prompt() {
+        assert_eq!(
+            title(
+                "Corrija o login
+Detalhes"
+            ),
+            "Corrija o login"
+        );
     }
 
     #[test]
