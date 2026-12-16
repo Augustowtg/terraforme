@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.95] - 2026-12-16
+
+### Corrigido
+
+- Chat: numa pasta que ainda não tinha projeto do ai-memory gravado, o agente não iniciava e aparecia `project name is ambiguous; rerun with --project-id <id>`, mesmo com uma opção só (o `ai-memory run` sem terminal não escolhe o projeto). Agora, com uma opção só, o terra a escolhe (`--project-id`) e o agente inicia; o ai-memory grava a escolha para a pasta. Com várias, o erro continua listando as opções (#249).
+
 ## [0.14.94] - 2026-12-16
 
 ### Corrigido
