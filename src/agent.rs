@@ -16,7 +16,7 @@ mod mode;
 pub use adapter::{
     AccountOption, Catalog, ChatAdapter, CommandInfo, CommandRoute, DailyTokens, Interactive,
     ModelInfo, ModelOption, ModelTokens, ProviderSkill, Request, Session, TokenReport, Usage,
-    UsageWindow, kill_tree, launch, own_group,
+    UsageWindow, explain_failure, kill_tree, launch, own_group,
 };
 pub use event::{AgentEvent, CHARS_PER_TOKEN, Question, ReportedMode};
 pub use follow::follow;

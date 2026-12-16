@@ -31,8 +31,8 @@ use serde_json::Value;
 use self::stream::{StreamParser, text, tool_detail};
 use crate::agent::{
     AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, ModelOption,
-    PermissionMode, ProviderSkill, Question, Request, Session, TokenReport, Usage, kill_tree,
-    launch, own_group,
+    PermissionMode, ProviderSkill, Question, Request, Session, TokenReport, Usage, explain_failure,
+    kill_tree, launch, own_group,
 };
 use crate::extension::{Contribution, Hook};
 
@@ -716,6 +716,7 @@ impl Run {
         let pending = Arc::new(Mutex::new(HashMap::new()));
         let message = user_message(request.prompt);
 
+        let workstream = request.extensions.workstream(HARNESS);
         let mut stderr = child.stderr.take().expect("stderr configurado como pipe");
         let stderr = thread::spawn(move || {
             let mut text = String::new();
@@ -795,7 +796,8 @@ impl Run {
             }
             if !done {
                 let stderr = stderr.join().unwrap_or_default();
-                let message = last_lines(&stderr, 3)
+                let message = explain_failure(&stderr, HARNESS, &workstream)
+                    .or_else(|| last_lines(&stderr, 3))
                     .unwrap_or_else(|| "o claude encerrou sem responder".to_string());
                 let _ = tx.send(AgentEvent::Failed(message));
             }
