@@ -275,7 +275,7 @@ pub fn args(agent: &Agent, config: &Config, extensions: &Contribution) -> Vec<St
         return antigravity::run_args(model);
     }
     if agent.is_opencode() {
-        return opencode::run_args(model);
+        return opencode::run_args(model, &agent.name);
     }
     claude_args(agent, config, extensions)
 }
