@@ -420,8 +420,10 @@ pub fn launch(
         let (mut timed_out, error) = run_create(&launcher.program, &args, &env);
         // Numa pasta sem projeto gravado, o `ai-memory run` sem terminal não
         // escolhe o projeto, nem com uma opção só: o terra a escolhe, e o
-        // `ai-memory` a grava para a pasta.
-        let project = only_project_choice(&error);
+        // `ai-memory` a grava para a pasta. O `create` roda na pasta do
+        // terra, a mesma do agente.
+        let folder = std::env::current_dir().unwrap_or_default();
+        let project = chosen_project(&error, &folder);
         if let Some(id) = &project {
             args.splice(1..1, ["--project-id".to_string(), id.clone()]);
             launcher
@@ -479,24 +481,63 @@ fn run_create(program: &str, args: &[String], env: &[(String, String)]) -> (bool
     (timed_out, text)
 }
 
-/// O id do projeto quando o `ai-memory run` falhou com `project name is
-/// ambiguous` e listou uma opção só em `Authorized choices` (uma por linha,
-/// `<id> (<nome>)`). Com várias, `None`: o erro, com a lista, chega ao
-/// usuário.
-fn only_project_choice(error: &str) -> Option<String> {
+/// As opções (id, nome) do erro `project name is ambiguous` do `ai-memory
+/// run`, que as lista numa linha: `Authorized choices: <id> (<nome>), <id>
+/// (<nome>)`. Vazio em outro erro.
+fn project_choices(error: &str) -> Vec<(String, String)> {
     if !error.contains("project name is ambiguous") {
-        return None;
+        return Vec::new();
     }
-    let (_, choices) = error.split_once("Authorized choices:")?;
-    let ids: Vec<&str> = choices
-        .lines()
-        .filter_map(|line| line.split_whitespace().next())
-        .filter(|id| id.len() >= 8 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
-        .collect();
-    match ids.as_slice() {
-        [id] => Some(id.to_string()),
+    let Some((_, rest)) = error.split_once("Authorized choices:") else {
+        return Vec::new();
+    };
+    let line = rest.trim_start().lines().next().unwrap_or_default();
+    line.split(", ")
+        .filter_map(|choice| {
+            let (id, name) = choice.trim().split_once(' ')?;
+            let name = name.trim().strip_prefix('(')?.strip_suffix(')')?;
+            let is_id = id.len() >= 8 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+            is_id.then(|| (id.to_string(), name.to_string()))
+        })
+        .collect()
+}
+
+/// O id do projeto que o terra escolhe quando o `ai-memory run` falhou com
+/// `project name is ambiguous`: a opção, se há uma só; com várias, a que tem
+/// o nome da pasta `folder`. Sem nenhuma, `None`: o erro chega ao usuário
+/// ([`explain_failure`]).
+fn chosen_project(error: &str, folder: &Path) -> Option<String> {
+    let choices = project_choices(error);
+    if let [(id, _)] = choices.as_slice() {
+        return Some(id.clone());
+    }
+    let folder = folder.file_name()?.to_string_lossy().to_lowercase();
+    let mut named = choices
+        .into_iter()
+        .filter(|(_, name)| name.to_lowercase() == folder);
+    match (named.next(), named.next()) {
+        (Some((id, _)), None) => Some(id),
         _ => None,
     }
+}
+
+/// A mensagem do Chat quando o agente não iniciou porque o `ai-memory` não
+/// sabe qual projeto usar na pasta: as opções e o comando que grava a
+/// escolha. `None` em outro erro.
+pub fn explain_failure(stderr: &str, harness: &str, workstream: &str) -> Option<String> {
+    let choices = project_choices(stderr);
+    let (first, _) = choices.first()?;
+    let list: Vec<String> = choices
+        .iter()
+        .map(|(id, name)| format!("{id} ({name})"))
+        .collect();
+    Some(format!(
+        "O ai-memory não sabe qual projeto usar nesta pasta. Opções: {}. Escolha uma \
+         rodando nesta pasta `ai-memory run --no-autowire --project-id {first} --workstream \
+         {workstream} --or-new {harness} --version`, com o id escolhido no lugar de {first}, \
+         e envie a mensagem de novo.",
+        list.join(", ")
+    ))
 }
 
 /// Os workstreams (lançador, nome) que [`launch`] já criou nesta execução:
@@ -599,15 +640,37 @@ pub fn kill_tree(child: &mut std::process::Child) {
 mod project_tests {
     use super::*;
 
+    const ONE: &str = "Error: opening managed workstream; the agent was not started\n\
+        Caused by:\n    project name is ambiguous; rerun with --project-id <id>. \
+        Authorized choices: 01a1f94b-b13c-7fb1-a307-d3654cb0b137 (Administrator)\n";
+
+    const TWO: &str = "Error: opening managed workstream; the agent was not started\n\
+        Caused by:\n    project name is ambiguous; rerun with --project-id <id>. \
+        Authorized choices: 01a1f94b-b13c-7fb1-a307-d3654cb0b137 (Administrator), \
+        01a27228-0000-7000-8000-000000000000 (projetor)\n";
+
     #[test]
     fn an_ambiguous_project_with_one_choice_is_chosen() {
-        let error = "Error: opening managed workstream; the agent was not started\n\
-            Caused by:\n    project name is ambiguous; rerun with --project-id <id>. \
-            Authorized choices:\n    01a1f94b-b13c-7fb1-a307-d3654cb0b137 (Administrator)\n";
         assert_eq!(
-            only_project_choice(error).as_deref(),
+            chosen_project(ONE, Path::new("qualquer")).as_deref(),
             Some("01a1f94b-b13c-7fb1-a307-d3654cb0b137")
         );
+    }
+
+    #[test]
+    fn with_several_choices_the_one_named_as_the_folder_is_chosen() {
+        assert_eq!(
+            chosen_project(TWO, Path::new("C:/Users/Administrator/Desktop/projetor")).as_deref(),
+            Some("01a27228-0000-7000-8000-000000000000")
+        );
+    }
+
+    #[test]
+    fn with_several_choices_and_none_named_as_the_folder_the_chat_explains() {
+        assert_eq!(chosen_project(TWO, Path::new("C:/outra")), None);
+        let message = explain_failure(TWO, "opencode", "terra-opencode").unwrap();
+        assert!(message.contains("01a27228-0000-7000-8000-000000000000 (projetor)"));
+        assert!(message.contains("--workstream terra-opencode --or-new opencode"));
     }
 }
 

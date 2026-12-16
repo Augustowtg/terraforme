@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.98] - 2026-12-16
+
+### Corrigido
+
+- Chat: numa pasta sem projeto do ai-memory gravado e com várias opções de projeto, o terra escolhia a primeira da lista como se fosse a única, porque o ai-memory lista as opções numa linha só. Agora ele escolhe a que tem o nome da pasta aberta (ex.: `projetor` em `C:\...\projetor`). Quando nenhuma tem esse nome, o Chat mostra as opções e o comando que grava a escolha, no lugar do erro cru `project name is ambiguous` (#253).
+
 ## [0.14.97] - 2026-12-16
 
 ### Corrigido
