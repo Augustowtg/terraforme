@@ -9,6 +9,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -399,7 +400,8 @@ pub fn launch(
     let workstream = extensions.workstream(harness);
     let env = extensions.env.clone();
     extensions.launchers.retain(|launcher| {
-        if launcher.create.is_empty() {
+        let key = (launcher.program.clone(), workstream.clone());
+        if launcher.create.is_empty() || CREATED.lock().unwrap().contains(&key) {
             return true;
         }
         let mut create = Command::new(&launcher.program);
@@ -415,7 +417,11 @@ pub fn launch(
         let timed_out = child.is_ok_and(|mut child| wait_or_kill(&mut child, CREATE_TIMEOUT));
         // Encerrado por tempo, pode não ter criado o workstream, e o
         // `--workstream` só seleciona um que existe.
-        !timed_out || has_workstream(&launcher.program, &workstream, &env)
+        let created = !timed_out || has_workstream(&launcher.program, &workstream, &env);
+        if created {
+            CREATED.lock().unwrap().push(key);
+        }
+        created
     });
     let line = extensions.launch_line(&bin.to_string_lossy(), harness, fresh);
     match line.split_first() {
@@ -427,6 +433,11 @@ pub fn launch(
         _ => direct(bin),
     }
 }
+
+/// Os workstreams (lançador, nome) que [`launch`] já criou nesta execução:
+/// o `create` roda na thread da tela e, no Windows, leva ~0,7 s, então só
+/// roda na primeira mensagem de cada um.
+static CREATED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 /// O quanto [`launch`], que roda na thread da tela, espera cada chamada ao
 /// lançador.
@@ -516,6 +527,40 @@ pub fn kill_tree(child: &mut std::process::Child) {
     let _ = tree;
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(test)]
+mod create_tests {
+    use super::*;
+    use crate::extension::Launcher;
+
+    #[test]
+    fn the_workstream_is_created_only_on_the_first_message() {
+        // Um `create` que demora ~1 s.
+        let (program, create) = if cfg!(windows) {
+            ("ping", vec!["-n", "2", "127.0.0.1"])
+        } else {
+            ("sleep", vec!["1"])
+        };
+        let extensions = Contribution {
+            launchers: vec![Launcher {
+                program: program.to_string(),
+                create: create.into_iter().map(str::to_string).collect(),
+                ..Launcher::default()
+            }],
+            scope: Some("create-uma-vez".to_string()),
+            ..Contribution::default()
+        };
+        let send = || {
+            let start = Instant::now();
+            launch(Path::new("agente"), "claude", &extensions, false, |bin| {
+                Command::new(bin)
+            });
+            start.elapsed()
+        };
+        assert!(send() >= Duration::from_millis(500));
+        assert!(send() < Duration::from_millis(500));
+    }
 }
 
 #[cfg(all(test, unix))]
