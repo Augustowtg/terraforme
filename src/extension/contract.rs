@@ -59,7 +59,7 @@ pub struct Launcher {
     pub fresh: Vec<String>,
     /// Roda antes de cada início, sem mostrar nada e sem olhar o resultado
     /// (ex.: criar o workstream do provedor, que falha se ele já existe).
-    /// Vale o mesmo que nos `args`, menos o [`Launcher::BIN`].
+    /// Vale o mesmo que nos `args`.
     pub create: Vec<String>,
 }
 
@@ -70,13 +70,15 @@ impl Launcher {
     /// `ai-memory` só deixa um run ativo por workstream.
     pub const WORKSTREAM: &'static str = "{workstream}";
 
-    /// O comando de [`Launcher::create`] para o provedor `harness`.
-    pub fn create_line(&self, harness: &str, workstream: &str) -> Vec<String> {
+    /// O comando de [`Launcher::create`] para o provedor `harness`, de
+    /// executável `bin`.
+    pub fn create_line(&self, bin: &str, harness: &str, workstream: &str) -> Vec<String> {
         self.create
             .iter()
             .map(|arg| match arg.as_str() {
                 Self::HARNESS => harness.to_string(),
                 Self::WORKSTREAM => workstream.to_string(),
+                Self::BIN => bin.to_string(),
                 _ => arg.clone(),
             })
             .collect()
@@ -260,9 +262,17 @@ mod tests {
             .map(str::to_string)
             .to_vec(),
             fresh: vec!["--fresh".into()],
-            create: ["run", "--new", Launcher::WORKSTREAM, Launcher::HARNESS]
-                .map(str::to_string)
-                .to_vec(),
+            create: [
+                "run",
+                "--new",
+                Launcher::WORKSTREAM,
+                "--executable",
+                Launcher::BIN,
+                Launcher::HARNESS,
+                "--version",
+            ]
+            .map(str::to_string)
+            .to_vec(),
         }
     }
 
@@ -303,8 +313,16 @@ mod tests {
     #[test]
     fn the_workstream_is_created_for_the_provider() {
         assert_eq!(
-            ai_memory().create_line("claude", "terra-claude"),
-            ["run", "--new", "terra-claude", "claude"]
+            ai_memory().create_line("/bin/claude", "claude", "terra-claude"),
+            [
+                "run",
+                "--new",
+                "terra-claude",
+                "--executable",
+                "/bin/claude",
+                "claude",
+                "--version"
+            ]
         );
     }
 

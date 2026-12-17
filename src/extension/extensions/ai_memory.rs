@@ -134,8 +134,8 @@ pub const EXIT_PROMPT_ENV: (&str, &str) = ("AI_MEMORY_RUN_EXIT_PROMPT", "false")
 /// deixa um run ativo por workstream, e com um só para todos, abrir um
 /// provedor expirava o run do outro (`409 managed run is not active`). O
 /// `--workstream` só seleciona um que existe e o `--new` só cria, então o
-/// `create` o cria antes de cada início (falha calada se já existe), com um
-/// executável que sai na hora no lugar do agente.
+/// `create` o cria antes de cada início (falha calada se já existe), com o
+/// agente só mostrando a versão.
 fn launcher() -> Launcher {
     Launcher {
         program: "ai-memory".to_string(),
@@ -158,13 +158,13 @@ fn launcher() -> Launcher {
             "--new",
             Launcher::WORKSTREAM,
             "--executable",
-            if cfg!(windows) {
-                // sai na hora; `cmd.exe` sem `/C` abriria um shell interativo
-                "hostname.exe"
-            } else {
-                "/bin/false"
-            },
+            Launcher::BIN,
             Launcher::HARNESS,
+            // O próprio agente, que sai na hora: o ai-memory lê a versão do
+            // OpenCode antes de escolher o projeto, e um executável qualquer
+            // (ex.: `hostname.exe`) falhava antes do `project name is
+            // ambiguous` que o terra resolve.
+            "--version",
         ]
         .map(str::to_string)
         .to_vec(),
