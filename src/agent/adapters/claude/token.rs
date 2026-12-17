@@ -10,10 +10,12 @@
 //! (sob a trava dele e a do próprio Claude), e passa o token aos `claude` que
 //! abre por `CLAUDE_CODE_OAUTH_TOKEN`: eles não renovam nem gravam nada.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -38,6 +40,12 @@ const RENEW_BEFORE_MS: u64 = 60 * 60 * 1000;
 const CLAUDE_MARGIN_MS: u64 = 5 * 60 * 1000;
 /// Segundos até desistir da renovação.
 const TIMEOUT: &str = "30";
+/// Depois de uma renovação recusada (ex.: HTTP 429), o terra não chama o
+/// endpoint de novo antes disso; perto de vencer, fica o `claude auth status`.
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+
+/// Quando a renovação de cada conta falhou pela última vez.
+static FAILED: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
 
 /// O token e o plano da conta.
 pub struct Credentials {
@@ -77,14 +85,22 @@ fn fresh_with(
     let expiring = |ms| read(config_dir).is_ok_and(|c| c.expires_within(ms));
     if expiring(RENEW_BEFORE_MS) {
         // Quem esperou a trava acha o token já renovado e não chama de novo.
-        let renewed = with_claude_lock(config_dir, || {
-            if expiring(RENEW_BEFORE_MS) {
-                renew(config_dir, &post)
-            } else {
-                Ok(())
+        let renewed = if failed_recently(config_dir) {
+            Err("a última renovação falhou há pouco".to_string())
+        } else {
+            let renewed = with_claude_lock(config_dir, || {
+                if expiring(RENEW_BEFORE_MS) {
+                    renew(config_dir, &post)
+                } else {
+                    Ok(())
+                }
+            })
+            .and_then(|result| result);
+            if renewed.is_err() {
+                failed_now(config_dir);
             }
-        })
-        .and_then(|result| result);
+            renewed
+        };
         if renewed.is_err() && expiring(CLAUDE_MARGIN_MS) {
             let _ = fallback
                 .stdin(Stdio::null())
@@ -97,6 +113,21 @@ fn fresh_with(
         .ok()
         .filter(|c| !c.expires_within(CLAUDE_MARGIN_MS))
         .map(|c| c.token)
+}
+
+fn failed_recently(config_dir: &Path) -> bool {
+    let failed = FAILED.lock().unwrap_or_else(|e| e.into_inner());
+    failed
+        .as_ref()
+        .and_then(|map| map.get(config_dir))
+        .is_some_and(|at| at.elapsed() < RETRY_AFTER)
+}
+
+fn failed_now(config_dir: &Path) {
+    let mut failed = FAILED.lock().unwrap_or_else(|e| e.into_inner());
+    failed
+        .get_or_insert_with(HashMap::new)
+        .insert(config_dir.to_path_buf(), Instant::now());
 }
 
 /// Roda `f` com a trava do `claude`, para não renovar junto com um `claude`
