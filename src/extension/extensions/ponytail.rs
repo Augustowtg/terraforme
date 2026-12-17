@@ -11,24 +11,47 @@
 //! agente já lê a skill sozinho; aqui ela só aparece na aba Extensões, para o
 //! usuário ver se está instalada, e não há hook, MCP ou lançador para
 //! acrescentar ao agente.
+//!
+//! O OpenCode não lê o plugin do Claude: ele tem o próprio
+//! (`opencode plugin add @dietrichgebert/ponytail`), registrado em
+//! `~/.config/opencode/opencode.json`. Com o `opencode` no PATH, a extensão
+//! só conta como instalada quando ele também tem o plugin.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::find_program;
 use crate::extension::{Contribution, Extension, Status};
+
+/// O pacote do plugin do OpenCode.
+const OPENCODE_PLUGIN: &str = "@dietrichgebert/ponytail";
 
 pub struct Ponytail {
     /// O `SKILL.md`, direto ou pelo plugin; `None` quando não está instalada.
     skill: Option<PathBuf>,
+    /// Se o OpenCode tem o plugin; `None` sem o `opencode` no PATH.
+    opencode: Option<bool>,
 }
 
 impl Ponytail {
     /// Procura a skill em `~/.claude/skills/ponytail` ou, instalada como
-    /// plugin do Claude Code, pelo `installPath` dele.
+    /// plugin do Claude Code, pelo `installPath` dele; e, com o `opencode` no
+    /// PATH, o plugin dele.
     pub fn detect() -> Self {
-        let skill = dirs::home_dir().and_then(|home| Self::find(&home));
-        Self { skill }
+        let home = dirs::home_dir();
+        let skill = home.as_deref().and_then(Self::find);
+        let opencode =
+            find_program("opencode").map(|_| home.as_deref().is_some_and(Self::opencode_plugin));
+        Self { skill, opencode }
+    }
+
+    /// Se o `opencode.json` global cita o plugin (o `opencode plugin add`
+    /// grava o nome do pacote na lista `plugins`).
+    // shortcut: procura o nome no texto, sem ler o JSONC; troque por um parser se der falso positivo.
+    fn opencode_plugin(home: &Path) -> bool {
+        std::fs::read_to_string(home.join(".config/opencode/opencode.json"))
+            .is_ok_and(|text| text.contains(OPENCODE_PLUGIN))
     }
 
     /// A skill em `home/.claude/skills/ponytail`, ou a de um plugin.
@@ -81,9 +104,10 @@ impl Extension for Ponytail {
     }
 
     fn status(&self) -> Status {
-        match self.skill {
-            Some(_) => Status::Installed { version: None },
-            None => Status::Missing,
+        // O OpenCode sem o plugin conta como falta, para o "c instala" cobrir ele.
+        match (&self.skill, self.opencode) {
+            (_, Some(false)) | (None, None) => Status::Missing,
+            _ => Status::Installed { version: None },
         }
     }
 
@@ -93,12 +117,15 @@ impl Extension for Ponytail {
         Ok(Contribution::default())
     }
 
-    /// Como plugin do Claude Code, do jeito que o README dela recomenda.
+    /// Como plugin do Claude Code e do OpenCode, do jeito que o README dela
+    /// recomenda, em cada um que estiver instalado.
     fn setup(&self) -> Option<String> {
-        Some(
-            "claude plugin marketplace add DietrichGebert/ponytail\nclaude plugin install ponytail@ponytail"
-                .to_string(),
-        )
+        let script = if cfg!(windows) {
+            "if (Get-Command claude -ErrorAction SilentlyContinue) { claude plugin marketplace add DietrichGebert/ponytail; claude plugin install ponytail@ponytail }\nif (Get-Command opencode -ErrorAction SilentlyContinue) { opencode plugin add '@dietrichgebert/ponytail' }"
+        } else {
+            "if command -v claude >/dev/null 2>&1; then claude plugin marketplace add DietrichGebert/ponytail; claude plugin install ponytail@ponytail; fi\nif command -v opencode >/dev/null 2>&1; then opencode plugin add @dietrichgebert/ponytail; fi"
+        };
+        Some(script.to_string())
     }
 }
 
@@ -112,13 +139,47 @@ mod tests {
     fn status_follows_the_skill_file_and_has_no_contribution() {
         let installed = Ponytail {
             skill: Some(PathBuf::from("/home/eu/.claude/skills/ponytail/SKILL.md")),
+            opencode: None,
         };
         assert_eq!(installed.status(), Status::Installed { version: None });
         assert_eq!(installed.contribution(), Ok(Contribution::default()));
 
-        let missing = Ponytail { skill: None };
+        let missing = Ponytail {
+            skill: None,
+            opencode: None,
+        };
         assert_eq!(missing.status(), Status::Missing);
         assert!(missing.load_report().is_none());
+    }
+
+    #[test]
+    fn opencode_without_the_plugin_counts_as_missing() {
+        let without = Ponytail {
+            skill: Some(PathBuf::from("/home/eu/.claude/skills/ponytail/SKILL.md")),
+            opencode: Some(false),
+        };
+        assert_eq!(without.status(), Status::Missing);
+
+        let only_opencode = Ponytail {
+            skill: None,
+            opencode: Some(true),
+        };
+        assert_eq!(only_opencode.status(), Status::Installed { version: None });
+    }
+
+    #[test]
+    fn finds_the_opencode_plugin_in_the_global_config() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(!Ponytail::opencode_plugin(home.path()));
+
+        let config = home.path().join(".config/opencode");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(
+            config.join("opencode.json"),
+            r#"{"plugins": ["opencode-websearch", "@dietrichgebert/ponytail"]}"#,
+        )
+        .unwrap();
+        assert!(Ponytail::opencode_plugin(home.path()));
     }
 
     /// Um `~/.claude` com o plugin `ponytail@ponytail` habilitado e instalado

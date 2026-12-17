@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.102] - 2026-12-17
+
+### Corrigido
+
+- Extensões: o Ponytail não chegava ao OpenCode. O terra só instalava o plugin do Claude Code, que o OpenCode não lê, e mostrava a extensão como instalada. Agora o "c instala" também roda `opencode plugin add @dietrichgebert/ponytail` quando o `opencode` está no PATH (e o comando do Claude só quando o `claude` existe), e a extensão aparece como faltando enquanto o `~/.config/opencode/opencode.json` não tiver o plugin (#260).
+
 ## [0.14.100] - 2026-12-17
 
 ### Corrigido
