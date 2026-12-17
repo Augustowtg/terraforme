@@ -9,6 +9,7 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 ### Corrigido
 
 - Chat e bots do Teams com o OpenCode: a conversa nova não ficava ligada à sessão do ai-memory. O terra iniciava o `opencode run` sem `-s`, e o OpenCode 2, que roda no serviço em segundo plano, não informa o id ao `ai-memory run`: o run ficava sem `native_session_id` e o chat (`ses_...`) sem vínculo com o workstream (`terra-opencode-<bot>`). Agora a conversa nova já sai com um id gerado pelo terra no formato do OpenCode (`-s ses_...`, que o OpenCode cria), sem o `--fresh`, que o `ai-memory run` recusa junto com o `-s` (#258).
+- Extensões: o Ponytail não chegava ao OpenCode. O terra só instalava o plugin do Claude Code, que o OpenCode não lê, e mostrava a extensão como instalada. Agora o "c instala" também roda `opencode plugin add @dietrichgebert/ponytail` quando o `opencode` está no PATH (e o comando do Claude só quando o `claude` existe), e a extensão aparece como faltando enquanto o `~/.config/opencode/opencode.json` não tiver o plugin (#260).
 
 ## [0.14.100] - 2026-12-17
 
