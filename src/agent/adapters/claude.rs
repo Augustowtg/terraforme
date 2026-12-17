@@ -14,6 +14,7 @@ mod daily;
 mod interactive;
 pub(super) mod skills;
 mod stream;
+mod token;
 mod usage;
 
 use std::collections::HashMap;
@@ -200,6 +201,8 @@ impl ChatAdapter for ClaudeAdapter {
     fn interactive(&self, cwd: &Path, options: Interactive<'_>) -> Option<Command> {
         let bin = self.bin.as_ref()?;
         let dir = self.account_dir(options.account).ok()?;
+        // O interativo fica aberto horas: ele mesmo renova o token, que sai
+        // daqui com 1 h ou mais de validade.
         refresh_login(bin, dir.as_deref());
         let mut cmd = match options.extensions {
             Some(extensions) => launch(
@@ -589,7 +592,6 @@ fn default_json(home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(".claude.json"))
 }
 
-/// A pasta que o `claude` usa sem conta escolhida.
 /// O `claude auth status` da conta, que renova o token vencido.
 fn refresh_command(claude: &Path, account_dir: Option<&Path>) -> Command {
     let mut cmd = command(claude);
@@ -600,17 +602,25 @@ fn refresh_command(claude: &Path, account_dir: Option<&Path>) -> Command {
     cmd
 }
 
-/// Renova o token vencido da conta antes de abrir o `claude`, um processo
-/// por vez (veja [`usage::refresh_if_expired`]).
-fn refresh_login(claude: &Path, account_dir: Option<&Path>) {
+/// Renova o token da conta antes de abrir o `claude`, um processo por vez, e
+/// o devolve (veja [`token::fresh`]).
+fn refresh_login(claude: &Path, account_dir: Option<&Path>) -> Option<String> {
     let dir = account_dir
         .map(Path::to_path_buf)
-        .or_else(default_config_dir);
-    if let Some(dir) = dir {
-        usage::refresh_if_expired(&dir, refresh_command(claude, account_dir));
+        .or_else(default_config_dir)?;
+    token::fresh(&dir, refresh_command(claude, account_dir))
+}
+
+/// O `claude` de um turno (ou do catálogo) com o token da conta já renovado
+/// pelo terra: ele não renova nem regrava as credenciais, o que no Windows
+/// derrubava o login com vários `claude` abertos.
+fn with_login(cmd: &mut Command, claude: &Path, account_dir: Option<&Path>) {
+    if let Some(token) = refresh_login(claude, account_dir) {
+        cmd.env(token::ENV, token);
     }
 }
 
+/// A pasta que o `claude` usa sem conta escolhida.
 fn default_config_dir() -> Option<PathBuf> {
     env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -658,7 +668,6 @@ impl Run {
         request: Request<'_>,
         config_dir: Option<&Path>,
     ) -> Result<Run, String> {
-        refresh_login(claude, config_dir);
         let auto_allow = request.mode == PermissionMode::Yolo;
         let settings = hook_settings(&request.extensions.hooks);
         let mut cmd = launch(
@@ -700,6 +709,7 @@ impl Run {
         if let Some(dir) = config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
         }
+        with_login(&mut cmd, claude, config_dir);
         // Num grupo próprio, para o fim do turno levar junto o que os
         // lançadores abrem.
         own_group(&mut cmd);
@@ -848,7 +858,10 @@ pub const NAME: &str = "Claude";
 /// O `claude` do `PATH` para uma execução despachada pelo orquestrador, sem
 /// os lançadores das extensões; `None` sem ele.
 pub fn run_command() -> Option<Command> {
-    find_claude().map(|claude| command(&claude))
+    let claude = find_claude()?;
+    let mut cmd = command(&claude);
+    with_login(&mut cmd, &claude, None);
+    Some(cmd)
 }
 
 /// O Claude no `ai-memory run`.
@@ -1238,6 +1251,20 @@ echo '{"type":"result","subtype":"success","is_error":false,"usage":{"input_toke
             events.last(),
             Some(AgentEvent::Done { tokens: 10, .. })
         ));
+    }
+
+    #[test]
+    fn the_claude_of_a_turn_gets_the_account_token() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(token::CREDENTIALS),
+            r#"{"claudeAiOauth":{"accessToken":"tok","expiresAt":9999999999999}}"#,
+        )
+        .unwrap();
+        let mut cmd = Command::new("claude");
+        with_login(&mut cmd, Path::new("claude"), Some(dir.path()));
+        let env: Vec<_> = cmd.get_envs().collect();
+        assert!(env.contains(&(token::ENV.as_ref(), Some("tok".as_ref()))));
     }
 
     #[test]

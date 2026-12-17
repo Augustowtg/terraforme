@@ -33,7 +33,6 @@ pub fn load(bin: PathBuf, config_dir: Option<PathBuf>) -> Receiver<Result<Catalo
 }
 
 fn fetch(bin: PathBuf, config_dir: Option<PathBuf>) -> Result<Catalog, String> {
-    super::refresh_login(&bin, config_dir.as_deref());
     let mut cmd = command(&bin);
     cmd.args([
         "-p",
@@ -46,6 +45,7 @@ fn fetch(bin: PathBuf, config_dir: Option<PathBuf>) -> Result<Catalog, String> {
         "--settings",
         r#"{"disableAllHooks":true}"#,
     ]);
+    super::with_login(&mut cmd, &bin, config_dir.as_deref());
     if let Some(dir) = config_dir {
         cmd.env("CLAUDE_CONFIG_DIR", dir);
     }

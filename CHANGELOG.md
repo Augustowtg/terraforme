@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.100] - 2026-12-17
+
+### Corrigido
+
+- Windows: o login do Claude não cai mais com vários `claude` abertos pelo terra. Cada `claude` (chat, catálogo, bots do Teams, hub) renovava o próprio token quando faltavam 5 min, e a trava do terra só agia com 1 min. No Windows, gravar o token novo falha enquanto outro processo está com o `.credentials.json` aberto: o servidor já tinha trocado o refresh token, o novo se perdia e vinha "OAuth session expired and could not be refreshed". Agora só o terra renova o token, quando falta menos de 1 h, uma vez por conta, sob a trava dele e a do próprio Claude (`.oauth_refresh.lock`). A gravação tenta de novo se o Windows recusar a troca do arquivo. Os `claude` por turno recebem o token por `CLAUDE_CODE_OAUTH_TOKEN` e não renovam nem gravam as credenciais. Se a renovação do terra falhar (ex.: HTTP 429), ele não chama o endpoint de novo por 10 min, e perto de vencer fica o `claude auth status` de antes (#256).
+
 ## [0.14.98] - 2026-12-16
 
 ### Corrigido
