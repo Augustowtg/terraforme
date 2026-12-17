@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.101] - 2026-12-17
+
+### Corrigido
+
+- Chat e bots do Teams com o OpenCode: a conversa nova não ficava ligada à sessão do ai-memory. O terra iniciava o `opencode run` sem `-s`, e o OpenCode 2, que roda no serviço em segundo plano, não informa o id ao `ai-memory run`: o run ficava sem `native_session_id` e o chat (`ses_...`) sem vínculo com o workstream (`terra-opencode-<bot>`). Agora a conversa nova já sai com um id gerado pelo terra no formato do OpenCode (`-s ses_...`, que o OpenCode cria), sem o `--fresh`, que o `ai-memory run` recusa junto com o `-s` (#258).
+
 ## [0.14.100] - 2026-12-17
 
 ### Corrigido

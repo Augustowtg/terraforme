@@ -162,7 +162,7 @@ fn cli_args<'a>(
     mode: PermissionMode,
     session: Option<&'a str>,
     model: Option<&'a str>,
-    title: &'a str,
+    title: Option<&'a str>,
 ) -> Vec<&'a str> {
     let mut args = vec!["run", "--format", "json"];
     if mode == PermissionMode::Yolo {
@@ -171,11 +171,35 @@ fn cli_args<'a>(
     if let Some(model) = model {
         args.extend(["-m", model]);
     }
-    match session {
-        Some(id) => args.extend(["-s", id]),
-        None => args.extend(["--title", title]),
+    if let Some(id) = session {
+        args.extend(["-s", id]);
+    }
+    if let Some(title) = title {
+        args.extend(["--title", title]);
     }
     args
+}
+
+/// Um id de sessão no formato do OpenCode (`ses_` + 12 hex do tempo
+/// decrescente + 14 base62), para a conversa nova já nascer com ele: o
+/// `-s` cria a sessão que não existe, e é por ele que o `ai-memory run`
+/// liga o chat ao workstream. Sem o `-s`, o OpenCode 2 roda no serviço em
+/// segundo plano e o `ai-memory` nunca fica sabendo o id.
+fn new_session_id() -> String {
+    const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    // decrescente, como o OpenCode: a mais nova vem primeiro na lista
+    let time = !(ms << 12) & 0xffff_ffff_ffff;
+    let mut bytes = [0u8; 14];
+    let _ = getrandom::fill(&mut bytes);
+    let random: String = bytes
+        .iter()
+        .map(|b| BASE62[*b as usize % 62] as char)
+        .collect();
+    format!("ses_{time:012x}{random}")
 }
 
 /// O `opencode` de uma execução despachada (`None` sem ele no `PATH`), sem
@@ -190,7 +214,7 @@ pub fn run_command() -> Option<Command> {
 /// ninguém para aprovar), o modelo e o título. O prompt vai pela entrada, que
 /// o hub fecha em seguida.
 pub fn run_args(model: Option<&str>, title: &str) -> Vec<String> {
-    cli_args(PermissionMode::Yolo, None, model, title)
+    cli_args(PermissionMode::Yolo, None, model, Some(title))
         .into_iter()
         .map(str::to_string)
         .collect()
@@ -273,19 +297,26 @@ struct Run {
 
 impl Run {
     fn start(bin: &Path, request: Request<'_>) -> Result<Run, String> {
+        // A conversa nova já sai com o id (veja [`new_session_id`]); com o
+        // `-s`, o `ai-memory run` recusa o `--fresh`, então ela não é
+        // `fresh` para o lançador.
+        let new = request.session_id.is_none();
+        let session = request
+            .session_id
+            .map_or_else(new_session_id, str::to_string);
         let mut cmd = launch(
             bin,
             HARNESS,
             &without_headroom(request.extensions),
-            request.session_id.is_none(),
+            false,
             command,
         );
-        let title = title(request.prompt);
+        let title = new.then(|| title(request.prompt));
         cmd.args(cli_args(
             request.mode,
-            request.session_id,
+            Some(&session),
             request.model,
-            &title,
+            title.as_deref(),
         ));
         cmd.envs(request.extensions.env.iter().map(|(k, v)| (k, v)));
         cmd.env(NO_CLAUDE_SKILLS.0, NO_CLAUDE_SKILLS.1);
@@ -404,7 +435,7 @@ mod tests {
             PermissionMode::Plan,
             Some("ses_1"),
             Some("opencode/modelo"),
-            "t",
+            None,
         );
         assert_eq!(
             args,
@@ -420,8 +451,23 @@ mod tests {
         );
         assert!(!args.contains(&"--auto"));
 
-        let args = cli_args(PermissionMode::Yolo, None, None, "Oi");
+        let args = cli_args(PermissionMode::Yolo, None, None, Some("Oi"));
         assert_eq!(args, ["run", "--format", "json", "--auto", "--title", "Oi"]);
+
+        let args = cli_args(PermissionMode::Plan, Some("ses_2"), None, Some("Oi"));
+        assert_eq!(
+            args,
+            ["run", "--format", "json", "-s", "ses_2", "--title", "Oi"]
+        );
+    }
+
+    #[test]
+    fn a_new_chat_gets_an_opencode_session_id_up_front() {
+        let id = new_session_id();
+        assert!(id.starts_with("ses_"));
+        assert_eq!(id.len(), 4 + 12 + 14);
+        assert!(id[4..].chars().all(|c| c.is_ascii_alphanumeric()));
+        assert_ne!(id, new_session_id());
     }
 
     #[test]
