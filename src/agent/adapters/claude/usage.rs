@@ -4,31 +4,28 @@
 //! API (`/api/oauth/usage`), com o token OAuth da conta (o
 //! `.credentials.json` da pasta dela). Não chama o modelo nem gasta tokens.
 //!
-//! O token dura poucas horas e quem o renova é o `claude`: vencido, o terra
-//! roda `claude auth status` na pasta da conta, que o renova, antes de usar.
+//! O token dura poucas horas; perto de vencer, o terra o renova antes de usar
+//! (veja [`token::fresh`]).
 //!
 //! A chamada é feita pelo `curl`, com os headers pelo stdin para o token não
 //! aparecer na linha de comando (`ps`).
 
 use std::collections::HashMap;
-use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use super::token::{self, Credentials};
 use crate::agent::{Usage, UsageWindow};
 
 const URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const BETA: &str = "oauth-2025-04-20";
-const CREDENTIALS: &str = ".credentials.json";
-/// A trava da renovação do token, na pasta da conta.
-const REFRESH_LOCK: &str = ".terra-refresh.lock";
 /// Segundos até desistir da chamada.
 const TIMEOUT: &str = "10";
 
@@ -179,74 +176,12 @@ fn fetch(config_dir: &Path, refresh: Command) -> Result<Usage, Fetch> {
     }
 }
 
-/// O token e o plano da conta.
-struct Credentials {
-    token: String,
-    plan: Option<String>,
-    /// Quando o token vence, em ms desde 1970; `None` se não vence.
-    expires_at: Option<u64>,
-}
-
-impl Credentials {
-    /// Vencido ou vencendo no próximo minuto.
-    fn expired(&self) -> bool {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64);
-        self.expires_at.is_some_and(|at| at <= now + 60_000)
-    }
-}
-
-/// As credenciais, renovadas pelo `refresh` se o token venceu. Se a
-/// renovação falhar, fica o token velho, e o 401 explica.
+/// As credenciais, renovadas pelo terra se o token vence logo (ou pelo
+/// `refresh`, o `claude auth status`). Se a renovação falhar, fica o token
+/// velho, e o 401 explica.
 fn fresh_credentials(config_dir: &Path, refresh: Command) -> Result<Credentials, String> {
-    refresh_if_expired(config_dir, refresh);
-    read_credentials(config_dir)
-}
-
-/// Renova o token vencido da conta com o `refresh` (o `claude auth status`),
-/// um processo por vez. Dois `claude` renovando juntos (ex.: o consumo, o
-/// catálogo e o chat ao abrir o terra depois de reiniciar o PC) gastam o
-/// mesmo refresh token, e o servidor revoga o login. Quem espera a trava
-/// acha o token já renovado e não roda o `refresh`.
-pub fn refresh_if_expired(config_dir: &Path, mut refresh: Command) {
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(config_dir.join(REFRESH_LOCK));
-    // Sem a trava (pasta só de leitura), renova assim mesmo.
-    let _guard = lock.as_ref().map(|file| file.lock());
-    if read_credentials(config_dir).is_ok_and(|c| c.expired()) {
-        let _ = refresh
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-}
-
-fn read_credentials(config_dir: &Path) -> Result<Credentials, String> {
-    let path = config_dir.join(CREDENTIALS);
-    let json: Value = fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| {
-            format!(
-                "credenciais do Claude não encontradas em {}",
-                path.display()
-            )
-        })?;
-    let oauth = &json["claudeAiOauth"];
-    let token = oauth["accessToken"]
-        .as_str()
-        .filter(|t| !t.is_empty())
-        .ok_or("a conta não tem login do Claude (claude.ai)")?;
-    Ok(Credentials {
-        token: token.to_string(),
-        plan: oauth["subscriptionType"].as_str().map(capitalize),
-        expires_at: oauth["expiresAt"].as_u64(),
-    })
+    token::fresh(config_dir, refresh);
+    token::read(config_dir)
 }
 
 /// A resposta do endpoint. Os limites vêm em `limits` (o da sessão, o da
@@ -328,7 +263,7 @@ fn reset(value: &Value) -> Option<i64> {
 
 /// `seven_day_opus` vira `Seven day opus`.
 fn readable(key: &str) -> String {
-    capitalize(&key.replace('_', " "))
+    token::capitalize(&key.replace('_', " "))
 }
 
 /// O crédito extra (cobrado quando os limites do plano acabam): o gasto do
@@ -386,17 +321,10 @@ fn format_money(value: f64, currency: &str, places: i32) -> String {
     }
 }
 
-fn capitalize(s: &str) -> String {
-    let mut chars = s.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn parses_windows_skipping_null_ones() {
@@ -533,28 +461,28 @@ mod tests {
     #[test]
     fn reads_token_and_plan_from_credentials() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(read_credentials(dir.path()).is_err());
+        assert!(token::read(dir.path()).is_err());
         fs::write(
-            dir.path().join(CREDENTIALS),
+            dir.path().join(token::CREDENTIALS),
             r#"{"claudeAiOauth":{"accessToken":"tok","subscriptionType":"max"}}"#,
         )
         .unwrap();
-        let credentials = read_credentials(dir.path()).unwrap();
+        let credentials = token::read(dir.path()).unwrap();
         assert_eq!(credentials.token, "tok");
         assert_eq!(credentials.plan.as_deref(), Some("Max"));
-        assert!(!credentials.expired());
+        assert!(!credentials.expires_within(60_000));
     }
 
     #[test]
     fn renews_an_expired_token_before_the_call() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(CREDENTIALS);
+        let path = dir.path().join(token::CREDENTIALS);
         fs::write(
             &path,
             r#"{"claudeAiOauth":{"accessToken":"velho","expiresAt":1}}"#,
         )
         .unwrap();
-        assert!(read_credentials(dir.path()).unwrap().expired());
+        assert!(token::read(dir.path()).unwrap().expires_within(60_000));
         // O `claude auth status` de mentira grava um token que vence em 2286.
         let mut refresh = Command::new("sh");
         refresh.arg("-c").arg(format!(
@@ -563,39 +491,6 @@ mod tests {
         ));
         let credentials = fresh_credentials(dir.path(), refresh).unwrap();
         assert_eq!(credentials.token, "novo");
-        assert!(!credentials.expired());
-    }
-
-    #[test]
-    fn renews_the_expired_token_once_when_several_ask_together() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(CREDENTIALS);
-        fs::write(
-            &path,
-            r#"{"claudeAiOauth":{"accessToken":"velho","expiresAt":1}}"#,
-        )
-        .unwrap();
-        let runs = dir.path().join("runs");
-        // Cada renovação de mentira conta uma linha e demora, para as outras
-        // chegarem enquanto ela roda.
-        let script = format!(
-            r#"echo x >> '{}'; sleep 0.3; echo '{{"claudeAiOauth":{{"accessToken":"novo","expiresAt":9999999999999}}}}' > '{}'"#,
-            runs.display(),
-            path.display()
-        );
-        let threads: Vec<_> = (0..3)
-            .map(|_| {
-                let (dir, script) = (dir.path().to_path_buf(), script.clone());
-                thread::spawn(move || {
-                    let mut refresh = Command::new("sh");
-                    refresh.arg("-c").arg(script);
-                    refresh_if_expired(&dir, refresh);
-                })
-            })
-            .collect();
-        for thread in threads {
-            thread.join().unwrap();
-        }
-        assert_eq!(fs::read_to_string(runs).unwrap().lines().count(), 1);
+        assert!(!credentials.expires_within(60_000));
     }
 }
