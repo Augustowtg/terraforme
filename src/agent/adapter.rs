@@ -416,7 +416,7 @@ pub fn launch(
             }
             return true;
         }
-        let mut args = launcher.create_line(harness, &workstream);
+        let mut args = launcher.create_line(&bin.to_string_lossy(), harness, &workstream);
         let (mut timed_out, error) = run_create(&launcher.program, &args, &env);
         // Numa pasta sem projeto gravado, o `ai-memory run` sem terminal não
         // escolhe o projeto, nem com uma opção só: o terra a escolhe, e o
