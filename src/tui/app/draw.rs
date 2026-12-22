@@ -10,6 +10,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
 use super::{App, Focus, MAIN_CHAT_TITLE, SaveChoice, Tab};
 use crate::hub::client::{Monitor, Reporter};
+use crate::platform::host::Host;
 use crate::theme;
 use crate::tui::docs;
 use crate::tui::extensions;
@@ -24,7 +25,6 @@ const HELP_QUIT: &str = "Enter sair · Tab/Esc voltar às abas";
 const HELP_PROVIDER: &str = "Enter entrar no terminal · Tab trocar aba · Esc ir para Sair";
 const HELP_CHATS: &str = "Alt+N novo chat · Alt+←/→ trocar chat · Alt+W fechar chat";
 const HELP_NEW_CHAT: &str = "Alt+N novo chat";
-const HELP_TERM: &str = "Ctrl+Q voltar às abas";
 const HELP_CONFIRM: &str = "←/→ escolher · Enter confirmar · Esc cancelar";
 const CONFIRM_TITLE: &str = " Sair ";
 pub(super) const CONFIRM_TEXT: &str = "Deseja sair do terraforme?";
@@ -44,7 +44,9 @@ impl App {
         self.draw_nav(frame, nav);
         self.draw_content(frame, content);
         let help: Cow<'static, str> = match self.focus {
-            Focus::Tabs if self.captures_keys() => HELP_TERM.into(),
+            Focus::Tabs if self.captures_keys() => {
+                format!("{} voltar às abas", Host::current().leave_term()).into()
+            }
             Focus::Tabs if self.tab == Tab::Chat && self.uses_provider() => HELP_PROVIDER.into(),
             Focus::Tabs if self.tab == Tab::Chat && !self.chats.is_empty() => {
                 format!("{} · {HELP_CHATS}", self.current_chat().help()).into()
@@ -58,7 +60,7 @@ impl App {
             Focus::Tabs if self.tab == Tab::Extensoes => extensions::HELP.into(),
             Focus::Tabs if self.tab == Tab::Orquestrador => self.orchestrator_view.help().into(),
             Focus::Tabs if self.tab == Tab::Consumo => self.usage.help().into(),
-            Focus::Tabs if self.tab == Tab::Docs => docs::HELP.into(),
+            Focus::Tabs if self.tab == Tab::Docs => docs::help().into(),
             Focus::Tabs if self.tab == Tab::Atualizacao => update::HELP.into(),
             Focus::Tabs => HELP.into(),
             Focus::Quit => HELP_QUIT.into(),

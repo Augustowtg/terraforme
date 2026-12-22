@@ -113,18 +113,18 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `PageUp` / `PageDown`, roda do mouse | Rola o histórico do chat (a barra de rolagem aparece ao rolar e some 2 s depois) |
 | Arrastar no histórico / duplo clique numa mensagem | Seleciona o trecho ou a mensagem inteira e copia para a área de transferência |
 | `Insert` (escrevendo) | Alterna entre inserir e sobrescrever os caracteres à frente do cursor. Quando ligado, `● Insert` aparece na borda do input (assim como `● Caps` com o Caps Lock) |
-| `Shift+Enter` (escrevendo) | Pula uma linha. No GNOME Terminal e em outros que não diferenciam o `Shift+Enter`, use `\` + `Enter`, `Alt+Enter` ou `Ctrl+J` |
+| `Shift+Enter` (escrevendo) | Pula uma linha. No GNOME Terminal e em outros que não diferenciam o `Shift+Enter`, use `\` + `Enter`, `Alt+Enter` ou `Ctrl+J` (no Windows, o `Alt+Enter` liga a tela cheia e a ajuda mostra o `Shift+Enter`) |
 | `Esc` no modo INSERT | Volta ao modo NORMAL |
 | Mouse no input (aba Chat) | Clique posiciona o cursor; arrastar seleciona o texto (digitar substitui a seleção) |
 | `Shift+Tab` (aba Chat) | Alterna o modo de permissão: Agente → Yolo → Manual → Accept Edits → Plan Mode. Fora do padrão (Agente), aparece o badge `Modo: ...`; o de consumo aparece depois do primeiro token. No canto direito da mesma linha, embaixo do status, a **barra de contexto** mostra o tamanho do contexto da sessão (ex.: `45K / 150K (30%)`): verde, laranja a partir da metade do ponto de compactar e vermelho a partir de 75% dele; no ponto, ela mostra **Compacte a conversa**. A barra vem oculta: para vê-la, troque o Display na seção Contexto da aba Configurações. À esquerda dela, a **barra de consumo** mostra quanto resta da sessão de 5 horas do provedor e quando ela zera (ex.: `58% · reseta 15:00`): verde, laranja de 50% para baixo, vermelha de 25% para baixo e cinza ao chegar em 0%. Ela vem oculta; para vê-la, troque o Display na seção Consumo da aba Configurações. Ela é atualizada quando uma resposta do agente termina e fica salva no `terra.sqlite`; ao abrir o terra, vale a última |
 | `↑` / `↓` (aba Extensões) | Escolhem a extensão; `r` atualiza o relatório dela |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
 | `Alt+S` (aba Teams) | Para todos os bots |
-| `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai |
+| `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai (`Alt+Q` no terminal do VS Code, que fica com o `Ctrl+Q`) |
 | `Alt+N` (aba Terminal) | Abre um terminal novo |
 | `Alt+↑` / `Alt+↓` (aba Terminal) | Trocam de terminal |
 | `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` ou `Shift+Alt+↑/↓` rolam o documento |
-| `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo |
+| `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo. No terminal do VS Code, que fica com essas teclas, use `Alt+F` / `Alt+Shift+F` |
 | `e` / `n` (aba Docs) | `e` edita o `.md` escolhido e `n` cria um `.md` na pasta aberta (digite o nome e `Enter`; `Esc` cancela), no editor do terminal: `$VISUAL`/`$EDITOR` ou, sem eles, `nano` (`notepad` no Windows) |
 | Mouse (aba Docs) | A roda rola o documento; arrastar seleciona e copia o texto (o `Ctrl+C` copia a seleção em vez de sair); clique duplo copia o documento inteiro |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` instala a versão nova; `↑`/`↓` rolam as notas |
@@ -138,7 +138,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `←` / `→` | Alterna entre **Sim** (verde) e **Não** (vermelho) na confirmação |
 | `Enter` na confirmação | **Sim** sai; **Não** fecha a caixa |
 | Saindo de um workspace não salvo | Pergunta se salva: **Sim** (salva e sai), **Não** (sai) ou **Não (não perguntar novamente)** (sai e não pergunta mais neste workspace). `Esc` desiste de sair |
-| `Ctrl+C` | Sai direto, sem confirmação |
+| `Ctrl+C` | Sai direto, sem confirmação; com um trecho selecionado no Chat, no Teams ou na Docs, copia o trecho (onde o `Ctrl+Shift+C` é do terminal, como no VS Code e no GNOME Terminal) |
 
 ### Aba Teams
 
@@ -226,7 +226,7 @@ As configurações ficam em `~/.terraforme/workspace/<nome do workspace>/config.
 | Nova conta | `Enter` faz o login numa conta nova, como o `/new-login`; depois, ela aparece na Conta |
 | Modo inicial | Do provedor (o `defaultMode` do Claude), Agente, Yolo, Manual, Accept Edits ou Plan |
 | Modelo | Padrão ou um modelo do provedor (Opus, Sonnet, Haiku), enviado com `--model` |
-| Interface | **Agente Terraforme** (o chat e o input do terra, o padrão) ou **Original do provedor**: a aba Chat roda o `claude` interativo no workspace, dentro da tela do terra (abaixo da barra de abas, com o rodapé), aberto ao iniciar e com `Enter`, com a conta, o modelo, o esforço e o modo inicial das Configurações (o Yolo vira `bypassPermissions`). As teclas vão para o `claude` (inclusive `Tab`, `Esc` e `Ctrl+C`); `Ctrl+Q` volta às abas e `Enter` na aba Chat volta ao terminal. Trocar a Interface não fecha o `claude` se já foi enviada alguma mensagem: a sessão reaparece ao voltar |
+| Interface | **Agente Terraforme** (o chat e o input do terra, o padrão) ou **Original do provedor**: a aba Chat roda o `claude` interativo no workspace, dentro da tela do terra (abaixo da barra de abas, com o rodapé), aberto ao iniciar e com `Enter`, com a conta, o modelo, o esforço e o modo inicial das Configurações (o Yolo vira `bypassPermissions`). As teclas vão para o `claude` (inclusive `Tab`, `Esc` e `Ctrl+C`); `Ctrl+Q` (`Alt+Q` no VS Code) volta às abas e `Enter` na aba Chat volta ao terminal. Trocar a Interface não fecha o `claude` se já foi enviada alguma mensagem: a sessão reaparece ao voltar |
 
 Dentro da seção Agente, separada por uma linha, fica a seção **Contexto**, da barra de contexto do chat:
 

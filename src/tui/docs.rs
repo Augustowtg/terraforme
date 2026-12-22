@@ -18,9 +18,15 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
 use super::history::{Entry, History};
 use crate::platform::clipboard;
+use crate::platform::host::Host;
 use crate::theme;
 
-pub const HELP: &str = "↑/↓ escolher · Enter abrir · ← voltar · PgUp/PgDn ou Shift+Alt+↑/↓ rolar · Ctrl+F nomes · Ctrl+Shift+F texto · e editar · n novo · mouse seleciona · Tab aba · Esc Sair";
+pub fn help() -> String {
+    let (names, text) = Host::current().find();
+    format!(
+        "↑/↓ escolher · Enter abrir · ← voltar · PgUp/PgDn ou Shift+Alt+↑/↓ rolar · {names} nomes · {text} texto · e editar · n novo · mouse seleciona · Tab aba · Esc Sair"
+    )
+}
 /// A pasta da documentação, a partir do diretório do terra.
 const ROOT: &str = "docs";
 const SIDEBAR_WIDTH: u16 = 30;
@@ -286,10 +292,10 @@ impl DocsView {
             }
             return true;
         }
-        if ctrl && !alt && matches!(key.code, KeyCode::Char('f' | 'F')) {
+        // No VS Code, o Ctrl+F é dele: lá o Alt+F também procura.
+        if let Some(shift) = Host::current().is_find(&key) {
             // Muitos terminais não distinguem o Ctrl+Shift+F: um segundo
             // Ctrl+F troca de nome para texto.
-            let shift = key.modifiers.contains(KeyModifiers::SHIFT);
             let (query, by_name) = match self.search.take() {
                 Some(s) => (s.query, !s.content),
                 None => (String::new(), false),

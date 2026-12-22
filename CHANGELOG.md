@@ -4,6 +4,15 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.102] - 2026-12-22
+
+### Adicionado
+
+- Atalhos conforme o ambiente em que o terra foi aberto. O terra lê se está no terminal do VS Code (`TERM_PROGRAM=vscode`), no Windows ou no Linux, aceita ali uma tecla que chega e a barra de ajuda mostra essa tecla (#266):
+  - Windows: o `Alt+Enter` liga a tela cheia do Windows Terminal; a ajuda do input mostra o `Shift+Enter` para pular linha.
+  - VS Code: o `Ctrl+Q` é do editor; o `Alt+Q` sai do terminal (aba Terminal e a Interface "Original do provedor") e volta às abas. O `Ctrl+F`/`Ctrl+Shift+F` abrem a busca do VS Code; na aba Docs o `Alt+F`/`Alt+Shift+F` procuram pelo nome e pelo texto.
+  - VS Code e Linux: o `Ctrl+Shift+C` é do terminal; o `Ctrl+C` com um trecho selecionado já copiava no Chat e na Docs e agora copia também no Teams, em vez de fechar o terra.
+
 ## [0.14.101] - 2026-12-17
 
 ### Corrigido
