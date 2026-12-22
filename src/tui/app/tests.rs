@@ -750,3 +750,16 @@ fn terminal_tab_opens_a_terminal_in_the_list() {
     app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
     assert_eq!(app.terminals.names(), ["1", "2"]);
 }
+
+#[test]
+fn ctrl_c_sem_shift_copia_a_selecao_no_teams() {
+    let mut app = App::default();
+    app.tab = Tab::Teams;
+    let chat = app.teams.current_mut();
+    chat.handle_key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
+    for c in "ola".chars() {
+        chat.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+    }
+    chat.handle_key(KeyEvent::new(KeyCode::Home, KeyModifiers::SHIFT));
+    assert!(app.copy_ambient_selection());
+}

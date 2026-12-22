@@ -13,6 +13,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
 use super::term::Term;
+use crate::platform::host::Host;
 use crate::theme;
 
 pub const HELP: &str = "Enter entrar no terminal · Alt+N novo terminal · Alt+↑/↓ trocar terminal · roda do mouse ou \
@@ -186,12 +187,12 @@ impl Terminals {
         true
     }
 
-    /// Dentro do terminal: o `Ctrl+Q` sai, o `Shift+PgUp/PgDn` rola a
+    /// Dentro do terminal: o `Ctrl+Q` (`Alt+Q` no VS Code) sai, o `Shift+PgUp/PgDn` rola a
     /// saída e o resto vai ao shell.
     pub fn send_key(&mut self, key: KeyEvent) {
         let page = self.main_area().height.max(2) as isize - 1;
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        if Host::current().is_leave_term(&key) {
             self.focus = false;
         } else if let Some((_, term)) = self.list.get_mut(self.selected) {
             match key.code {

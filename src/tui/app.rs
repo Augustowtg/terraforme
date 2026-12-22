@@ -428,6 +428,7 @@ impl App {
         match self.tab {
             Tab::Chat => self.current_chat_mut().copy_ambient_selection(),
             Tab::Docs => self.docs.copy_selection(),
+            Tab::Teams => self.teams.current_mut().copy_ambient_selection(),
             _ => false,
         }
     }

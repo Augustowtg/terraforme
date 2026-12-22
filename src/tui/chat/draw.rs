@@ -11,6 +11,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Gauge, Paragraph};
 
 use super::{Chat, HEIGHT, SPINNER, compact_count};
 use crate::agent::{self, PermissionMode};
+use crate::platform::host::Host;
 use crate::theme::{self, Variant};
 use crate::tui::input::extensions::{self, mode_variant};
 use crate::tui::input::{self, InputMode};
@@ -23,9 +24,15 @@ pub(super) const HELP_NORMAL: &str =
 const HELP_VIEWER: &str = "PgUp/PgDn rolar · Tab trocar aba";
 const HELP_INTERRUPT: &str = "Enter/s interromper · Esc/n continuar";
 const HELP_RUNNING: &str = "Esc interromper · i escrever · Shift+Tab modo · PgUp/PgDn rolar";
-// O Shift+Enter só pula linha nos terminais com o protocolo do kitty; no
-// GNOME Terminal e no Ptyxis ele chega igual ao Enter. O Alt+Enter vale em todos.
-const HELP_INSERT: &str = "Enter enviar · Alt+Enter nova linha · Esc parar · @ arquivo · / comando";
+// O Shift+Enter só pula linha nos terminais com o protocolo do kitty e no
+// Windows; no GNOME Terminal e no Ptyxis ele chega igual ao Enter. O Alt+Enter
+// vale nos outros, menos no Windows, onde liga a tela cheia.
+fn help_insert() -> String {
+    format!(
+        "Enter enviar · {} nova linha · Esc parar · @ arquivo · / comando",
+        Host::current().newline()
+    )
+}
 const HELP_PICKER: &str = "↑/↓ escolher · Tab/Enter inserir · Esc fechar · digite para filtrar";
 pub(super) const HELP_MODEL: &str =
     "↑/↓ escolher · ←/→ esforço · Enter selecionar · Esc voltar/fechar";
@@ -60,7 +67,7 @@ impl Chat {
             _ if self.read_only => HELP_VIEWER,
             InputMode::Normal if self.run.is_some() => HELP_RUNNING,
             InputMode::Normal => HELP_NORMAL,
-            InputMode::Insert => HELP_INSERT,
+            InputMode::Insert => return Cow::Owned(help_insert()),
         })
     }
 

@@ -4,6 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Focus, SaveChoice, Tab};
+use crate::platform::host::Host;
 use crate::tui::config;
 
 impl App {
@@ -53,7 +54,7 @@ impl App {
             return false;
         }
         if self.captures_keys() {
-            if is_ctrl(&key, 'q') {
+            if Host::current().is_leave_term(&key) {
                 self.term_focus = false;
             } else if let Some(term) = &mut self.term {
                 term.send_key(key);
@@ -223,11 +224,4 @@ impl App {
             Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
         }
     }
-}
-
-fn is_ctrl(key: &KeyEvent, c: char) -> bool {
-    key.code == KeyCode::Char(c)
-        && key
-            .modifiers
-            .contains(crossterm::event::KeyModifiers::CONTROL)
 }
