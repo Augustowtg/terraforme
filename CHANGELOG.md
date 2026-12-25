@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.103] - 2026-12-24
+
+### Adicionado
+
+- Site de documentação no GitHub Pages (<https://augustowtg.github.io/terraforme/>), com visual retrô inspirado no Windows 98: área de trabalho com atalhos, janelas que arrastam, minimizam e maximizam, barra de tarefas e menu Iniciar. Cada documento (Leia-me, Novidades e os de `docs/`) abre numa janela com o sumário dos títulos à esquerda e botão de copiar nos blocos de código; a janela "Instalar o terra" traz os comandos de instalação. O conteúdo é o README, o CHANGELOG e os `.md` de `docs/` da `main`, publicados pelo workflow `pages.yml` a cada push (#268).
+
 ## [0.14.102] - 2026-12-22
 
 ### Adicionado
