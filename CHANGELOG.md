@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.104] - 2026-12-24
+
+### Alterado
+
+- Site de documentação: em vez de imitar a interface do Windows (área de trabalho, janelas, barra de tarefas e menu Iniciar), agora tem a estética dos sites do fim dos anos 90: cabeçalho azul, faixa de novidades que corre com a última versão do CHANGELOG, menu lateral cinza com os documentos e o sumário da página, texto em fonte serifada com links azuis sublinhados, tabelas com borda, blocos de código verdes no fundo preto e selos 88x31 no rodapé. A página "Instalar o terra" traz os comandos com o botão de copiar (#270).
+
 ## [0.14.103] - 2026-12-24
 
 ### Adicionado
