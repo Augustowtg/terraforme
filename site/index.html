@@ -9,41 +9,59 @@
   <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-  <main id="area" aria-label="Área de trabalho">
-    <ul id="icones" aria-label="Atalhos"></ul>
-    <div id="janelas"></div>
-  </main>
+  <a class="pular" href="#texto">Pular para o conteúdo</a>
 
-  <div id="menu-iniciar" class="elevado" hidden role="menu" aria-label="Menu Iniciar">
-    <div class="faixa"><span>terra</span><b>docs</b></div>
-    <ul id="menu-itens"></ul>
+  <header id="topo">
+    <a href="#leiame" class="marca">
+      <img src="icones/terra.svg" alt="" width="48" height="48">
+      <span>
+        <b>terra</b>
+        <small>a documentação oficial do terraforme-cli</small>
+      </span>
+    </a>
+  </header>
+
+  <div id="faixa" aria-live="off"><p id="novidade">Carregando as novidades...</p></div>
+
+  <div id="pagina">
+    <aside id="lateral">
+      <nav aria-label="Documentos">
+        <h2>Menu</h2>
+        <ul id="docs"></ul>
+      </nav>
+      <details id="sumario" open>
+        <summary>Nesta página</summary>
+        <ul id="secoes"></ul>
+      </details>
+      <nav aria-label="Links">
+        <h2>Links</h2>
+        <ul>
+          <li><a href="https://github.com/Augustowtg/terraforme" target="_blank" rel="noopener">Repositório</a></li>
+          <li><a href="https://github.com/Augustowtg/terraforme/releases" target="_blank" rel="noopener">Releases</a></li>
+          <li><a href="https://github.com/Augustowtg/terraforme/issues/new" target="_blank" rel="noopener">Abrir uma issue</a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main id="texto" tabindex="-1">
+      <p class="aguarde">Carregando...</p>
+    </main>
   </div>
 
-  <footer id="barra" class="elevado">
-    <button id="iniciar" class="botao" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-iniciar">
-      <img src="icones/terra.svg" alt="" width="16" height="16"><b>Iniciar</b>
-    </button>
-    <div id="tarefas" role="toolbar" aria-label="Janelas abertas"></div>
-    <div id="bandeja" class="afundado">
-      <a id="versao" href="https://github.com/Augustowtg/terraforme/releases/latest" target="_blank" rel="noopener" title="Última release"></a>
-      <time id="relogio"></time>
-    </div>
+  <footer id="rodape">
+    <hr>
+    <p>
+      <span id="versao">terra</span> &middot;
+      <a id="fonte" href="https://github.com/Augustowtg/terraforme/blob/main/README.md" target="_blank" rel="noopener">editar esta página no GitHub</a> &middot;
+      <a href="#topo">voltar ao topo</a>
+    </p>
+    <p class="selos">
+      <span class="selo s-rust"><b>FEITO COM</b>Rust</span>
+      <span class="selo s-term"><b>RODA NO</b>terminal</span>
+      <span class="selo s-html"><b>HTML</b>sem build</span>
+      <span class="selo s-nav"><b>VISTO EM</b>qualquer navegador</span>
+    </p>
   </footer>
-
-  <template id="tpl-janela">
-    <section class="janela elevado" role="dialog">
-      <header class="titulo">
-        <img class="titulo-icone" alt="" width="16" height="16">
-        <h2 class="titulo-texto"></h2>
-        <div class="titulo-botoes">
-          <button class="botao b-min" aria-label="Minimizar" title="Minimizar"><span class="g-min"></span></button>
-          <button class="botao b-max" aria-label="Maximizar" title="Maximizar"><span class="g-max"></span></button>
-          <button class="botao b-fechar" aria-label="Fechar" title="Fechar"><span class="g-fechar"></span></button>
-        </div>
-      </header>
-      <div class="corpo"></div>
-    </section>
-  </template>
 
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"
           integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi"
