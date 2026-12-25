@@ -2,6 +2,8 @@
 
 CLI multiplataforma (Linux e Windows) para salvar e alternar entre diretórios de trabalho pelo terminal, com interface ratatui no tema Catppuccin Mocha.
 
+Documentação também no site: <https://augustowtg.github.io/terraforme/>.
+
 O binário se chama `terra`. O dia a dia é feito pelo comando `terra`, uma função de shell instalada junto com ele.
 
 ## Instalação
