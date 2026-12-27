@@ -1,7 +1,8 @@
 //! A aba Atualização: aparece ao lado do Chat quando a última release do
-//! GitHub é mais nova que o terra. Mostra as notas das versões
-//! novas (`↑/↓` e `PgUp/PgDn` rolam) e o `Enter` instala, pelo mesmo
-//! caminho do `terra upgrade`, fora da tela.
+//! GitHub é mais nova que o terra, que a instala sozinho em segundo plano.
+//! Mostra o andamento e as notas das versões novas (`↑/↓` e `PgUp/PgDn`
+//! rolam); se a instalação falha, o `Enter` tenta de novo pelo mesmo caminho
+//! do `terra upgrade`, fora da tela.
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -16,11 +17,20 @@ use crate::upgrade::{self, Update};
 
 pub const HELP: &str = "Enter instalar · ↑/↓ rolar · Tab trocar aba · Esc ir para Sair";
 
+/// O que a thread da verificação manda: a versão nova (ou nenhuma) e, se
+/// houver, como terminou a instalação em segundo plano.
+enum Event {
+    Found(Option<Update>),
+    Installed(Result<(), String>),
+}
+
 #[derive(Default)]
 pub struct UpdateView {
-    /// A verificação em andamento, numa thread.
-    checking: Option<Receiver<Option<Update>>>,
+    /// A verificação e a instalação em andamento, numa thread.
+    checking: Option<Receiver<Event>>,
     update: Option<Update>,
+    /// A instalação em segundo plano ainda não terminou.
+    installing: bool,
     scroll: u16,
     /// Pedido de instalar, para o loop rodar fora da tela.
     install: bool,
@@ -29,27 +39,40 @@ pub struct UpdateView {
 }
 
 impl UpdateView {
-    /// Procura uma versão nova numa thread; sem rede, a aba não aparece.
+    /// Procura uma versão nova numa thread e, se há, a instala ali mesmo;
+    /// sem rede, a aba não aparece. Nos testes não instala nada.
     pub fn check(&mut self) {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(upgrade::check().ok().flatten());
+            let update = upgrade::check().ok().flatten();
+            let found = update.is_some();
+            let _ = tx.send(Event::Found(update));
+            if found && !cfg!(test) {
+                let result = upgrade::install_background().map_err(|err| format!("{err:#}"));
+                let _ = tx.send(Event::Installed(result));
+            }
         });
         self.checking = Some(rx);
     }
 
-    /// Recebe o resultado da verificação.
+    /// Recebe o resultado da verificação e o da instalação.
     pub fn tick(&mut self) {
-        let Some(rx) = &self.checking else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(update) => {
-                self.update = update;
-                self.checking = None;
+        while let Some(rx) = &self.checking {
+            match rx.try_recv() {
+                Ok(Event::Found(update)) => {
+                    self.installing = update.is_some();
+                    self.update = update;
+                }
+                Ok(Event::Installed(result)) => {
+                    self.installing = false;
+                    self.result = Some(result);
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.installing = false;
+                    self.checking = None;
+                }
+                Err(TryRecvError::Empty) => return,
             }
-            Err(TryRecvError::Disconnected) => self.checking = None,
-            Err(TryRecvError::Empty) => {}
         }
     }
 
@@ -70,8 +93,10 @@ impl UpdateView {
 
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         match key.code {
-            // Já instalada, o Enter não instala de novo.
-            KeyCode::Enter => self.install = !matches!(self.result, Some(Ok(()))),
+            // Instalando ou já instalada, o Enter não instala de novo.
+            KeyCode::Enter => {
+                self.install = !self.installing && !matches!(self.result, Some(Ok(())));
+            }
             KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
             KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
@@ -111,9 +136,14 @@ impl UpdateView {
                     ),
                     theme::muted(),
                 ),
-                Some(Err(err)) => {
-                    Line::styled(format!(" A instalação falhou: {err}"), theme::error())
-                }
+                Some(Err(err)) => Line::styled(
+                    format!(" A instalação falhou: {err}. Enter tenta de novo."),
+                    theme::error(),
+                ),
+                None if self.installing => Line::styled(
+                    format!(" Instalando a {} em segundo plano...", update.version),
+                    theme::muted(),
+                ),
                 None => Line::styled(" Enter instala a versão nova.", theme::muted()),
             },
             Line::raw(""),
@@ -147,14 +177,34 @@ mod tests {
         };
         view.tick();
         assert!(!view.available());
-        tx.send(Some(Update {
+        tx.send(Event::Found(Some(Update {
             version: "9.9.9".into(),
             notes: String::new(),
-        }))
+        })))
         .unwrap();
         view.tick();
         assert!(view.available());
         assert_eq!(view.version(), Some("9.9.9"));
+    }
+
+    #[test]
+    fn com_versao_nova_o_terra_instala_sozinho() {
+        let (tx, rx) = mpsc::channel();
+        let mut view = UpdateView {
+            checking: Some(rx),
+            ..UpdateView::default()
+        };
+        tx.send(Event::Found(Some(Update {
+            version: "9.9.9".into(),
+            notes: String::new(),
+        })))
+        .unwrap();
+        view.tick();
+        assert!(view.installing);
+        tx.send(Event::Installed(Ok(()))).unwrap();
+        view.tick();
+        assert!(!view.installing);
+        assert_eq!(view.result, Some(Ok(())));
     }
 
     #[test]
