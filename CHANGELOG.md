@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.105] - 2026-12-26
+
+### Corrigido
+
+- O terra se atualiza sozinho: ao abrir com uma release mais nova publicada, ele instala a versão nova em segundo plano, sem precisar ir à aba Atualização e apertar Enter. A aba mostra o andamento e o resultado; depois, é só fechar e abrir o terra. Se a instalação falha, o `Enter` na aba tenta de novo (#272).
+
 ## [0.14.103] - 2026-12-24
 
 ### Adicionado

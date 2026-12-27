@@ -15,7 +15,7 @@
 
 use std::env;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
@@ -102,6 +102,38 @@ pub fn check() -> Result<Option<Update>> {
         notes: fetch_notes(&version),
         version,
     }))
+}
+
+/// Instala a última release em segundo plano, sem sair da tela: o instalador
+/// do GitHub com `-y`, sem entrada e com a saída guardada, que só aparece no
+/// erro (as últimas linhas).
+pub fn install_background() -> Result<()> {
+    let mut command = remote_command(&["-y".to_string()]);
+    command.stdin(Stdio::null());
+    // Sem console, o instalador não escreve na tela do terra.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let replaced = release_exe();
+    let output = command
+        .output()
+        .context("não foi possível rodar o instalador");
+    restore_exe(replaced);
+    let output = output?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: Vec<&str> = stderr.lines().rev().take(3).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        bail!(
+            "o instalador terminou com erro ({}): {}",
+            output.status,
+            tail.join(" ").trim()
+        );
+    }
+    Ok(())
 }
 
 fn is_newer(version: &str, current: &str) -> bool {
