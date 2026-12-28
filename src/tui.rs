@@ -113,15 +113,20 @@ fn leave_app_mode(enhanced: bool) -> Result<()> {
 }
 
 /// Roda o login do `/login` no terminal normal: o terra sai da tela, mostra
-/// o link e lê o código (veja [`login`]) e a tela volta no fim.
+/// o link e lê o código (veja [`login`]) e a tela volta no fim. Com `many`,
+/// se o login deu certo, pergunta se há outra conta: o `bool` é a resposta.
 fn run_login(
     terminal: &mut DefaultTerminal,
     login: Command,
     account: &str,
+    many: bool,
     enhanced: bool,
-) -> Result<std::result::Result<(), String>> {
+) -> Result<(std::result::Result<(), String>, bool)> {
     outside_screen(terminal, enhanced, || {
-        login::run(login, account, &mut std::io::stdin().lock(), &mut stdout())
+        let mut input = std::io::stdin().lock();
+        let result = login::run(login, account, &mut input, &mut stdout());
+        let another = many && result.is_ok() && login::ask_another(&mut input, &mut stdout());
+        (result, another)
     })
 }
 
@@ -232,9 +237,14 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
                     } else if app.handle_key(key) {
                         return Ok(());
                     }
-                    if let Some((login, account)) = app.take_login() {
-                        let result = run_login(terminal, login, &account, enhanced)?;
+                    while let Some((login, account)) = app.take_login() {
+                        let many = app.adds_many_accounts();
+                        let (result, another) =
+                            run_login(terminal, login, &account, many, enhanced)?;
                         app.login_finished(result);
+                        if another {
+                            app.add_another_account();
+                        }
                     }
                     if app.take_update_install() {
                         let result = outside_screen(terminal, enhanced, run_upgrade)?;

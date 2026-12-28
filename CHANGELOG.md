@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.109] - 2026-12-28
+
+### Adicionado
+
+- Config, seção Agente: a opção **Várias contas**, abaixo de **Nova conta**, adiciona mais de uma conta por vez. O `Enter` faz o login numa conta nova e, quando ele dá certo, pergunta se há outra: `Enter` continua, `n` termina. Um login cancelado ou com erro encerra, e as contas já adicionadas ficam (#280).
+
 ## [0.14.108] - 2026-12-28
 
 ### Corrigido

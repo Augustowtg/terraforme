@@ -43,6 +43,10 @@ impl App {
                 self.chat.start_new_login();
                 true
             }
+            config::Outcome::AddAccounts => {
+                self.chat.start_new_logins();
+                true
+            }
         }
     }
 

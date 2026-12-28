@@ -125,8 +125,9 @@ fn config_tab_changes_settings_and_tab_still_switches() {
         press(&mut app, KeyCode::Tab);
     }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
-    // Provedor, Conta e Nova conta são as primeiras; ↓↓↓ vai para o Modo
-    // inicial.
+    // Provedor, Conta, Nova conta e Várias contas são as primeiras; ↓↓↓↓ vai
+    // para o Modo inicial.
+    assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Down));
@@ -171,6 +172,7 @@ fn config_changes_are_saved_in_the_workspace_file() {
     app.tab = Tab::Config;
     key(&mut app, KeyCode::Down); // Conta
     key(&mut app, KeyCode::Down); // Nova conta
+    key(&mut app, KeyCode::Down); // Várias contas
     key(&mut app, KeyCode::Down); // Modo inicial
     key(&mut app, KeyCode::Right);
     let saved = AgentSettings::load_file(&config).expect("config.json gravado");

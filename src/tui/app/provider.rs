@@ -21,6 +21,17 @@ impl App {
         self.chat.take_login()
     }
 
+    /// O login que terminou é um dos de Várias contas: depois dele, o loop
+    /// pergunta se há outra.
+    pub fn adds_many_accounts(&self) -> bool {
+        self.chat.adds_many_accounts()
+    }
+
+    /// O usuário quer adicionar mais uma: começa o login da próxima.
+    pub fn add_another_account(&mut self) {
+        self.chat.start_new_logins();
+    }
+
     /// O `Enter` da aba Atualização, para o loop instalar fora da tela.
     pub fn take_update_install(&mut self) -> bool {
         self.update_view.take_install()

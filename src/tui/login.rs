@@ -58,6 +58,19 @@ pub fn run(
     result
 }
 
+/// Depois de adicionar uma conta, pergunta se há outra: `Enter` (ou `s`)
+/// continua; qualquer outra resposta termina.
+pub fn ask_another(input: &mut impl BufRead, out: &mut impl Write) -> bool {
+    let _ = write!(
+        out,
+        "\nConta adicionada. Adicionar outra? (Enter continua, n termina): "
+    );
+    let _ = out.flush();
+    let mut answer = String::new();
+    input.read_line(&mut answer).unwrap_or(0) > 0
+        && matches!(answer.trim().to_lowercase().as_str(), "" | "s" | "sim")
+}
+
 struct Login<'a, W: Write> {
     child: Child,
     lines: Receiver<String>,
@@ -215,6 +228,19 @@ fn read_lines(pipe: impl Read + Send + 'static, tx: mpsc::Sender<String>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod another_tests {
+    use super::ask_another;
+
+    #[test]
+    fn enter_adds_another_account_and_n_stops() {
+        let ask = |input: &str| ask_another(&mut input.as_bytes(), &mut Vec::new());
+        assert!(ask("\n"));
+        assert!(!ask("n\n"));
+        assert!(!ask(""), "sem entrada, termina");
+    }
 }
 
 #[cfg(all(test, unix))]

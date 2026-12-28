@@ -78,6 +78,8 @@ pub struct Chat {
     pending_login: Option<Command>,
     /// O login pendente (ou em curso) é o de uma conta nova (`/new-login`).
     new_login: bool,
+    /// O login da conta nova é um dos de Várias contas, da Config.
+    many_logins: bool,
     /// A interface original do provedor com um comando que só existe nela
     /// (ex.: `/hooks`), para a tela principal rodar fora da tela.
     pending_original: Option<(Command, String)>,
@@ -201,6 +203,7 @@ impl Default for Chat {
             confirm_interrupt: false,
             pending_login: None,
             new_login: false,
+            many_logins: false,
             pending_original: None,
             open_usage: false,
             default_choice: None,

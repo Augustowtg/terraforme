@@ -492,6 +492,24 @@ fn new_login_adds_an_account_without_touching_the_chosen_one() {
 }
 
 #[test]
+fn many_logins_add_one_account_after_the_other() {
+    let (mut chat, _) = fake_chat(true, Vec::new());
+    for _ in 0..2 {
+        chat.start_new_logins();
+        let (login, _) = chat.take_login().expect("pede o login da próxima conta");
+        assert_eq!(login.get_program(), "fake-new-login");
+        assert!(
+            chat.adds_many_accounts(),
+            "depois dele, pergunta se há outra"
+        );
+        chat.finish_login(Ok(()));
+    }
+    // O /new-login continua adicionando uma só.
+    chat.start_new_login();
+    assert!(!chat.adds_many_accounts());
+}
+
+#[test]
 fn login_is_a_terra_command_that_runs_the_provider_login() {
     let (mut chat, _) = fake_chat(true, Vec::new());
     chat.tick();
