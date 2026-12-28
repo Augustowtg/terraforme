@@ -10,13 +10,13 @@
 //! `↑`/`↓` escolhem a configuração e `←`/`→` ou `Enter` trocam o valor (nas
 //! skills, passam de uma para outra, com os detalhes
 //! embaixo; nos Sub agentes, o `Enter` abre o menu do `/model`; na Nova
-//! conta, o `Enter` faz o login numa conta nova, como o `/new-login`); a
-//! tela principal salva e aplica a mudança. `Shift+Tab` alterna entre o
-//! Agente e as Extensões. Nas Extensões, a lista é paginada (como a dos
-//! modelos do `/model`, mas com páginas): `↑`/`↓` escolhem, `←`/`→` trocam
-//! de página, `Espaço` (ou `Enter`) liga ou desliga a extensão e o `c`
-//! instala e configura as marcadas que faltam. Embaixo delas, a versão do
-//! terra.
+//! conta, o `Enter` faz o login numa conta nova, como o `/new-login`, e em
+//! Várias contas, um login atrás do outro); a tela principal salva e aplica
+//! a mudança. `Shift+Tab` alterna entre o Agente e as Extensões. Nas
+//! Extensões, a lista é paginada (como a dos modelos do `/model`, mas com
+//! páginas): `↑`/`↓` escolhem, `←`/`→` trocam de página, `Espaço` (ou
+//! `Enter`) liga ou desliga a extensão e o `c` instala e configura as
+//! marcadas que faltam. Embaixo delas, a versão do terra.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
@@ -57,6 +57,7 @@ enum Field {
     Provider,
     Account,
     AddAccount,
+    AddAccounts,
     StartMode,
     Model,
     Interface,
@@ -80,10 +81,11 @@ enum Field {
     Skills,
 }
 
-const FIELDS: [Field; 21] = [
+const FIELDS: [Field; 22] = [
     Field::Provider,
     Field::Account,
     Field::AddAccount,
+    Field::AddAccounts,
     Field::StartMode,
     Field::Model,
     Field::Interface,
@@ -104,15 +106,15 @@ const FIELDS: [Field; 21] = [
     Field::Skills,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
-const CONTEXT_START: usize = 6;
+const CONTEXT_START: usize = 7;
 /// Onde começa a seção Consumo em [`FIELDS`].
-const USAGE_START: usize = 10;
+const USAGE_START: usize = 11;
 /// Onde começa a seção Sub agentes em [`FIELDS`].
-const SUBAGENTS_START: usize = 12;
+const SUBAGENTS_START: usize = 13;
 /// Onde começa a seção Teams em [`FIELDS`].
-const TEAMS_START: usize = 14;
+const TEAMS_START: usize = 15;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 20;
+const SKILLS_START: usize = 21;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), contas e modelos (e o catálogo, para o menu do `/model`), e
@@ -176,6 +178,8 @@ pub enum Outcome {
     ExtensionsChanged,
     /// Pediu para adicionar uma conta ao provedor (o `/new-login`).
     AddAccount,
+    /// Pediu para adicionar várias contas, um login atrás do outro.
+    AddAccounts,
     /// Pediu para instalar e configurar as extensões marcadas que faltam.
     SetupExtensions,
 }
@@ -290,11 +294,16 @@ impl ConfigView {
             self.team_bot = cycle(self.team_bot, teams::BOTS.len(), step);
             return Outcome::Moved;
         }
-        if FIELDS[self.focus] == Field::AddAccount && changes {
+        let add = match FIELDS[self.focus] {
+            Field::AddAccount => Some(Outcome::AddAccount),
+            Field::AddAccounts => Some(Outcome::AddAccounts),
+            _ => None,
+        };
+        if let Some(add) = add.filter(|_| changes) {
             // Só o Enter (ou →) faz o login; o ← não faz nada.
             let adds = !matches!(key.code, KeyCode::Left | KeyCode::Char('h'));
             return if adds && can_add_account(choices) {
-                Outcome::AddAccount
+                add
             } else {
                 Outcome::Moved
             };
@@ -620,6 +629,7 @@ fn field_label(field: Field) -> &'static str {
         Field::Provider => "Provedor",
         Field::Account => "Conta",
         Field::AddAccount => "Nova conta",
+        Field::AddAccounts => "Várias contas",
         Field::StartMode => "Modo inicial",
         Field::Model => "Modelo",
         Field::SubagentProvider => "Provedor",
@@ -667,6 +677,12 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
             ),
         Field::AddAccount => if can_add_account(choices) {
             "+ Adicionar conta (Enter)"
+        } else {
+            "Este provedor não tem outras contas"
+        }
+        .to_string(),
+        Field::AddAccounts => if can_add_account(choices) {
+            "+ Adicionar várias (Enter)"
         } else {
             "Este provedor não tem outras contas"
         }
@@ -902,7 +918,7 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
                 .unwrap_or(0);
             settings.account = options[cycle(i, options.len(), step)].clone();
         }
-        Field::AddAccount => {}
+        Field::AddAccount | Field::AddAccounts => {}
         Field::StartMode => {
             let all = StartMode::ALL;
             let i = all
@@ -1348,6 +1364,12 @@ mod tests {
             Outcome::Moved,
             "o ← não faz login"
         );
+        // Embaixo, a opção de adicionar várias.
+        press(&mut view, &mut settings, KeyCode::Down);
+        assert_eq!(
+            press(&mut view, &mut settings, KeyCode::Enter),
+            Outcome::AddAccounts
+        );
         assert_eq!(settings, AgentSettings::default(), "nada mudou");
 
         // Sem contas no provedor, não há o que adicionar.
@@ -1380,7 +1402,9 @@ mod tests {
     fn arrows_change_start_mode_and_model() {
         let mut view = ConfigView::default();
         let mut settings = AgentSettings::default();
-        // Pula o Provedor, a Conta e a Nova conta, as primeiras configurações.
+        // Pula o Provedor, a Conta, a Nova conta e as Várias contas, as
+        // primeiras configurações.
+        press(&mut view, &mut settings, KeyCode::Down);
         press(&mut view, &mut settings, KeyCode::Down);
         press(&mut view, &mut settings, KeyCode::Down);
         assert_eq!(
@@ -1500,7 +1524,7 @@ mod tests {
                 &choices,
             )
         };
-        for _ in 0..13 {
+        for _ in 0..14 {
             press(&mut view, &mut settings, KeyCode::Down);
         }
         assert_eq!(FIELDS[view.focus], Field::SubagentModel);
@@ -1561,7 +1585,7 @@ mod tests {
             teams: Default::default(),
             auto_answer: None,
         };
-        let mut terminal = Terminal::new(TestBackend::new(60, 32)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(60, 33)).unwrap();
         terminal
             .draw(|frame| {
                 let extensions = ExtensionSettings::default();
@@ -1580,38 +1604,39 @@ mod tests {
         assert_eq!(row(2), " ▌ Provedor          ‹ Claude · disponível ›");
         assert_eq!(row(3), "   Conta               Default · eu@gmail.com");
         assert_eq!(row(4), "   Nova conta          + Adicionar conta (Enter)");
-        assert_eq!(row(5), "   Modo inicial        Do provedor");
-        assert_eq!(row(6), "   Modelo              HAIKU");
-        assert_eq!(row(7), "   Interface           Original do provedor");
+        assert_eq!(row(5), "   Várias contas       + Adicionar várias (Enter)");
+        assert_eq!(row(6), "   Modo inicial        Do provedor");
+        assert_eq!(row(7), "   Modelo              HAIKU");
+        assert_eq!(row(8), "   Interface           Original do provedor");
         assert_eq!(buffer[(3, 2)].bg, theme::focused().bg.unwrap());
         // A linha que separa o Contexto vai até onde vai a seção.
-        assert!(row(8).starts_with("  ─"));
-        assert_eq!(row(8).chars().count(), row(4).chars().count());
-        assert_eq!(row(9), "  Contexto");
-        assert_eq!(row(10), "   Display             Oculto");
-        assert_eq!(row(11), "   Auto compactação    Não");
-        assert_eq!(row(12), "   Limite de tokens    200K");
-        assert_eq!(row(13), "   Compactar em        75% · 150K tokens");
-        assert!(row(14).starts_with("  ─"));
-        assert_eq!(row(15), "  Consumo");
-        assert_eq!(row(16), "   Display             Oculto");
-        assert_eq!(row(17), "   Consumo geral       Visível");
+        assert!(row(9).starts_with("  ─"));
+        assert_eq!(row(9).chars().count(), row(5).chars().count());
+        assert_eq!(row(10), "  Contexto");
+        assert_eq!(row(11), "   Display             Oculto");
+        assert_eq!(row(12), "   Auto compactação    Não");
+        assert_eq!(row(13), "   Limite de tokens    200K");
+        assert_eq!(row(14), "   Compactar em        75% · 150K tokens");
+        assert!(row(15).starts_with("  ─"));
+        assert_eq!(row(16), "  Consumo");
+        assert_eq!(row(17), "   Display             Oculto");
+        assert_eq!(row(18), "   Consumo geral       Visível");
         // Os Sub agentes, abaixo do Consumo, e as Skills, separadas.
-        assert!(row(18).starts_with("  ─"));
-        assert_eq!(row(19), "  Sub agentes");
-        assert_eq!(row(20), "   Provedor            Claude");
-        assert_eq!(row(21), "   Modelo              Padrão");
+        assert!(row(19).starts_with("  ─"));
+        assert_eq!(row(20), "  Sub agentes");
+        assert_eq!(row(21), "   Provedor            Claude");
+        assert_eq!(row(22), "   Modelo              Padrão");
         // O Teams, com o bot em foco e o provedor e o modelo dele.
-        assert!(row(22).starts_with("  ─"));
-        assert_eq!(row(23), "  Teams");
-        assert_eq!(row(24), "   Bot                 Diretor");
-        assert_eq!(row(25), "   Ativo               Sim");
-        assert_eq!(row(26), "   Provedor            Do chat");
-        assert_eq!(row(27), "   Modelo              sonnet");
-        assert_eq!(row(28), "   Analista responde   5 min");
-        assert_eq!(row(29), "   Aba Docs            Sim");
-        assert_eq!(row(30), "");
-        assert_eq!(row(31), "  Skills");
+        assert!(row(23).starts_with("  ─"));
+        assert_eq!(row(24), "  Teams");
+        assert_eq!(row(25), "   Bot                 Diretor");
+        assert_eq!(row(26), "   Ativo               Sim");
+        assert_eq!(row(27), "   Provedor            Do chat");
+        assert_eq!(row(28), "   Modelo              sonnet");
+        assert_eq!(row(29), "   Analista responde   5 min");
+        assert_eq!(row(30), "   Aba Docs            Sim");
+        assert_eq!(row(31), "");
+        assert_eq!(row(32), "  Skills");
     }
 
     #[test]

@@ -143,6 +143,7 @@ impl Chat {
     /// O `/new-login`: pede à tela principal para rodar o login do provedor
     /// numa conta nova, que depois aparece nas Configurações.
     pub fn start_new_login(&mut self) {
+        self.many_logins = false;
         match self
             .available_adapter()
             .and_then(|adapter| adapter.new_login())
@@ -155,6 +156,18 @@ impl Chat {
                 "Este provedor não adiciona contas pelo terra.".to_string(),
             )),
         }
+    }
+
+    /// O Várias contas da Config: como o `/new-login`, mas depois de cada
+    /// login a tela principal pergunta se há outra conta.
+    pub fn start_new_logins(&mut self) {
+        self.start_new_login();
+        self.many_logins = true;
+    }
+
+    /// O login pendente (ou em curso) é um dos de Várias contas.
+    pub fn adds_many_accounts(&self) -> bool {
+        self.new_login && self.many_logins
     }
 
     #[cfg(test)]
