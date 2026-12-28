@@ -17,6 +17,7 @@ mod keys;
 mod limit_sweep;
 mod provider;
 mod settings;
+mod team_models;
 #[cfg(test)]
 mod tests;
 
@@ -206,6 +207,8 @@ pub struct App {
     /// Os tokens que as respostas automáticas gastaram.
     auto_tokens: u64,
     settings: AgentSettings,
+    /// Os modelos dos provedores dos bots da seção Teams da Config.
+    team_models: team_models::TeamModels,
     /// As extensões conhecidas (estratégias), já detectadas.
     registry: Registry,
     /// As extensões ativas na conta do agente (e as de usar sempre).
@@ -468,6 +471,10 @@ impl App {
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
         self.docs.tick();
+        if self.tab == Tab::Config {
+            let provider = self.team_provider().map(str::to_string);
+            self.team_models.tick(provider.as_deref());
+        }
         if self.tab == Tab::Docs {
             self.docs.open();
         }

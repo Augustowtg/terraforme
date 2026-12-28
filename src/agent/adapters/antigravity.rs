@@ -126,7 +126,7 @@ impl AntigravityAdapter {
             .zip(effort)
             .is_some_and(|(levels, effort)| levels.iter().any(|level| level == effort));
         Some(match effort {
-            Some(effort) if supported => format!("{model}-{effort}"),
+            Some(effort) if supported => with_level(model, effort),
             _ => model.to_string(),
         })
     }
@@ -274,6 +274,10 @@ impl ChatAdapter for AntigravityAdapter {
             .unwrap_or_else(|| id.to_string())
     }
 
+    fn model_with_effort(&self, id: &str, effort: &str) -> Option<String> {
+        Some(with_level(id, effort))
+    }
+
     fn start(&self, request: Request<'_>) -> Result<Box<dyn Session>, String> {
         let bin = self.bin.as_ref().ok_or(NOT_FOUND)?;
         let overlay = self.overlay(request.extensions)?;
@@ -299,6 +303,11 @@ impl AntigravityAdapter {
             .unwrap_or_default();
         Overlay::create(extensions, &user)
     }
+}
+
+/// O id de um nível de um modelo agrupado (ver [`catalog`]).
+fn with_level(model: &str, effort: &str) -> String {
+    format!("{model}-{effort}")
 }
 
 /// O gancho da mensagem: leva os pedidos ao usuário, no Manual e no Accept

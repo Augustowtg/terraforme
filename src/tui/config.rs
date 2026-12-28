@@ -132,6 +132,9 @@ pub struct Choices {
     /// provedor dele.
     pub team_bot: usize,
     pub team_models: Vec<ModelOption>,
+    /// Os modelos do bot ainda estão carregando, ou não deu para lê-los.
+    pub team_loading: bool,
+    pub team_failed: bool,
     pub catalog: Option<Catalog>,
     pub context_window: u64,
     pub extensions: Vec<ExtensionOption>,
@@ -746,7 +749,14 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
                 .model
                 .filter(|_| claude.is_some_and(|p| p == "claude"))
                 .map(str::to_string);
-            model_label(&bot.model.or(default), &choices.team_models)
+            let label = model_label(&bot.model.or(default), &choices.team_models);
+            if choices.team_loading {
+                format!("{label} · carregando os modelos…")
+            } else if choices.team_failed {
+                format!("{label} · sem a lista de modelos (entrou na conta?)")
+            } else {
+                label
+            }
         }
     }
 }
@@ -835,6 +845,8 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             // O modelo é um id do provedor anterior.
             bot.model = None;
         }
+        // Sem a lista, trocar só apagaria o modelo salvo.
+        Field::TeamModel if choices.team_loading => {}
         Field::TeamModel => {
             let id = teams::BOTS[choices.team_bot].id;
             let bot = settings
@@ -1008,6 +1020,8 @@ mod tests {
             subagent_models: Vec::new(),
             team_bot: 0,
             team_models: Vec::new(),
+            team_loading: false,
+            team_failed: false,
             providers: vec![
                 ProviderOption {
                     id: "claude".into(),

@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.107] - 2026-12-28
+
+### Adicionado
+
+- Config, seção Teams: um bot com o Antigravity (`agy`) agora escolhe o modelo. O campo **Modelo** só oferecia "Padrão"; agora lista os modelos do `agy models`, com cada nível de raciocínio (ex.: Low, Medium, High) como uma opção. A lista é lida em segundo plano, e o campo avisa enquanto ela carrega ou quando não deu para lê-la (ex.: sem login no `agy`). Vale também para os outros provedores diferentes do provedor do chat, como o OpenCode (#276).
+
 ## [0.14.106] - 2026-12-28
 
 ### Corrigido
