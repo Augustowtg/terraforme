@@ -614,6 +614,26 @@ fn model_menu_chooses_model_and_effort_for_this_conversation() {
 }
 
 #[test]
+fn model_menu_shows_models_released_after_terra_opened() {
+    let (mut chat, _) = fake_chat(true, Vec::new());
+    chat.tick();
+    // A lista de quando o terra abriu, ainda sem o opus.
+    chat.catalog.as_mut().unwrap().models.remove(0);
+    press(&mut chat, KeyCode::Char('i'));
+    type_text(&mut chat, "/model");
+    press(&mut chat, KeyCode::Enter);
+    press(&mut chat, KeyCode::Down); // haiku
+    chat.tick(); // chega a lista nova, com o opus antes do haiku
+    assert_eq!(chat.model_options().len(), 2);
+    press(&mut chat, KeyCode::Enter);
+    assert_eq!(
+        chat.session_model.as_deref(),
+        Some("haiku"),
+        "o foco fica no mesmo modelo"
+    );
+}
+
+#[test]
 fn model_menu_default_saves_a_new_default() {
     let (mut chat, _) = chat_with_model_menu();
     press(&mut chat, KeyCode::Enter); // Default -> menu do default, no opus

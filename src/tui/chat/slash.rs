@@ -29,6 +29,7 @@ impl Chat {
                 let mut menu = ModelMenu::new(default, effort);
                 menu.sync(self.catalog.as_ref());
                 self.model_menu = Some(menu);
+                self.refresh_catalog();
             }
             // A pergunta vai junto: `/btw <pergunta>` (veja `send`).
             "btw" => self

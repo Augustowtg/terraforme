@@ -128,7 +128,10 @@ impl App {
         }
         match (self.focus, key.code) {
             (Focus::Tabs, KeyCode::Tab) => {
-                self.tab = self.tab.next(self.update_view.available(), self.docs_on())
+                self.tab = self.tab.next(self.update_view.available(), self.docs_on());
+                if self.tab == Tab::Config {
+                    self.chat.refresh_catalog();
+                }
             }
             (Focus::Tabs, KeyCode::Esc) => self.focus = Focus::Quit,
             (Focus::Quit, KeyCode::Enter) => self.focus = Focus::Confirm(true),

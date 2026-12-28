@@ -20,6 +20,16 @@ impl Chat {
         self.input.set_commands((!loading).then(Vec::new));
     }
 
+    /// Relê o catálogo em segundo plano, com o atual na tela enquanto o novo
+    /// não chega: o provedor pode ter modelos novos desde que o terra abriu.
+    pub fn refresh_catalog(&mut self) {
+        if self.catalog_loading.is_none() {
+            self.catalog_loading = self
+                .available_adapter()
+                .and_then(|adapter| adapter.load_catalog(self.account.as_deref()));
+        }
+    }
+
     /// Recebe o catálogo, quando ele chega.
     pub(super) fn poll_catalog(&mut self) {
         let Some(loading) = &self.catalog_loading else {
@@ -28,6 +38,11 @@ impl Chat {
         let catalog = match loading.try_recv() {
             Err(TryRecvError::Empty) => return,
             Ok(Ok(catalog)) => catalog,
+            // A releitura falhou: fica o catálogo que já estava.
+            _ if self.catalog.is_some() => {
+                self.catalog_loading = None;
+                return;
+            }
             // Sem o catálogo, a lista fica vazia (o chat continua funcionando).
             Ok(Err(_)) | Err(TryRecvError::Disconnected) => Catalog::default(),
         };

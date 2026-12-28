@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.106] - 2026-12-28
+
+### Corrigido
+
+- Modelos novos (ex.: o Opus 5.6) não apareciam num terra já aberto: a lista de modelos do agente era lida uma vez, ao abrir. Agora o `/model` e a aba Config a releem em segundo plano ao abrir, com a lista atual na tela enquanto a nova não chega e sem mudar o modelo em foco (#274).
+
 ## [0.14.105] - 2026-12-26
 
 ### Corrigido
