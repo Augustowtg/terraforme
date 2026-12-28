@@ -2,6 +2,7 @@
 //! aba Config e o modelo padrão escolhido no chat.
 
 use super::App;
+use super::team_models::{self, Models};
 use crate::agent::adapters;
 use crate::orchestrator::config::Config;
 use crate::orchestrator::edit::Editor;
@@ -71,6 +72,15 @@ impl App {
         }
     }
 
+    /// O provedor do bot da seção Teams em foco; `None` é o do chat.
+    pub(super) fn team_provider(&self) -> Option<&str> {
+        self.settings
+            .teams
+            .get(crate::tui::teams::BOTS[self.config_view.team_bot()].id)
+            .and_then(|b| b.provider.as_deref())
+            .filter(|id| Some(*id) != self.chat.provider_id())
+    }
+
     /// Opções da Config: contas do provedor, modelos do catálogo do chat e
     /// as extensões do registro.
     pub(super) fn choices(&self) -> config::Choices {
@@ -86,22 +96,24 @@ impl App {
             Vec::new()
         };
         // Os modelos do provedor do bot da seção Teams em foco.
-        let team_bot = self.config_view.team_bot();
-        let team_provider = self
-            .settings
-            .teams
-            .get(crate::tui::teams::BOTS[team_bot].id)
-            .and_then(|b| b.provider.as_deref())
-            .filter(|id| Some(*id) != self.chat.provider_id());
-        let team_models = match team_provider {
-            Some(id) => adapters::select(Some(id)).models(),
-            None => self.chat.model_options(),
+        let team = match self.team_provider() {
+            Some(id) => self.team_models.models(id),
+            None => Models {
+                options: self
+                    .chat
+                    .adapter()
+                    .map(|a| team_models::options(a, self.chat.catalog()))
+                    .unwrap_or_default(),
+                ..Models::default()
+            },
         };
         config::Choices {
             subagent_other,
             subagent_models,
-            team_bot,
-            team_models,
+            team_bot: self.config_view.team_bot(),
+            team_models: team.options,
+            team_loading: team.loading,
+            team_failed: team.failed,
             providers: self.providers.clone(),
             provider: self.chat.provider_id().map(str::to_string),
             accounts: self

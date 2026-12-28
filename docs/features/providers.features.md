@@ -85,6 +85,7 @@ Ainda não dá para trocar de provedor na tela. O botão do router mostra só `n
 | `command_route(name)` | Diz onde roda uma `/` que o terra não implementa | `CommandRoute::Agent` | `BILLING` → `Blocked`; comandos que só existem no modo interativo → `Original`; o resto → `Agent` (`:154`) |
 | `models()` | Apelidos de modelo na Config | vazio | `opus`, `sonnet`, `haiku` (`:239`) |
 | `model_label(id)` | Nome do modelo para a tela | o próprio `id` | `claude-opus-5-5` → `Opus - 5.5` (`display_model`, `:685`) |
+| `model_with_effort(id, effort)` | Id do modelo com o nível, onde o nível faz parte do id (as opções dos bots do Teams) | `None` | `None` (no Antigravity, `gemini-3.8-flash` + `low` → `gemini-3.8-flash-low`) |
 | `load_catalog(account)` | Carrega comandos e modelos em segundo plano (`Receiver<Result<Catalog>>`) | `None` | Manda o `initialize` do protocolo do Agent SDK, sem chamar a API (`catalog::load`, `:210`) |
 | `load_usage(account)` | Consumo da conta (aba Consumo) | `None` | Endpoint de uso do Claude (`usage::load`, `:217`) |
 | `load_daily(account, days)` | Tokens por dia e por hora | `None` | Lê os transcripts na pasta da conta (`daily::load`, `:226`) |

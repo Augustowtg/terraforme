@@ -157,6 +157,12 @@ impl ChatAdapter for Guarded {
         catch(|| self.inner.model_label(id)).unwrap_or_else(|_| id.to_string())
     }
 
+    fn model_with_effort(&self, id: &str, effort: &str) -> Option<String> {
+        catch(|| self.inner.model_with_effort(id, effort))
+            .ok()
+            .flatten()
+    }
+
     fn load_catalog(&self, account: Option<&str>) -> Option<Receiver<Result<Catalog, String>>> {
         catch(|| self.inner.load_catalog(account)).ok().flatten()
     }

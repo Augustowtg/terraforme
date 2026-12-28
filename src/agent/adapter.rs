@@ -304,6 +304,12 @@ pub trait ChatAdapter {
         id.to_string()
     }
 
+    /// O id do modelo `id` com o esforço `effort`, no provedor em que o nível
+    /// faz parte do id (ex.: `gemini-3.8-flash-low`). `None` nos outros.
+    fn model_with_effort(&self, _id: &str, _effort: &str) -> Option<String> {
+        None
+    }
+
     /// Começa a carregar, em segundo plano, os comandos e modelos do agente
     /// para a conta `account`. `None` quando o provedor não informa nada.
     fn load_catalog(&self, _account: Option<&str>) -> Option<Receiver<Result<Catalog, String>>> {

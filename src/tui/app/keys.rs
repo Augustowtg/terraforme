@@ -131,6 +131,7 @@ impl App {
                 self.tab = self.tab.next(self.update_view.available(), self.docs_on());
                 if self.tab == Tab::Config {
                     self.chat.refresh_catalog();
+                    self.team_models.refresh();
                 }
             }
             (Focus::Tabs, KeyCode::Esc) => self.focus = Focus::Quit,
