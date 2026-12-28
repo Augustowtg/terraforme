@@ -79,7 +79,9 @@ enum Item {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelMenu {
     target: Target,
-    selected: usize,
+    /// O modelo em foco, pelo id: a lista pode mudar com o menu aberto.
+    /// `None` é o primeiro item.
+    selected: Option<String>,
     /// Nível de esforço escolhido (um nome, ex.: `high`).
     effort: Option<String>,
     /// O modelo padrão (id), para mostrar no Default e começar nele.
@@ -92,7 +94,7 @@ impl ModelMenu {
     pub fn new(default_model: Option<String>, effort: Option<String>) -> Self {
         Self {
             target: Target::Session,
-            selected: 0,
+            selected: None,
             effort,
             default_model,
         }
@@ -104,8 +106,8 @@ impl ModelMenu {
         let models = catalog.map_or(&[][..], |c| &c.models[..]);
         let selected = current
             .as_ref()
-            .and_then(|id| models.iter().position(|m| matches_id(m, id)))
-            .map_or(0, |i| i + 1);
+            .and_then(|id| models.iter().find(|m| matches_id(m, id)))
+            .map(|m| m.id.clone());
         Self {
             target: Target::Subagent,
             selected,
@@ -140,8 +142,32 @@ impl ModelMenu {
         }
     }
 
+    /// A posição do item em foco.
+    fn position(&self, models: &[ModelInfo]) -> usize {
+        self.items(models)
+            .iter()
+            .position(|item| self.id_of(*item, models) == self.selected.as_deref())
+            .unwrap_or(0)
+    }
+
+    /// O id do item; `None` é o Default.
+    fn id_of<'a>(&self, item: Item, models: &'a [ModelInfo]) -> Option<&'a str> {
+        match item {
+            Item::Default => None,
+            Item::Model(i) => models.get(i).map(|m| m.id.as_str()),
+        }
+    }
+
+    /// Põe o foco no item da posição `index`.
+    fn select(&mut self, index: usize, models: &[ModelInfo]) {
+        let item = self.items(models).get(index).copied();
+        self.selected = item
+            .and_then(|item| self.id_of(item, models))
+            .map(str::to_string);
+    }
+
     fn focused<'a>(&self, models: &'a [ModelInfo]) -> (Option<Item>, Option<&'a ModelInfo>) {
-        let item = self.items(models).get(self.selected).copied();
+        let item = self.items(models).get(self.position(models)).copied();
         (item, item.and_then(|i| self.model_of(i, models)))
     }
 
@@ -177,14 +203,14 @@ impl ModelMenu {
             KeyCode::Esc if self.target == Target::Default => {
                 // Volta ao menu da conversa, com o foco no Default.
                 self.target = Target::Session;
-                self.selected = 0;
+                self.selected = None;
             }
             KeyCode::Esc => return Outcome::Close,
             KeyCode::Up | KeyCode::Char('k') if total > 0 => {
-                self.selected = (self.selected + total - 1) % total;
+                self.select((self.position(models) + total - 1) % total, models);
             }
             KeyCode::Down | KeyCode::Char('j') if total > 0 => {
-                self.selected = (self.selected + 1) % total;
+                self.select((self.position(models) + 1) % total, models);
             }
             KeyCode::Left | KeyCode::Char('h') => self.step_effort(models, -1),
             KeyCode::Right | KeyCode::Char('l') => self.step_effort(models, 1),
@@ -198,8 +224,8 @@ impl ModelMenu {
                     self.selected = self
                         .default_model
                         .as_ref()
-                        .and_then(|id| models.iter().position(|m| matches_id(m, id)))
-                        .unwrap_or(0);
+                        .and_then(|id| models.iter().find(|m| matches_id(m, id)))
+                        .map(|m| m.id.clone());
                 }
                 (Some(Item::Model(_)), Some(model)) => {
                     let effort = self
@@ -285,7 +311,8 @@ impl ModelMenu {
                 theme::muted(),
             ));
         }
-        let first = self.selected.saturating_sub(VISIBLE - 1);
+        let selected = self.position(models);
+        let first = selected.saturating_sub(VISIBLE - 1);
         for (i, item) in items.iter().enumerate().skip(first).take(VISIBLE) {
             let text = match item {
                 Item::Default if self.target == Target::Subagent => {
@@ -302,7 +329,7 @@ impl ModelMenu {
                     format!("{}. {} - {}", index + 1, label(model), model.description)
                 }
             };
-            lines.push(if i == self.selected {
+            lines.push(if i == selected {
                 Line::from(vec![
                     Span::raw(format!("{} ", theme::FOCUS_MARKER)),
                     Span::raw(text),

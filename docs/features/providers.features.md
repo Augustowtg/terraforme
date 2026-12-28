@@ -231,7 +231,8 @@ O catálogo (`Catalog`: `commands`, `models`, `default_model`, em `src/agent/ada
 - o chat é criado (`chat.rs:222`);
 - a conta muda (`chat.rs:236-239`);
 - um login termina bem (`chat.rs:641`);
-- o usuário volta da interface original, porque um `/plugin` pode ter instalado skills (`chat.rs:591`).
+- o usuário volta da interface original, porque um `/plugin` pode ter instalado skills (`chat.rs:591`);
+- o `/model` ou a aba Config abre (`refresh_catalog`), porque o provedor pode ter modelos novos: a lista atual fica na tela até a nova chegar, e continua se a releitura falhar.
 
 `poll_catalog` (`chat.rs:472-489`) recebe o resultado. Se der erro, fica um `Catalog::default()` vazio e o chat continua funcionando. O `guard` protege a chamada contra panic (`src/agent/guard.rs:141`).
 
