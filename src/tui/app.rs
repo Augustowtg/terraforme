@@ -207,7 +207,8 @@ pub struct App {
     /// Os tokens que as respostas automáticas gastaram.
     auto_tokens: u64,
     settings: AgentSettings,
-    /// Os modelos dos provedores dos bots da seção Teams da Config.
+    /// Os modelos dos provedores dos bots da seção Teams e dos sub agentes,
+    /// para a Config.
     team_models: team_models::TeamModels,
     /// As extensões conhecidas (estratégias), já detectadas.
     registry: Registry,
@@ -472,8 +473,11 @@ impl App {
         self.chat.tick();
         self.docs.tick();
         if self.tab == Tab::Config {
-            let provider = self.team_provider().map(str::to_string);
-            self.team_models.tick(provider.as_deref());
+            let providers =
+                [self.team_provider(), self.subagent_provider()].map(|p| p.map(str::to_string));
+            for provider in &providers {
+                self.team_models.tick(provider.as_deref());
+            }
         }
         if self.tab == Tab::Docs {
             self.docs.open();

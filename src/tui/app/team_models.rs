@@ -1,5 +1,5 @@
-//! Os modelos que os bots da seção Teams podem usar, quando o provedor deles
-//! não é o do chat: o catálogo de cada provedor, lido em segundo plano com a
+//! Os modelos que os bots da seção Teams e os sub agentes podem usar, quando o
+//! provedor deles não é o do chat: o catálogo de cada provedor, lido em segundo plano com a
 //! aba Config aberta.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -106,8 +106,8 @@ impl TeamModels {
     }
 }
 
-/// Os modelos do catálogo, ou os fixos do provedor sem ele. Um bot não tem
-/// esforço próprio: onde o nível faz parte do id do modelo (o `agy`), cada
+/// Os modelos do catálogo, ou os fixos do provedor sem ele. Um bot (ou sub
+/// agente) não tem esforço próprio: onde o nível faz parte do id do modelo (o `agy`), cada
 /// nível é uma opção.
 pub(super) fn options(adapter: &dyn ChatAdapter, catalog: Option<&Catalog>) -> Vec<ModelOption> {
     let Some(catalog) = catalog.filter(|c| !c.models.is_empty()) else {
@@ -139,6 +139,7 @@ pub(super) fn options(adapter: &dyn ChatAdapter, catalog: Option<&Catalog>) -> V
 
 #[cfg(test)]
 mod tests {
+    use super::super::App;
     use super::*;
     use crate::agent::ModelInfo;
     use crate::agent::adapters::antigravity::AntigravityAdapter;
@@ -184,5 +185,36 @@ mod tests {
             ]
         );
         assert!(!models.loading && !models.failed);
+    }
+
+    #[test]
+    fn sub_agentes_com_o_agy_escolhem_entre_os_modelos_do_catalogo() {
+        let mut app = App {
+            team_models: TeamModels(vec![Source {
+                provider: "antigravity".into(),
+                adapter: Box::new(AntigravityAdapter::detect()),
+                loading: None,
+                catalog: Some(Catalog {
+                    models: vec![ModelInfo {
+                        id: "gemini-3.8-flash".into(),
+                        label: "Gemini 3.8 Flash".into(),
+                        description: String::new(),
+                        resolved: None,
+                        efforts: vec!["low".into(), "high".into()],
+                    }],
+                    ..Catalog::default()
+                }),
+                error: None,
+            }]),
+            ..App::default()
+        };
+        app.settings.subagent_provider = Some("antigravity".into());
+        let choices = app.choices();
+        let ids: Vec<&str> = choices
+            .subagent_models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(ids, ["gemini-3.8-flash-low", "gemini-3.8-flash-high"]);
     }
 }
