@@ -128,6 +128,9 @@ pub struct Choices {
     /// modelos dele (senão valem os `models` e o catálogo do chat).
     pub subagent_other: bool,
     pub subagent_models: Vec<ModelOption>,
+    /// Os modelos deles ainda estão carregando, ou não deu para lê-los.
+    pub subagent_loading: bool,
+    pub subagent_failed: bool,
     /// O bot da seção Teams em foco (em [`teams::BOTS`]) e os modelos do
     /// provedor dele.
     pub team_bot: usize,
@@ -716,7 +719,11 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
                 .find(|p| Some(&p.id) == id)
                 .map_or_else(|| "Padrão".to_string(), |p| p.name.clone())
         }
-        Field::SubagentModel => model_label(&settings.subagent_model, subagent_models(choices)),
+        Field::SubagentModel => with_list_state(
+            model_label(&settings.subagent_model, subagent_models(choices)),
+            choices.subagent_loading,
+            choices.subagent_failed,
+        ),
         Field::TeamBot => teams::BOTS[choices.team_bot].name.to_string(),
         Field::TeamActive => if team_bot(settings, choices).disabled {
             "Não"
@@ -749,15 +756,23 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
                 .model
                 .filter(|_| claude.is_some_and(|p| p == "claude"))
                 .map(str::to_string);
-            let label = model_label(&bot.model.or(default), &choices.team_models);
-            if choices.team_loading {
-                format!("{label} · carregando os modelos…")
-            } else if choices.team_failed {
-                format!("{label} · sem a lista de modelos (entrou na conta?)")
-            } else {
-                label
-            }
+            with_list_state(
+                model_label(&bot.model.or(default), &choices.team_models),
+                choices.team_loading,
+                choices.team_failed,
+            )
         }
+    }
+}
+
+/// O nome do modelo, com o aviso de que a lista está carregando ou falhou.
+fn with_list_state(label: String, loading: bool, failed: bool) -> String {
+    if loading {
+        format!("{label} · carregando os modelos…")
+    } else if failed {
+        format!("{label} · sem a lista de modelos (entrou na conta?)")
+    } else {
+        label
     }
 }
 
@@ -927,6 +942,8 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             *at = all[cycle(i, all.len(), step)];
         }
         Field::Model => cycle_model(&mut settings.model, models, step),
+        // Sem a lista, trocar só apagaria o modelo salvo.
+        Field::SubagentModel if choices.subagent_loading => {}
         Field::SubagentModel => {
             cycle_model(&mut settings.subagent_model, subagent_models(choices), step);
         }
@@ -1018,6 +1035,8 @@ mod tests {
         Choices {
             subagent_other: false,
             subagent_models: Vec::new(),
+            subagent_loading: false,
+            subagent_failed: false,
             team_bot: 0,
             team_models: Vec::new(),
             team_loading: false,

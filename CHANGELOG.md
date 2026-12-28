@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.108] - 2026-12-28
+
+### Corrigido
+
+- Config, seção Sub agentes: com o Antigravity (`agy`) como provedor dos sub agentes e outro no chat, o campo **Modelo** só oferecia "Padrão". Agora lista os modelos do `agy models`, com cada nível de raciocínio como uma opção, lidos em segundo plano como na seção Teams; o campo avisa enquanto a lista carrega ou quando não deu para lê-la. Vale também para o OpenCode (#278).
+
 ## [0.14.107] - 2026-12-28
 
 ### Adicionado

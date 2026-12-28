@@ -3,7 +3,6 @@
 
 use super::App;
 use super::team_models::{self, Models};
-use crate::agent::adapters;
 use crate::orchestrator::config::Config;
 use crate::orchestrator::edit::Editor;
 use crate::settings::{AgentSettings, ExtensionSettings};
@@ -81,20 +80,22 @@ impl App {
             .filter(|id| Some(*id) != self.chat.provider_id())
     }
 
+    /// O provedor dos sub agentes; `None` é o do chat.
+    pub(super) fn subagent_provider(&self) -> Option<&str> {
+        self.settings
+            .subagent_provider
+            .as_deref()
+            .filter(|id| Some(*id) != self.chat.provider_id())
+    }
+
     /// Opções da Config: contas do provedor, modelos do catálogo do chat e
     /// as extensões do registro.
     pub(super) fn choices(&self) -> config::Choices {
-        // Os modelos do provedor dos sub agentes, lidos na hora da escolha.
-        let subagent_other = self
-            .settings
-            .subagent_provider
-            .as_deref()
-            .is_some_and(|id| Some(id) != self.chat.provider_id());
-        let subagent_models = if subagent_other {
-            adapters::select(self.settings.subagent_provider.as_deref()).models()
-        } else {
-            Vec::new()
-        };
+        // Os modelos do provedor dos sub agentes, quando não é o do chat.
+        let subagent = self
+            .subagent_provider()
+            .map(|id| self.team_models.models(id))
+            .unwrap_or_default();
         // Os modelos do provedor do bot da seção Teams em foco.
         let team = match self.team_provider() {
             Some(id) => self.team_models.models(id),
@@ -108,8 +109,10 @@ impl App {
             },
         };
         config::Choices {
-            subagent_other,
-            subagent_models,
+            subagent_other: self.subagent_provider().is_some(),
+            subagent_models: subagent.options,
+            subagent_loading: subagent.loading,
+            subagent_failed: subagent.failed,
             team_bot: self.config_view.team_bot(),
             team_models: team.options,
             team_loading: team.loading,
