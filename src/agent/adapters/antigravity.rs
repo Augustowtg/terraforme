@@ -25,12 +25,6 @@
 //! - prompt de sistema por processo: o `agy` não tem flag para isso. A
 //!   instrução dos sub agentes (`terra send`) vai na frente da primeira
 //!   mensagem da conversa (veja [`with_system_prompt`]);
-//! - contas: um login só (o do Google), guardado no chaveiro do sistema. A
-//!   pasta `~/.gemini` (ou outro `HOME`) separa só as conversas e a
-//!   configuração: o `agy` entra na mesma conta do chaveiro de qualquer
-//!   jeito, então o terra não tem conta por pasta como no Claude;
-//! - login fora da tela: o `agy` não tem subcomando de login (`agy login`
-//!   é um erro); o `/login` só existe na interface dele;
 //! - tokens por dia direto do `agy`: as conversas ficam em bancos SQLite com
 //!   protobuf sem esquema público. O terra soma o que ele mesmo vê no
 //!   stream (o `usage` de cada chamada ao modelo), num registro em
@@ -44,6 +38,7 @@ mod catalog;
 mod channel;
 mod config;
 mod daily;
+mod login;
 pub mod permission;
 mod plugin;
 mod stream;
@@ -58,12 +53,14 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use self::catalog::{Families, Labels};
+use self::login::{Agy, AntigravityLogin};
 use self::permission::Gate;
 use self::plugin::Overlay;
 use self::stream::StreamParser;
 use crate::agent::{
-    AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, PermissionMode, ProviderSkill,
-    Request, Session, TokenReport, Usage, explain_failure, kill_tree, launch, own_group,
+    AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, PermissionMode,
+    ProviderSkill, Request, Session, TokenReport, Usage, explain_failure, kill_tree, launch,
+    own_group,
 };
 use crate::extension::Contribution;
 
@@ -113,6 +110,33 @@ impl AntigravityAdapter {
         }
     }
 
+    /// O `agy` na conta `account` (`None` é a Default).
+    fn agy(&self, account: Option<&str>) -> Result<Agy, String> {
+        let bin = self.bin.clone().ok_or(NOT_FOUND)?;
+        let dir = self.account_dir(account)?;
+        Ok(Agy { bin, dir })
+    }
+
+    fn account_dir(&self, account: Option<&str>) -> Result<Option<PathBuf>, String> {
+        let Some(id) = account else {
+            return Ok(None);
+        };
+        self.home
+            .as_deref()
+            .and_then(|home| login::account_dir(home, id))
+            .map(Some)
+            .ok_or_else(|| format!("Conta do Antigravity não encontrada: {id}"))
+    }
+
+    /// A pasta de dados do `agy` na conta: a dela ou, na Default, a
+    /// `~/.gemini`.
+    fn data_dir(&self, account: Option<&str>) -> Option<PathBuf> {
+        match self.account_dir(account).ok()? {
+            Some(dir) => Some(dir),
+            None => Some(self.home.as_ref()?.join(".gemini")),
+        }
+    }
+
     /// O modelo que o `agy` recebe. O `--effort` do `agy` conflita com os
     /// ids que já levam o nível (`gemini-3.8-flash-high`) e falha nos
     /// modelos sem esforço, então o esforço escolhido vira o sufixo do id
@@ -149,33 +173,23 @@ impl ChatAdapter for AntigravityAdapter {
         NOT_FOUND.to_string()
     }
 
-    /// O erro do `agy` sem login: "You are not logged into Antigravity".
-    fn login_error_words(&self) -> &[&str] {
-        &["not logged in"]
+    fn login_strategy(&self) -> Option<Box<dyn LoginStrategy + '_>> {
+        Some(Box::new(AntigravityLogin {
+            bin: self.bin.as_deref(),
+            home: self.home.as_deref(),
+        }))
     }
 
-    /// O `agy` não tem `agy login`: o `/login` fica na interface dele, que
-    /// abre já com ele.
-    fn login(&self, _account: Option<&str>) -> Option<Command> {
-        let mut cmd = command(self.bin.as_ref()?);
-        cmd.arg("--prompt-interactive=/login");
-        Some(cmd)
+    /// O `agentMode` salvo no `/config` do `agy`, na conta.
+    fn configured_mode(&self, _cwd: &Path, account: Option<&str>) -> Option<PermissionMode> {
+        config::configured_mode(&self.data_dir(account)?)
     }
 
-    /// Sem o `agy` instalado, o login não tem onde rodar.
-    fn login_help(&self) -> Option<String> {
-        Some("O Antigravity não está instalado: instale o `agy` para entrar.".to_string())
-    }
-
-    /// O `agentMode` salvo no `/config` do `agy` (é um só, sem conta).
-    fn configured_mode(&self, _cwd: &Path, _account: Option<&str>) -> Option<PermissionMode> {
-        config::configured_mode(self.home.as_deref()?)
-    }
-
-    fn skills(&self, cwd: &Path, _account: Option<&str>) -> Vec<ProviderSkill> {
+    fn skills(&self, cwd: &Path, account: Option<&str>) -> Vec<ProviderSkill> {
         self.home
             .as_deref()
-            .map(|home| config::skills(home, cwd))
+            .zip(self.data_dir(account))
+            .map(|(home, data)| config::skills(&data, home, cwd))
             .unwrap_or_default()
     }
 
@@ -196,17 +210,18 @@ impl ChatAdapter for AntigravityAdapter {
     /// `--dangerously-skip-permissions`: fora da tela, o terra não aprova
     /// nada.
     fn interactive(&self, cwd: &Path, options: Interactive<'_>) -> Option<Command> {
-        let bin = self.bin.as_ref()?;
+        let agy = self.agy(options.account).ok()?;
         let mut cmd = match options.extensions {
             Some(extensions) => launch(
-                bin,
+                &agy.bin,
                 HARNESS,
                 extensions,
                 options.session_id.is_none(),
                 command,
             ),
-            None => command(bin),
+            None => command(&agy.bin),
         };
+        agy.select_account(&mut cmd);
         cmd.current_dir(cwd);
         if let Some(mode) = options.mode {
             cmd.args(mode_args(mode));
@@ -219,7 +234,7 @@ impl ChatAdapter for AntigravityAdapter {
             // O plugin com o MCP das extensões; quem o apaga é o próximo
             // `interactive` (a pasta não acompanha o `Command`). Se não der
             // para montar, o `agy` abre sem ele.
-            if let Ok(Some(overlay)) = self.overlay(extensions) {
+            if let Ok(Some(overlay)) = self.overlay(extensions, options.account) {
                 cmd.arg("--add-dir").arg(overlay.keep_as_interactive());
             }
         }
@@ -235,25 +250,24 @@ impl ChatAdapter for AntigravityAdapter {
 
     /// Os modelos do `agy models` e os comandos e skills do `/help` e do
     /// `/skills`, sem chamar o modelo.
-    fn load_catalog(&self, _account: Option<&str>) -> Option<Receiver<Result<Catalog, String>>> {
-        let bin = self.bin.clone()?;
+    fn load_catalog(&self, account: Option<&str>) -> Option<Receiver<Result<Catalog, String>>> {
         Some(catalog::load(
-            bin,
+            self.agy(account).ok()?,
             Arc::clone(&self.labels),
             Arc::clone(&self.families),
         ))
     }
 
     /// As cotas do `/usage` (sem gastar tokens).
-    fn load_usage(&self, _account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
-        Some(catalog::load_usage(self.bin.clone()?))
+    fn load_usage(&self, account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
+        Some(catalog::load_usage(self.agy(account).ok()?))
     }
 
-    /// Os tokens por dia, do registro que o terra grava dos chats com o
-    /// `agy` (não há conta: o login é um só).
+    /// Os tokens por dia da conta, do registro que o terra grava dos chats
+    /// com o `agy`.
     fn load_daily(
         &self,
-        _account: Option<&str>,
+        account: Option<&str>,
         days: usize,
         workspace: &Path,
     ) -> Option<Receiver<Result<TokenReport, String>>> {
@@ -261,6 +275,7 @@ impl ChatAdapter for AntigravityAdapter {
             daily::default_file()?,
             days,
             workspace.to_path_buf(),
+            account.map(str::to_string),
         ))
     }
 
@@ -279,8 +294,8 @@ impl ChatAdapter for AntigravityAdapter {
     }
 
     fn start(&self, request: Request<'_>) -> Result<Box<dyn Session>, String> {
-        let bin = self.bin.as_ref().ok_or(NOT_FOUND)?;
-        let overlay = self.overlay(request.extensions)?;
+        let agy = self.agy(request.account)?;
+        let overlay = self.overlay(request.extensions, request.account)?;
         let model = self.model_id(request.model, request.effort);
         let request = Request {
             model: model.as_deref(),
@@ -288,18 +303,21 @@ impl ChatAdapter for AntigravityAdapter {
             ..request
         };
         let gate = permission_gate(&request)?;
-        Ok(Box::new(Run::start(bin, request, overlay, gate)?))
+        Ok(Box::new(Run::start(&agy, request, overlay, gate)?))
     }
 }
 
 impl AntigravityAdapter {
     /// O plugin temporário com os MCP das extensões, menos os que o usuário
     /// já tem no `mcp_config.json` (o mesmo nome entraria duas vezes).
-    fn overlay(&self, extensions: &Contribution) -> Result<Option<Overlay>, String> {
+    fn overlay(
+        &self,
+        extensions: &Contribution,
+        account: Option<&str>,
+    ) -> Result<Option<Overlay>, String> {
         let user: HashSet<String> = self
-            .home
-            .as_deref()
-            .map(config::mcp_server_names)
+            .data_dir(account)
+            .map(|dir| config::mcp_server_names(&dir))
             .unwrap_or_default();
         Overlay::create(extensions, &user)
     }
@@ -456,18 +474,19 @@ type Stdin = Arc<Mutex<Option<ChildStdin>>>;
 
 impl Run {
     fn start(
-        agy: &Path,
+        agy: &Agy,
         request: Request<'_>,
         overlay: Option<Overlay>,
         gate: Option<Gate>,
     ) -> Result<Run, String> {
         let mut cmd = launch(
-            agy,
+            &agy.bin,
             HARNESS,
             request.extensions,
             request.session_id.is_none(),
             command,
         );
+        agy.select_account(&mut cmd);
         cmd.args(cli_args(
             request.mode,
             request.session_id,
@@ -505,6 +524,7 @@ impl Run {
             request.session_id.is_none(),
         ));
         let model = request.model.map(str::to_string);
+        let account = request.account.map(str::to_string);
 
         let workstream = request.extensions.workstream(HARNESS);
         let mut stderr = child.stderr.take().expect("stderr configurado como pipe");
@@ -527,7 +547,7 @@ impl Run {
                 let events = parser.parse(&line);
                 // Na hora, para o consumo de um turno interrompido não se perder.
                 if let Some(file) = &usage_file {
-                    daily::record(file, &cwd, &parser.take_spends());
+                    daily::record(file, &cwd, account.as_deref(), &parser.take_spends());
                 }
                 for event in events {
                     if matches!(event, AgentEvent::Done { .. }) {
@@ -614,21 +634,31 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn has_no_accounts_and_login_is_only_in_the_agy_interface() {
-        let agy = AntigravityAdapter {
-            bin: None,
-            home: None,
-            labels: Arc::new(Mutex::new(HashMap::new())),
+    fn the_chosen_account_is_used_to_open_agy() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".gemini-conta-1");
+        fs::create_dir_all(&dir).unwrap();
+        let adapter = AntigravityAdapter {
+            bin: Some(PathBuf::from("agy")),
+            home: Some(home.path().to_path_buf()),
+            labels: Arc::default(),
             families: Arc::default(),
         };
-        assert!(agy.accounts().is_empty(), "um login só, no chaveiro");
-        assert!(agy.login(None).is_none(), "sem o agy, não há login a rodar");
-        assert!(agy.login_help().is_some());
-        assert!(
-            agy.login_error_words()
-                .iter()
-                .any(|w| "you are not logged into antigravity".contains(w))
+        let args = |account| {
+            let options = Interactive {
+                account,
+                ..Interactive::default()
+            };
+            let cmd = adapter.interactive(home.path(), options)?;
+            let args = cmd.get_args().map(|a| a.to_string_lossy().into_owned());
+            Some(args.collect::<Vec<_>>())
+        };
+        assert_eq!(args(None), Some(Vec::new()));
+        assert_eq!(
+            args(Some(".gemini-conta-1")),
+            Some(vec![format!("--gemini_dir={}", dir.display())])
         );
+        assert_eq!(args(Some(".gemini-conta-9")), None, "a conta sumiu");
     }
 
     #[test]
@@ -783,7 +813,10 @@ mod tests {
         let extensions = Contribution::default();
         for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits] {
             let mut run = Run::start(
-                &agy,
+                &Agy {
+                    bin: agy.clone(),
+                    dir: None,
+                },
                 request(mode, &extensions),
                 None,
                 Some(Gate::create_for_user(mode).unwrap()),

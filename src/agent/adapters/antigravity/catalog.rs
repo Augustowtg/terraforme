@@ -12,9 +12,9 @@
 //! Os comandos da `/` no `-p` respondem num `result` com `num_turns: 0` e o
 //! que pediram em `command.data`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use super::login::Agy;
 use crate::agent::{Catalog, CommandInfo, ModelInfo, Usage, UsageWindow};
 
 /// Quanto esperar um comando do `agy` antes de desistir dele.
@@ -47,21 +48,21 @@ pub type Labels = Arc<Mutex<HashMap<String, String>>>;
 pub type Families = Arc<Mutex<HashMap<String, Vec<String>>>>;
 
 /// Carrega, numa thread, os comandos, as skills e os modelos.
-pub fn load(bin: PathBuf, labels: Labels, families: Families) -> Receiver<Result<Catalog, String>> {
+pub fn load(agy: Agy, labels: Labels, families: Families) -> Receiver<Result<Catalog, String>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(catalog(&bin, &labels, &families));
+        let _ = tx.send(catalog(&agy, &labels, &families));
     });
     rx
 }
 
-fn catalog(bin: &Path, labels: &Labels, families: &Families) -> Result<Catalog, String> {
+fn catalog(agy: &Agy, labels: &Labels, families: &Families) -> Result<Catalog, String> {
     // Cada `agy` leva uns 3 s; rodam juntos em vez de um depois do outro.
     let (all, help, skills, current) = thread::scope(|scope| {
-        let help = scope.spawn(|| slash(bin, "/help").unwrap_or_default());
-        let skills = scope.spawn(|| slash(bin, "/skills").unwrap_or_default());
-        let current = scope.spawn(|| slash(bin, "/model").ok());
-        let all = run(bin, &["models"]).map(|text| parse_models(&text));
+        let help = scope.spawn(|| slash(agy, "/help").unwrap_or_default());
+        let skills = scope.spawn(|| slash(agy, "/skills").unwrap_or_default());
+        let current = scope.spawn(|| slash(agy, "/model").ok());
+        let all = run(agy, &["models"]).map(|text| parse_models(&text));
         (
             all,
             help.join().unwrap_or_default(),
@@ -94,10 +95,12 @@ fn catalog(bin: &Path, labels: &Labels, families: &Families) -> Result<Catalog, 
 }
 
 /// O consumo: uma cota por grupo de modelos. A resposta (certa ou de erro)
-/// é reaproveitada por [`FRESH`] ou [`FRESH_ERROR`], porque cada `agy` leva
-/// uns 7 s e a aba Consumo e a barra pedem juntas, a cada minuto.
-pub fn load_usage(bin: PathBuf) -> Receiver<Result<Usage, String>> {
-    static CACHE: Mutex<Option<(Instant, Result<Usage, String>)>> = Mutex::new(None);
+/// de cada conta é reaproveitada por [`FRESH`] ou [`FRESH_ERROR`], porque
+/// cada `agy` leva uns 7 s e a aba Consumo e a barra pedem juntas, a cada
+/// minuto.
+pub fn load_usage(agy: Agy) -> Receiver<Result<Usage, String>> {
+    static CACHE: Mutex<BTreeMap<Option<PathBuf>, (Instant, Result<Usage, String>)>> =
+        Mutex::new(BTreeMap::new());
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         // O trinco fica preso durante a consulta: o segundo pedido espera o
@@ -105,15 +108,15 @@ pub fn load_usage(bin: PathBuf) -> Receiver<Result<Usage, String>> {
         let mut cache = CACHE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((at, result)) = cache.as_ref() {
+        if let Some((at, result)) = cache.get(&agy.dir) {
             let fresh = if result.is_ok() { FRESH } else { FRESH_ERROR };
             if at.elapsed() < fresh {
                 let _ = tx.send(result.clone());
                 return;
             }
         }
-        let result = slash(&bin, "/usage").and_then(|json| parse_usage(&json));
-        *cache = Some((Instant::now(), result.clone()));
+        let result = slash(&agy, "/usage").and_then(|json| parse_usage(&json));
+        cache.insert(agy.dir, (Instant::now(), result.clone()));
         let _ = tx.send(result);
     });
     rx
@@ -121,9 +124,9 @@ pub fn load_usage(bin: PathBuf) -> Receiver<Result<Usage, String>> {
 
 /// Um comando da `/` no `-p`, com a saída em JSON. Erro se o `agy` diz
 /// que falhou (ex.: sem login).
-fn slash(bin: &Path, command: &str) -> Result<Value, String> {
+fn slash(agy: &Agy, command: &str) -> Result<Value, String> {
     let prompt = format!("-p={command}");
-    let out = run(bin, &[&prompt, "--output-format", "json"])?;
+    let out = run(agy, &[&prompt, "--output-format", "json"])?;
     let json: Value = serde_json::from_str(out.trim())
         .map_err(|_| format!("resposta inesperada do agy a {command}"))?;
     if json["status"] != "SUCCESS" {
@@ -135,8 +138,9 @@ fn slash(bin: &Path, command: &str) -> Result<Value, String> {
 
 /// Roda o `agy` com `args` e devolve o stdout. O stdin fica fechado (o
 /// `agy` não espera nada) e o processo morre depois do [`TIMEOUT`].
-fn run(bin: &Path, args: &[&str]) -> Result<String, String> {
-    let mut child = super::command(bin)
+pub fn run(agy: &Agy, args: &[&str]) -> Result<String, String> {
+    let mut child = agy
+        .command()
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -1,7 +1,9 @@
 //! O `/login` no terminal normal, fora da tela do terra.
 //!
-//! O comando do provedor (ex.: `claude auth login`) roda com pipes e o terra
-//! fica no meio:
+//! O [`LoginFlow`] da estratégia de login do provedor diz como o comando
+//! conversa com o usuário. No [`LoginFlow::Terminal`] (ex.: `agy login`), ele
+//! usa o terminal direto. No [`LoginFlow::PastedCode`] (ex.: `claude auth
+//! login`), ele roda com pipes e o terra fica no meio:
 //! - o link de login sai inteiro como hiperlink (OSC 8): clicar abre o link
 //!   todo, mesmo quebrado em várias linhas, e ele também vai para a área de
 //!   transferência;
@@ -14,7 +16,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::agent::{LoginCommand, LoginFlow};
 use crate::platform::clipboard;
+use crate::platform::interrupt::IgnoreCtrlC;
 
 /// Onde o link de login aparece na saída do comando.
 const URL_MARKER: &str = "visit: ";
@@ -30,8 +34,39 @@ const STEP: Duration = Duration::from_millis(100);
 /// Roda o `login` da conta `account`, lendo o código de `input` e
 /// escrevendo em `out`. `Ok` quando o login deu certo; `Err` com o motivo.
 pub fn run(
-    mut login: Command,
+    login: LoginCommand,
     account: &str,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    let _ = writeln!(out, "terra · login na conta {account}\n");
+    let result = match login.flow {
+        LoginFlow::PastedCode => with_pasted_code(login.command, input, out),
+        LoginFlow::Terminal => in_terminal(login.command),
+    };
+    if result.is_ok()
+        && let Some(on_success) = login.on_success
+    {
+        on_success();
+    }
+    result
+}
+
+/// O comando usa o terminal até terminar; o `Ctrl+C` cancela só ele.
+fn in_terminal(mut login: Command) -> Result<(), String> {
+    let _ignore = IgnoreCtrlC::new();
+    let status = login
+        .status()
+        .map_err(|err| format!("não foi possível iniciar o login: {err}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| "o login terminou sem concluir".to_string())
+}
+
+/// O terra fica entre o comando e o terminal (veja o módulo).
+fn with_pasted_code(
+    mut login: Command,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<(), String> {
@@ -50,7 +85,6 @@ pub fn run(
         out,
         last_line: None,
     };
-    let _ = writeln!(session.out, "terra · login na conta {account}\n");
     let result = session.converse(input);
     // Cancelado ou com erro, o comando não fica rodando.
     let _ = session.child.kill();
@@ -232,7 +266,30 @@ fn read_lines(pipe: impl Read + Send + 'static, tx: mpsc::Sender<String>) {
 
 #[cfg(test)]
 mod another_tests {
-    use super::ask_another;
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn terminal_login_ends_with_the_command() {
+        let login = |code: &str| {
+            let (shell, flag) = if cfg!(windows) {
+                ("cmd", "/C")
+            } else {
+                ("sh", "-c")
+            };
+            let mut cmd = Command::new(shell);
+            cmd.args([flag, &format!("exit {code}")]);
+            let saved = Rc::new(Cell::new(false));
+            let mut login = LoginCommand::new(cmd, LoginFlow::Terminal);
+            let on_success = Rc::clone(&saved);
+            login.on_success = Some(Box::new(move || on_success.set(true)));
+            let result = run(login, "nova", &mut "".as_bytes(), &mut Vec::new());
+            (result.is_ok(), saved.get())
+        };
+        assert_eq!(login("0"), (true, true));
+        assert_eq!(login("1"), (false, false));
+    }
 
     #[test]
     fn enter_adds_another_account_and_n_stops() {
@@ -270,7 +327,12 @@ mod tests {
 
     fn login(input: &str) -> (Result<(), String>, String) {
         let mut out = Vec::new();
-        let result = run(fake_login(), "Default", &mut input.as_bytes(), &mut out);
+        let result = run(
+            LoginCommand::new(fake_login(), LoginFlow::PastedCode),
+            "Default",
+            &mut input.as_bytes(),
+            &mut out,
+        );
         (result, String::from_utf8(out).unwrap())
     }
 

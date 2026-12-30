@@ -15,7 +15,8 @@
 //! badges do chat). Fica de fora o que o `agy` gasta fora do terra (a
 //! interface original e o uso anterior ao registro). Uma chamada repetida
 //! (mesma conversa e passo) conta uma vez. O `cwd` (a pasta do terra) dá o
-//! total do workspace; as linhas de antes dele ficam fora desse total.
+//! total do workspace; as linhas de antes dele ficam fora desse total. O
+//! `account` é a conta (ex.: `.gemini-conta-1`); sem ele, a Default.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -52,11 +53,11 @@ pub struct Spend {
 
 /// Acrescenta os gastos ao registro, com a hora de agora. Erros de gravação
 /// são ignorados: o consumo é só informativo, e não pode derrubar o chat.
-pub fn record(file: &Path, cwd: &Path, spends: &[Spend]) {
-    record_at(file, cwd, spends, Timestamp::now().as_second());
+pub fn record(file: &Path, cwd: &Path, account: Option<&str>, spends: &[Spend]) {
+    record_at(file, cwd, account, spends, Timestamp::now().as_second());
 }
 
-fn record_at(file: &Path, cwd: &Path, spends: &[Spend], at: i64) {
+fn record_at(file: &Path, cwd: &Path, account: Option<&str>, spends: &[Spend], at: i64) {
     if spends.is_empty() {
         return;
     }
@@ -71,6 +72,7 @@ fn record_at(file: &Path, cwd: &Path, spends: &[Spend], at: i64) {
             let line = json!({
                 "at": at,
                 "cwd": cwd.to_string_lossy(),
+                "account": account,
                 "conversation": s.conversation,
                 "step": s.step,
                 "model": s.model,
@@ -90,18 +92,33 @@ pub fn load(
     file: PathBuf,
     days: usize,
     workspace: PathBuf,
+    account: Option<String>,
 ) -> Receiver<Result<TokenReport, String>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let tz = TimeZone::system();
         let today = Timestamp::now().to_zoned(tz.clone()).date();
-        let _ = tx.send(Ok(sum(&file, today, days, &tz, &workspace)));
+        let _ = tx.send(Ok(sum(
+            &file,
+            today,
+            days,
+            &tz,
+            &workspace,
+            account.as_deref(),
+        )));
     });
     rx
 }
 
-/// Os `days` dias até `today`, o mais antigo primeiro, e os totais por modelo.
-fn sum(file: &Path, today: Date, days: usize, tz: &TimeZone, workspace: &Path) -> TokenReport {
+/// Os `days` dias da conta até `today`, o mais antigo primeiro, e os totais por modelo.
+fn sum(
+    file: &Path,
+    today: Date,
+    days: usize,
+    tz: &TimeZone,
+    workspace: &Path,
+    account: Option<&str>,
+) -> TokenReport {
     let first = today
         .checked_sub((days.saturating_sub(1) as i64).days())
         .unwrap_or(today);
@@ -113,7 +130,7 @@ fn sum(file: &Path, today: Date, days: usize, tz: &TimeZone, workspace: &Path) -
             let Some(entry) = parse_line(&line, tz, &mut seen) else {
                 continue;
             };
-            if entry.date < first {
+            if entry.date < first || entry.account.as_deref() != account {
                 continue;
             }
             let day = totals
@@ -156,6 +173,8 @@ struct Entry {
     model: String,
     /// A pasta do terra na hora; as linhas antigas não têm.
     cwd: Option<PathBuf>,
+    /// `None` é a Default, como nas linhas antigas.
+    account: Option<String>,
 }
 
 /// A chamada de uma linha, se ela for válida e ainda não tiver sido contada.
@@ -182,6 +201,7 @@ fn parse_line(line: &str, tz: &TimeZone, seen: &mut HashSet<(String, u64)>) -> O
             .unwrap_or("desconhecido")
             .to_string(),
         cwd: value["cwd"].as_str().map(PathBuf::from),
+        account: value["account"].as_str().map(str::to_string),
     })
 }
 
@@ -202,11 +222,11 @@ mod tests {
     const REPO: &str = "/repo";
 
     fn record_at(file: &Path, spends: &[Spend], at: i64) {
-        super::record_at(file, Path::new(REPO), spends, at);
+        super::record_at(file, Path::new(REPO), None, spends, at);
     }
 
     fn sum(file: &Path, today: Date, days: usize, tz: &TimeZone) -> Vec<DailyTokens> {
-        super::sum(file, today, days, tz, Path::new(REPO)).days
+        super::sum(file, today, days, tz, Path::new(REPO), None).days
     }
 
     #[test]
@@ -221,12 +241,14 @@ mod tests {
         super::record_at(
             &file,
             Path::new("/repo/sub"),
+            None,
             &[spend("c1", 2, 10, 1), pro],
             now,
         );
         super::record_at(
             &file,
             Path::new("/repo-outro"),
+            None,
             &[spend("c2", 2, 5, 0)],
             now,
         );
@@ -239,7 +261,7 @@ mod tests {
         .unwrap();
 
         let today = jiff::civil::date(2026, 10, 27);
-        let report = super::sum(&file, today, 1, &TimeZone::UTC, Path::new(REPO));
+        let report = super::sum(&file, today, 1, &TimeZone::UTC, Path::new(REPO), None);
         let found = |list: &[ModelTokens]| -> Vec<(String, u64, u64)> {
             list.iter()
                 .map(|m| (m.model.clone(), m.tokens, m.cache))
@@ -259,6 +281,20 @@ mod tests {
                 ("gemini-pro".into(), 100, 9)
             ]
         );
+    }
+
+    #[test]
+    fn each_account_has_its_own_total() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("antigravity-usage.jsonl");
+        let now = at("2026-10-27T12:00:00Z");
+        let repo = Path::new(REPO);
+        super::record_at(&file, repo, None, &[spend("c1", 1, 10, 0)], now);
+        super::record_at(&file, repo, Some("b"), &[spend("c2", 1, 5, 0)], now);
+        let today = jiff::civil::date(2026, 10, 27);
+        let total =
+            |account| super::sum(&file, today, 1, &TimeZone::UTC, repo, account).days[0].tokens;
+        assert_eq!((total(None), total(Some("b"))), (10, 5));
     }
 
     fn at(rfc3339: &str) -> i64 {

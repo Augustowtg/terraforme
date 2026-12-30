@@ -444,7 +444,7 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
 **No Antigravity** (`src/agent/adapters/antigravity/daily.rs`, `stream.rs`), medido no `agy` 1.4.8:
 
 - **Onde o `agy` guarda o uso:** em `~/.gemini/antigravity-cli/conversations/<id>.db` (SQLite com WAL; tabelas `steps`, `gen_metadata`, `executor_metadata`...). As colunas são protobuf sem esquema público e sem datas legíveis; o `gen_metadata` traz os contadores de cada chamada e a janela do modelo, mas só por campos numerados que a Google pode mudar. O `conversation_summaries.db` tem só título, contagem de passos e hora. O terra **não** lê esses bancos.
-- **Tokens por dia:** o terra registra o que ele mesmo vê. O parser do stream junta o `usage` de cada `agent_response` terminado (`StreamParser::take_spends`), e a thread da resposta grava na hora uma linha em `~/.terraforme/antigravity-usage.jsonl` (`at` em Unix s, `conversation`, `step`, `model`, `tokens` = entrada + saída, `cache` = leitura de cache). `load_daily` soma o arquivo por dia e hora no fuso local, como o do Claude, contando uma vez cada (conversa, passo). Não entra o uso fora do terra (a interface original do `agy`) nem o anterior ao arquivo. Sem conta: o `account` é ignorado.
+- **Tokens por dia:** o terra registra o que ele mesmo vê. O parser do stream junta o `usage` de cada `agent_response` terminado (`StreamParser::take_spends`), e a thread da resposta grava na hora uma linha em `~/.terraforme/antigravity-usage.jsonl` (`at` em Unix s, `conversation`, `step`, `model`, `tokens` = entrada + saída, `cache` = leitura de cache). `load_daily` soma o arquivo por dia e hora no fuso local, como o do Claude, contando uma vez cada (conversa, passo). Não entra o uso fora do terra (a interface original do `agy`) nem o anterior ao arquivo. A linha guarda a conta (`account`; sem ele, a Default), e a soma é por conta.
 - **Janela de contexto:** o stream e o `agy models` não a informam. O `Context` do Antigravity leva `window` de uma tabela por família do modelo (`context_window`): `gemini-*` 256k, `claude-*` 160k, `gpt-oss*` 80k, que são os limites que o `agy` grava nas conversas. Fora da tabela, `window` é `None` e vale o padrão de 200k.
 
 ### Para um provedor novo
@@ -786,6 +786,7 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 |---|---|---|
 | `name`, `is_available`, `start` | sim | Nome no título; estado Desconectado; envio das mensagens com `Request` (modelo, conta, esforço e sub agentes) |
 | `unavailable_hint` | recomendado | Dica de instalação |
+| `login_strategy` | opcional | A `LoginStrategy` do provedor (`src/agent/login.rs`): `accounts`, `login`, `new_login`, `login_error_words` e `login_help` vêm dela |
 | `accounts` | opcional | Sem ele, só existe a Default. O `id` é opaco para o terra: é salvo em `agent.account` e volta em todos os métodos que recebem `account` |
 | `configured_mode` | opcional | Sem ele, "Do provedor" começa em Agente |
 | `models`, `model_label`, `load_catalog` | opcional | Modelos da Config e do `/model`. Os esforços vêm só de `ModelInfo::efforts`, no catálogo |
@@ -799,17 +800,17 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 
 - **Contas:** pastas `~/.claude*` com `.credentials.json`, a variável `CLAUDE_CONFIG_DIR`, o `oauthAccount` do `.claude.json` e a regra Pessoal/Trabalho pelo sufixo `'s Organization` (`accounts.rs`).
 - **Login:** os textos fixos `URL_MARKER = "visit: "`, `INVALID_MARKER = "Invalid code"` e `PROMPT` (`src/tui/login.rs:20-23`). Eles moram no módulo genérico da TUI, então outro CLI com mensagens diferentes não funciona sem parametrizar o `login::run` (por exemplo, com marcadores vindos do adapter).
-- **Dica de login:** as palavras vêm do adapter (`login_error_words`: Claude `authenticate`, `oauth`, `log in again`; Antigravity `not logged in`).
+- **Dica de login:** as palavras vêm do adapter (`login_error_words`: Claude `authenticate`, `oauth`, `log in again`; Antigravity `not logged in`, `authentication failed` e `authentication required`).
 - **Modo:** o `permissions.defaultMode` e a ordem dos arquivos do Claude (`claude.rs:489`), mais o mapa de nomes `cli_mode` e `parse_mode`.
 - **Sub agentes:** a variável `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`).
 - **Configuração:** resolvido. `agent.provider` (e `mcp.provider`) guarda o provedor; `adapters::select` escolhe o adapter por ele, e a Config limpa conta, modelo, esforço e sub agentes ao trocar de provedor (`change` em `src/tui/config.rs`).
 - **Textos de exemplo e documentação** que citam o Claude: `src/settings.rs:13` (`".claude-trabalho"`) e a doc de `StartMode::Provider` (`src/settings.rs:43`).
 - **Instaladores:** se o provedor novo precisar de um CLI instalado, os instaladores não têm hoje nenhum passo para provedores. Seria preciso criar um, seguindo o modelo de `install_rtk`/`install_ai_memory`, ou deixar só a dica do `unavailable_hint`.
 
-### Antigravity (`agy` 1.4.8): contas, login e instalação
+### Antigravity (`agy`): contas, login e instalação
 
 Conferido no `agy` real:
 
-- **Contas: não há.** O token fica no chaveiro do sistema (`keyringAuth`), não numa pasta. Com `HOME=/outra/pasta`, o `agy` cria um `.gemini` novo lá, mas entra na mesma conta do chaveiro (`authenticated via keyring`). `ANTIGRAVITY_GEMINI_DIR` não muda nada. Por isso o adapter não implementa `accounts()`: só existe a Default.
-- **Login: sem comando.** `agy login` dá "unexpected argument"; os subcomandos são `agent(s)`, `changelog`, `help`, `install`, `mcp`, `mic-serve`, `models`, `plugin(s)`, `remote-control` e `update`. O `/login` só existe na interface dele. Por isso `login()` é `None`, e `login_help()` explica o caminho. Os marcadores de `src/tui/login.rs` (`URL_MARKER`, `INVALID_MARKER`, `PROMPT`) **não foram parametrizados**: sem comando de login para rodar, nenhum provedor os usaria, e o Claude é o único que passa por ali.
+- **Contas: uma pasta por conta** (`antigravity/login.rs`, conferido no 1.6.6). A Default é a `~/.gemini`, com o token no chaveiro do sistema, que só guarda um. As outras são as `~/.gemini-conta-N`: o terra passa `--gemini_dir=<pasta>` (antes do subcomando) e `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, e o `agy` guarda o token em `<pasta>/antigravity-cli/antigravity-oauth-token`, sem tocar no chaveiro nem no `HOME`. As duas opções não estão no `--help`, então podem mudar. `ANTIGRAVITY_GEMINI_DIR` não muda nada. O e-mail vem do `agy login --status`, depois do login, e fica em `<pasta>/terraforme-email`. Os bots e as execuções do orquestrador usam a Default.
+- **Login: `agy login`**, no terminal normal (`LoginFlow::Terminal`): ele abre o navegador e, se precisar, pede o código. Os marcadores de `src/tui/login.rs` (`URL_MARKER`, `INVALID_MARKER`, `PROMPT`) valem só para o `LoginFlow::PastedCode`, o do Claude.
 - **Instaladores: só a dica.** `install-linux.sh`, `install-win.sh`, `install.sh` e `install.ps1` não instalam o Claude; instalar o `agy` (Google, com login interativo no navegador) seria o mesmo caso, e o `agy` é opcional. Fica o `unavailable_hint` do adapter, com o link de instalação.

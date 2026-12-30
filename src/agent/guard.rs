@@ -16,8 +16,8 @@ use std::sync::mpsc::Receiver;
 use std::thread::{self, ThreadId};
 
 use super::{
-    AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, ModelOption,
-    PermissionMode, ProviderSkill, Request, Session, TokenReport, Usage,
+    AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginCommand,
+    ModelOption, PermissionMode, ProviderSkill, Request, Session, TokenReport, Usage,
 };
 
 thread_local! {
@@ -171,12 +171,20 @@ impl ChatAdapter for Guarded {
         catch(|| self.inner.load_usage(account)).ok().flatten()
     }
 
-    fn login(&self, account: Option<&str>) -> Option<Command> {
+    fn login(&self, account: Option<&str>) -> Option<LoginCommand> {
         catch(|| self.inner.login(account)).ok().flatten()
     }
 
-    fn new_login(&self) -> Option<Command> {
+    fn new_login(&self) -> Option<LoginCommand> {
         catch(|| self.inner.new_login()).ok().flatten()
+    }
+
+    fn login_error_words(&self) -> &[&str] {
+        catch(|| self.inner.login_error_words()).unwrap_or_default()
+    }
+
+    fn login_help(&self) -> Option<String> {
+        catch(|| self.inner.login_help()).ok().flatten()
     }
 
     fn interactive(&self, cwd: &Path, options: Interactive<'_>) -> Option<Command> {

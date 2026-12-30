@@ -25,7 +25,6 @@ pub(crate) use usage::account_ids;
 use std::collections::VecDeque;
 use std::io::stdout;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -43,6 +42,7 @@ use crossterm::terminal::{
 use ratatui::backend::CrosstermBackend;
 use ratatui::{DefaultTerminal, Terminal};
 
+use crate::agent::LoginCommand;
 use crate::db::Db;
 
 pub use workspace::run_workspace;
@@ -117,7 +117,7 @@ fn leave_app_mode(enhanced: bool) -> Result<()> {
 /// se o login deu certo, pergunta se há outra conta: o `bool` é a resposta.
 fn run_login(
     terminal: &mut DefaultTerminal,
-    login: Command,
+    login: LoginCommand,
     account: &str,
     many: bool,
     enhanced: bool,

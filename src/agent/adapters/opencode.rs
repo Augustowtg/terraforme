@@ -34,8 +34,8 @@ use std::thread;
 
 use self::stream::StreamParser;
 use crate::agent::{
-    AgentEvent, Catalog, ChatAdapter, Interactive, PermissionMode, Request, Session, TokenReport,
-    explain_failure, kill_tree, launch, own_group,
+    AgentEvent, Catalog, ChatAdapter, Interactive, LoginStrategy, PermissionMode, Request, Session,
+    TokenReport, explain_failure, kill_tree, launch, own_group,
 };
 use crate::extension::Contribution;
 
@@ -61,6 +61,24 @@ impl OpenCodeAdapter {
     }
 }
 
+/// O login do OpenCode é interativo no terminal dele; o `/login` só orienta.
+struct OpenCodeLogin;
+
+impl LoginStrategy for OpenCodeLogin {
+    /// Os avisos de credencial do OpenCode.
+    fn error_words(&self) -> &'static [&'static str] {
+        &["not authenticated", "unauthorized", "authentication"]
+    }
+
+    fn help(&self) -> Option<String> {
+        Some(
+            "O OpenCode não tem login pelo terra: rode `opencode auth login` no terminal e abra \
+             o terra de novo."
+                .to_string(),
+        )
+    }
+}
+
 impl ChatAdapter for OpenCodeAdapter {
     fn name(&self) -> &str {
         NAME
@@ -78,19 +96,8 @@ impl ChatAdapter for OpenCodeAdapter {
         NOT_FOUND.to_string()
     }
 
-    /// Os avisos de credencial do OpenCode.
-    fn login_error_words(&self) -> &[&str] {
-        &["not authenticated", "unauthorized", "authentication"]
-    }
-
-    /// O login do OpenCode é interativo no terminal dele; o `/login` só
-    /// orienta.
-    fn login_help(&self) -> Option<String> {
-        Some(
-            "O OpenCode não tem login pelo terra: rode `opencode auth login` no terminal e abra \
-             o terra de novo."
-                .to_string(),
-        )
+    fn login_strategy(&self) -> Option<Box<dyn LoginStrategy + '_>> {
+        Some(Box::new(OpenCodeLogin))
     }
 
     /// O `opencode` interativo, na sessão do chat e com o modelo escolhido.
