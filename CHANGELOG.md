@@ -4,6 +4,21 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.110] - 2026-12-30
+
+### Adicionado
+
+- O Antigravity (`agy`) aceita mais de uma conta: o `/new-login` e, na Config, a **Conta**, a **Nova conta** e as **Várias contas** agora valem para ele. Cada conta nova fica numa pasta `~/.gemini-conta-N`, com o token, as conversas e as configurações dela; a Default continua a do `agy`, no chaveiro do sistema. O chat, a interface original, os modelos e o consumo usam a conta escolhida (#282).
+
+### Corrigido
+
+- O `/login` com o Antigravity ficava parado, sem mostrar nada: o terra abria a interface do `agy` sem um terminal. Agora roda o `agy login` no terminal normal, e o `Ctrl+C` cancela só o login, sem fechar o terra. Precisa de um `agy` com o comando `login`: atualize com `agy update` (#282).
+- Depois de um erro de autenticação, o chat não sugeria o `/login`, e com o OpenCode o `/login` não explicava como entrar (#282).
+
+### Alterado
+
+- O login de contas virou uma estratégia por provedor (`LoginStrategy`), que o `/login`, o `/new-login` e a Config usam (#282).
+
 ## [0.14.109] - 2026-12-28
 
 ### Adicionado

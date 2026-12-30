@@ -5,7 +5,7 @@ use std::process::Command;
 
 use super::Chat;
 use super::model_menu::ModelMenu;
-use crate::agent::{CommandRoute, Interactive};
+use crate::agent::{CommandRoute, Interactive, LoginCommand};
 use crate::tui::history::{Entry, History};
 use crate::tui::input::extensions::AgentStatus;
 
@@ -182,7 +182,7 @@ impl Chat {
 
     /// O comando de login pedido pelo `/login` e o nome da conta, para a
     /// tela principal rodar.
-    pub fn take_login(&mut self) -> Option<(Command, String)> {
+    pub fn take_login(&mut self) -> Option<(LoginCommand, String)> {
         let login = self.pending_login.take()?;
         let label = if self.new_login {
             "nova".to_string()

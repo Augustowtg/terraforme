@@ -33,7 +33,8 @@ use super::input::extensions::AgentStatus;
 use super::input::{self, InputBox, InputMode, Outcome};
 use super::widgets::badge;
 use crate::agent::{
-    self, AgentEvent, Catalog, ChatAdapter, PermissionMode, Question, Session, UsageWindow,
+    self, AgentEvent, Catalog, ChatAdapter, LoginCommand, PermissionMode, Question, Session,
+    UsageWindow,
 };
 use crate::db::history::Conversation;
 use crate::extension::Contribution;
@@ -75,7 +76,7 @@ pub struct Chat {
     /// O Esc pediu para interromper e a confirmação está aberta.
     confirm_interrupt: bool,
     /// Comando do `/login`, para a tela principal rodar fora da tela.
-    pending_login: Option<Command>,
+    pending_login: Option<LoginCommand>,
     /// O login pendente (ou em curso) é o de uma conta nova (`/new-login`).
     new_login: bool,
     /// O login da conta nova é um dos de Várias contas, da Config.

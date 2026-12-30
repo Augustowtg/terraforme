@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use super::{AgentEvent, PermissionMode};
+use super::{AgentEvent, LoginCommand, LoginStrategy, PermissionMode};
 use crate::extension::Contribution;
 
 /// Uma skill instalada no provedor, onde (ex.: `usuário`) e o arquivo dela.
@@ -274,7 +274,9 @@ pub trait ChatAdapter {
     /// Contas que podem ser escolhidas na Config, a padrão primeiro. Vazio
     /// quando o provedor não tem contas.
     fn accounts(&self) -> Vec<AccountOption> {
-        Vec::new()
+        self.login_strategy()
+            .map(|login| login.accounts())
+            .unwrap_or_default()
     }
 
     /// A conta salva `account` como ela deve ficar: uma conta que é só
@@ -322,11 +324,17 @@ pub trait ChatAdapter {
         None
     }
 
+    /// Como o provedor entra nas contas dele: os métodos de conta e login
+    /// daqui usam a estratégia. `None` quando ele não tem login nem contas.
+    fn login_strategy(&self) -> Option<Box<dyn LoginStrategy + '_>> {
+        None
+    }
+
     /// O comando que entra de novo na conta `account` (ex.: quando o token
     /// foi revogado). Ele é interativo: o terra sai da tela enquanto ele roda.
     /// `None` quando o provedor não tem login.
-    fn login(&self, _account: Option<&str>) -> Option<Command> {
-        None
+    fn login(&self, account: Option<&str>) -> Option<LoginCommand> {
+        self.login_strategy()?.login(account)
     }
 
     /// O comando que adiciona uma conta nova ao provedor (o `/new-login`):
@@ -334,21 +342,23 @@ pub trait ChatAdapter {
     /// lugar novo, sem mexer nas contas que já existem. Depois dele, a conta
     /// aparece em [`accounts`](Self::accounts). `None` quando o provedor só
     /// tem uma conta.
-    fn new_login(&self) -> Option<Command> {
-        None
+    fn new_login(&self) -> Option<LoginCommand> {
+        self.login_strategy()?.new_login()
     }
 
     /// Trechos, em minúsculas, das mensagens de erro do provedor que pedem
     /// um novo login (ex.: `"log in again"`). O chat então sugere o `/login`.
     /// Vazio: o chat nunca sugere.
     fn login_error_words(&self) -> &[&str] {
-        &[]
+        self.login_strategy()
+            .map(|login| login.error_words())
+            .unwrap_or_default()
     }
 
     /// Como entrar na conta quando o provedor não tem login pelo terra
     /// ([`login`](Self::login) é `None`): o texto que o `/login` mostra.
     fn login_help(&self) -> Option<String> {
-        None
+        self.login_strategy()?.help()
     }
 
     /// O comando que abre a interface original do provedor (ex.: o `claude`

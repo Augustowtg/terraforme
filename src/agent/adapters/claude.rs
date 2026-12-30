@@ -12,6 +12,7 @@ mod accounts;
 mod catalog;
 mod daily;
 mod interactive;
+mod login;
 pub(super) mod skills;
 mod stream;
 mod token;
@@ -31,7 +32,7 @@ use serde_json::Value;
 
 use self::stream::{StreamParser, text, tool_detail};
 use crate::agent::{
-    AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, ModelOption,
+    AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, ModelOption,
     PermissionMode, ProviderSkill, Question, Request, Session, TokenReport, Usage, explain_failure,
     kill_tree, launch, own_group,
 };
@@ -109,12 +110,8 @@ impl ChatAdapter for ClaudeAdapter {
         configured_mode(cwd, dir.as_deref()).and_then(|name| parse_mode(&name))
     }
 
-    /// A Default e as pastas `~/.claude*` com credenciais.
-    fn accounts(&self) -> Vec<AccountOption> {
-        let Some(home) = &self.home else {
-            return Vec::new();
-        };
-        accounts::discover(home, &default_json(home), self.default_dir().as_deref())
+    fn login_strategy(&self) -> Option<Box<dyn LoginStrategy + '_>> {
+        Some(Box::new(login::ClaudeLogin(self)))
     }
 
     /// A `~/.claude` salva como conta (de antes de ela virar a Default)
@@ -142,44 +139,6 @@ impl ChatAdapter for ClaudeAdapter {
             Err(_) => return Vec::new(),
         };
         skills::installed(&dir, &json, self.home.as_deref(), cwd)
-    }
-
-    /// `claude auth login` na pasta da conta, com o e-mail dela já
-    /// preenchido na página de login.
-    fn login(&self, account: Option<&str>) -> Option<Command> {
-        let bin = self.bin.as_ref()?;
-        let dir = self.account_dir(account).ok()?;
-        let json = match &dir {
-            Some(dir) => dir.join(".claude.json"),
-            None => default_json(self.home.as_deref()?),
-        };
-        let mut cmd = command(bin);
-        cmd.args(["auth", "login"]);
-        if let Some(email) = accounts::email(&json) {
-            cmd.args(["--email", &email]);
-        }
-        if let Some(dir) = dir {
-            cmd.env("CLAUDE_CONFIG_DIR", dir);
-        }
-        Some(cmd)
-    }
-
-    /// `claude auth login` numa pasta de conta nova (`~/.claude-conta-N`),
-    /// sem e-mail: a página de login pede a conta. Com as credenciais, a
-    /// pasta vira uma conta da Config.
-    fn new_login(&self) -> Option<Command> {
-        let bin = self.bin.as_ref()?;
-        let dir = accounts::create_new(self.home.as_deref()?).ok()?;
-        let mut cmd = command(bin);
-        cmd.args(["auth", "login"]);
-        cmd.env("CLAUDE_CONFIG_DIR", dir);
-        Some(cmd)
-    }
-
-    /// Os avisos de login do `claude`: "Failed to authenticate", "OAuth token
-    /// revoked" e "Please log in again".
-    fn login_error_words(&self) -> &[&str] {
-        &["authenticate", "oauth", "log in again"]
     }
 
     /// Os comandos só do modo interativo abrem o `claude` original; os de
@@ -1292,9 +1251,9 @@ echo '{"type":"result","subtype":"success","is_error":false,"usage":{"input_toke
         };
 
         let login = adapter.login(Some(".claude-trabalho")).unwrap();
-        let args: Vec<_> = login.get_args().collect();
+        let args: Vec<_> = login.command.get_args().collect();
         assert_eq!(args, ["auth", "login", "--email", "eu@empresa.com"]);
-        let env: Vec<_> = login.get_envs().collect();
+        let env: Vec<_> = login.command.get_envs().collect();
         assert_eq!(env, [("CLAUDE_CONFIG_DIR".as_ref(), Some(dir.as_os_str()))]);
 
         assert!(adapter.login(Some(".claude-inexistente")).is_none());
@@ -1327,6 +1286,6 @@ echo '{"type":"result","subtype":"success","is_error":false,"usage":{"input_toke
         assert_eq!(ids, [None, Some(".claude-trabalho".to_string())]);
         // O login da `.claude` não põe a pasta: é o da Default.
         let login = adapter.login(Some(".claude")).unwrap();
-        assert_eq!(login.get_envs().count(), 0);
+        assert_eq!(login.command.get_envs().count(), 0);
     }
 }

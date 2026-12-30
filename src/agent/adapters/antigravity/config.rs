@@ -1,5 +1,6 @@
 //! O que a Config mostra do Antigravity, lido dos arquivos dele (só
-//! leitura; o terra não grava nada do `agy`):
+//! leitura; o terra não grava nada do `agy`). Os caminhos são os da Default;
+//! nas outras contas, a pasta delas (`data`) fica no lugar da `~/.gemini`:
 //!
 //! - o modo do agente: `agentMode` do `~/.gemini/antigravity-cli/settings.json`;
 //! - os nomes dos MCP do usuário: `mcpServers` do
@@ -18,8 +19,8 @@ use crate::agent::adapters::claude::skills;
 use crate::agent::{PermissionMode, ProviderSkill};
 
 /// O modo do agente salvo no `/config` do `agy` (`agentMode`).
-pub fn configured_mode(home: &Path) -> Option<PermissionMode> {
-    let settings = read(&home.join(".gemini/antigravity-cli/settings.json"));
+pub fn configured_mode(data: &Path) -> Option<PermissionMode> {
+    let settings = read(&data.join("antigravity-cli/settings.json"));
     parse_mode(settings["agentMode"].as_str()?)
 }
 
@@ -36,8 +37,8 @@ pub fn parse_mode(name: &str) -> Option<PermissionMode> {
 }
 
 /// Os nomes dos MCP globais do `agy`.
-pub fn mcp_server_names(home: &Path) -> HashSet<String> {
-    let config = read(&home.join(".gemini/config/mcp_config.json"));
+pub fn mcp_server_names(data: &Path) -> HashSet<String> {
+    let config = read(&data.join("config/mcp_config.json"));
     config["mcpServers"]
         .as_object()
         .map(|servers| servers.keys().cloned().collect())
@@ -46,14 +47,10 @@ pub fn mcp_server_names(home: &Path) -> HashSet<String> {
 
 /// As skills embutidas, as do usuário e as do projeto, nessa ordem; um nome
 /// repetido aparece uma vez.
-pub fn skills(home: &Path, cwd: &Path) -> Vec<ProviderSkill> {
-    let builtin = home.join(".gemini/antigravity-cli/builtin/skills");
+pub fn skills(data: &Path, home: &Path, cwd: &Path) -> Vec<ProviderSkill> {
+    let builtin = data.join("antigravity-cli/builtin/skills");
     let mut found = skills::folder(&builtin, "embutida", None);
-    found.extend(skills::folder(
-        &home.join(".gemini/config/skills"),
-        "usuário",
-        None,
-    ));
+    found.extend(skills::folder(&data.join("config/skills"), "usuário", None));
     for dir in cwd.ancestors().take_while(|dir| *dir != home) {
         found.extend(skills::folder(
             &dir.join(".agents").join("skills"),
@@ -145,7 +142,7 @@ mod tests {
     fn modes_follow_the_agent_mode_of_the_settings() {
         let home = tempfile::tempdir().unwrap();
         assert_eq!(configured_mode(home.path()), None);
-        let settings = home.path().join(".gemini/antigravity-cli/settings.json");
+        let settings = home.path().join("antigravity-cli/settings.json");
         write(&settings, r#"{"agentMode":"accept-edits"}"#);
         assert_eq!(
             configured_mode(home.path()),
@@ -161,7 +158,7 @@ mod tests {
     fn mcp_server_names_come_from_the_user_config() {
         let home = tempfile::tempdir().unwrap();
         write(
-            &home.path().join(".gemini/config/mcp_config.json"),
+            &home.path().join("config/mcp_config.json"),
             r#"{"mcpServers":{
                 "mem":{"command":"ai-memory","args":["mcp-bridge"]},
                 "web":{"serverUrl":"https://example.com/mcp"}
@@ -175,7 +172,7 @@ mod tests {
     fn mcp_config_accepts_comments_and_trailing_commas() {
         let home = tempfile::tempdir().unwrap();
         write(
-            &home.path().join(".gemini/config/mcp_config.json"),
+            &home.path().join("config/mcp_config.json"),
             "// servidores\n{\"mcpServers\": {\n  /* um */\n  \"web\": {\"url\": \"https://example.com/mcp\", // fim\n  },\n}, }\n",
         );
         assert_eq!(
@@ -194,15 +191,12 @@ mod tests {
                 &format!("---\nname: {name}\ndescription: faz {name}\n---\n"),
             );
         };
-        skill(
-            &home.path().join(".gemini/antigravity-cli/builtin/skills"),
-            "guia",
-        );
-        skill(&home.path().join(".gemini/config/skills"), "minha");
+        skill(&home.path().join("antigravity-cli/builtin/skills"), "guia");
+        skill(&home.path().join("config/skills"), "minha");
         let project = home.path().join("projeto");
         skill(&project.join(".agents/skills"), "do-projeto");
         skill(&project.join(".agents/skills"), "guia");
-        let found = skills(home.path(), &project);
+        let found = skills(home.path(), home.path(), &project);
         let names: Vec<(&str, &str)> = found.iter().map(|s| (s.name.as_str(), s.scope)).collect();
         assert_eq!(
             names,

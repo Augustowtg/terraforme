@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 
 use super::App;
 use super::draw::content_area;
-use crate::agent::Interactive;
+use crate::agent::{Interactive, LoginCommand};
 use crate::extension::Registry;
 use crate::settings::StartMode;
 use crate::tui::term::Term;
@@ -17,7 +17,7 @@ use crate::tui::term::Term;
 impl App {
     /// O comando do `/login`, para o loop rodar fora da tela.
     /// Com o nome da conta, para o login mostrar.
-    pub fn take_login(&mut self) -> Option<(Command, String)> {
+    pub fn take_login(&mut self) -> Option<(LoginCommand, String)> {
         self.chat.take_login()
     }
 

@@ -14,7 +14,7 @@ use ratatui::{Terminal, backend::TestBackend};
 
 use super::draw::{HELP_MODEL, HELP_NORMAL, HELP_PERMISSION};
 use super::*;
-use crate::agent::{Interactive, ReportedMode, Request};
+use crate::agent::{Interactive, LoginFlow, ReportedMode, Request};
 use crate::theme::{self, Variant};
 
 /// O que o chat pediu ao provedor: texto, modo, sessão e modelo.
@@ -30,6 +30,10 @@ struct FakeAdapter {
     reply: Vec<AgentEvent>,
     sent: Sent,
     responses: Responses,
+}
+
+fn fake_login(program: &str) -> LoginCommand {
+    LoginCommand::new(Command::new(program), LoginFlow::PastedCode)
 }
 
 struct FakeSession(Vec<AgentEvent>, Responses);
@@ -91,12 +95,12 @@ impl ChatAdapter for FakeAdapter {
         Some(rx)
     }
 
-    fn login(&self, _account: Option<&str>) -> Option<Command> {
-        Some(Command::new("fake-login"))
+    fn login(&self, _account: Option<&str>) -> Option<LoginCommand> {
+        Some(fake_login("fake-login"))
     }
 
-    fn new_login(&self) -> Option<Command> {
-        Some(Command::new("fake-new-login"))
+    fn new_login(&self) -> Option<LoginCommand> {
+        Some(fake_login("fake-new-login"))
     }
 
     fn login_error_words(&self) -> &[&str] {
@@ -468,7 +472,7 @@ fn new_login_adds_an_account_without_touching_the_chosen_one() {
     type_text(&mut chat, "/new-login");
     press(&mut chat, KeyCode::Enter);
     let (login, account) = chat.take_login().expect("/new-login pede o login");
-    assert_eq!(login.get_program(), "fake-new-login");
+    assert_eq!(login.command.get_program(), "fake-new-login");
     assert_eq!(account, "nova");
 
     chat.finish_login(Err("cancelado".into()));
@@ -482,7 +486,7 @@ fn new_login_adds_an_account_without_touching_the_chosen_one() {
     // Depois, o /login volta a ser o da conta escolhida.
     chat.run_command("login");
     let (login, account) = chat.take_login().expect("/login pede o login");
-    assert_eq!(login.get_program(), "fake-login");
+    assert_eq!(login.command.get_program(), "fake-login");
     assert_eq!(account, "Default");
     chat.finish_login(Ok(()));
     assert_eq!(
@@ -497,7 +501,7 @@ fn many_logins_add_one_account_after_the_other() {
     for _ in 0..2 {
         chat.start_new_logins();
         let (login, _) = chat.take_login().expect("pede o login da próxima conta");
-        assert_eq!(login.get_program(), "fake-new-login");
+        assert_eq!(login.command.get_program(), "fake-new-login");
         assert!(
             chat.adds_many_accounts(),
             "depois dele, pergunta se há outra"
@@ -517,7 +521,7 @@ fn login_is_a_terra_command_that_runs_the_provider_login() {
     type_text(&mut chat, "/log");
     press(&mut chat, KeyCode::Enter);
     let (login, account) = chat.take_login().expect("/login pede o login do provedor");
-    assert_eq!(login.get_program(), "fake-login");
+    assert_eq!(login.command.get_program(), "fake-login");
     assert_eq!(account, "Default");
     assert!(chat.take_login().is_none(), "só uma vez");
 

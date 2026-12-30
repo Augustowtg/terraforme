@@ -11,6 +11,7 @@ mod event;
 mod follow;
 pub mod guard;
 pub mod limit;
+mod login;
 mod mode;
 
 pub use adapter::{
@@ -20,4 +21,5 @@ pub use adapter::{
 };
 pub use event::{AgentEvent, CHARS_PER_TOKEN, Question, ReportedMode};
 pub use follow::follow;
+pub use login::{LoginCommand, LoginFlow, LoginStrategy};
 pub use mode::PermissionMode;

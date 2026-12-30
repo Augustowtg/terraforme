@@ -4,5 +4,6 @@
 
 pub mod clipboard;
 pub mod host;
+pub mod interrupt;
 pub mod keyboard;
 pub mod opener;
