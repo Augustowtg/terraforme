@@ -368,7 +368,10 @@ mod tests {
     fn missing_command_is_an_error() {
         let mut out = Vec::new();
         let result = run(
-            Command::new("terra-login-inexistente"),
+            LoginCommand::new(
+                Command::new("terra-login-inexistente"),
+                LoginFlow::PastedCode,
+            ),
             "Default",
             &mut "".as_bytes(),
             &mut out,
