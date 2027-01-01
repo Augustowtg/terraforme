@@ -22,7 +22,7 @@ use crossterm::terminal::{
 use ratatui::backend::CrosstermBackend;
 use ratatui::{DefaultTerminal, Terminal};
 
-use crate::cli::{app, chat, docs, login};
+use crate::cli::{app, chat, login};
 use crate::db::Db;
 use crate::engine::agent::LoginCommand;
 
@@ -214,15 +214,6 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
                     } else if app.handle_key(key) {
                         return Ok(());
                     }
-                    while let Some((login, account)) = app.take_login() {
-                        let many = app.adds_many_accounts();
-                        let (result, another) =
-                            run_login(terminal, login, &account, many, enhanced)?;
-                        app.login_finished(result);
-                        if another {
-                            app.add_another_account();
-                        }
-                    }
                     if app.take_update_install() {
                         let result = outside_screen(terminal, enhanced, run_upgrade)?;
                         app.update_finished(result);
@@ -232,11 +223,6 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
                         outside_screen(terminal, enhanced, || run_extension_setup(&setup))?;
                         app.extension_setup_finished();
                     }
-                    if let Some(path) = app.take_doc_edit() {
-                        let result =
-                            outside_screen(terminal, enhanced, || docs::run_editor(&path))?;
-                        app.doc_edited(&path, result);
-                    }
                     if let Some((original, command)) = app.take_original() {
                         let result = outside_screen(terminal, enhanced, || run_original(original))?;
                         app.original_finished(&command, result);
@@ -244,6 +230,15 @@ fn app_loop(terminal: &mut DefaultTerminal, app: &mut app::App, enhanced: bool) 
                 }
                 Event::Mouse(mouse) => app.handle_mouse(mouse),
                 _ => {}
+            }
+            // Um clique na página de provedor também pede login.
+            while let Some((login, account)) = app.take_login() {
+                let many = app.adds_many_accounts();
+                let (result, another) = run_login(terminal, login, &account, many, enhanced)?;
+                app.login_finished(result);
+                if another {
+                    app.add_another_account();
+                }
             }
         }
         if last_tick.elapsed() >= TICK {

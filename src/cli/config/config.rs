@@ -8,19 +8,21 @@
 //! (embaixo, em telas estreitas), a seção Extensões.
 //!
 //! `↑`/`↓` escolhem a configuração e `←`/`→` ou `Enter` trocam o valor (nas
-//! skills, passam de uma para outra, com os detalhes
-//! embaixo; nos Sub agentes, o `Enter` abre o menu do `/model`; na Nova
-//! conta, o `Enter` faz o login numa conta nova, como o `/new-login`, e em
-//! Várias contas, um login atrás do outro); a tela principal salva e aplica
-//! a mudança. `Shift+Tab` alterna entre o Agente e as Extensões. Nas
+//! skills, passam de uma para outra, com os detalhes embaixo; nos Sub
+//! agentes, o `Enter` abre o menu do `/model`; no Provedor, o `Enter` ou um
+//! clique abrem a página de provedor, em [`providers`], com as contas, o
+//! modo, o modelo e a interface); a tela principal salva e aplica a
+//! mudança. `Shift+Tab` alterna entre o Agente e as Extensões. Nas
 //! Extensões, a lista é paginada (como a dos modelos do `/model`, mas com
 //! páginas): `↑`/`↓` escolhem, `←`/`→` trocam de página, `Espaço` (ou
 //! `Enter`) liga ou desliga a extensão e o `c` instala e configura as
 //! marcadas que faltam. Embaixo delas, a versão do terra.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use std::cell::Cell;
+
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
@@ -29,13 +31,15 @@ use super::chat::compact_count;
 use super::chat::model_menu::{self, ModelMenu};
 use super::teams;
 use crate::engine::agent::adapters::ProviderOption;
-use crate::engine::agent::{AccountOption, Catalog, ModelInfo, ModelOption};
+use crate::engine::agent::{Catalog, ModelInfo, ModelOption};
 use crate::extension::Status;
 use crate::settings::{
-    AgentSettings, ContextSettings, DOCS_TAB, ExtensionMode, ExtensionSettings, Interface,
-    StartMode, TeamBot,
+    AgentSettings, ContextSettings, ExtensionMode, ExtensionSettings, Interface, StartMode, TeamBot,
 };
 use crate::theme::{self, Variant};
+
+mod providers;
+pub use providers::{Checked, ProviderAccounts, ProviderPage};
 
 const HELP: &str =
     "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab extensões · Tab trocar aba · Esc ir para Sair";
@@ -55,9 +59,6 @@ const DETAIL_WIDTH: usize = 36;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     Provider,
-    Account,
-    AddAccount,
-    AddAccounts,
     StartMode,
     Model,
     Interface,
@@ -76,19 +77,11 @@ enum Field {
     TeamModel,
     /// Em quantos minutos o Analista responde uma pergunta parada.
     AutoAnswer,
-    /// A aba Docs aparece ou não.
-    DocsTab,
     Skills,
 }
 
-const FIELDS: [Field; 22] = [
+const FIELDS: [Field; 15] = [
     Field::Provider,
-    Field::Account,
-    Field::AddAccount,
-    Field::AddAccounts,
-    Field::StartMode,
-    Field::Model,
-    Field::Interface,
     Field::ContextDisplay,
     Field::AutoCompact,
     Field::Limit,
@@ -102,29 +95,29 @@ const FIELDS: [Field; 22] = [
     Field::TeamProvider,
     Field::TeamModel,
     Field::AutoAnswer,
-    Field::DocsTab,
     Field::Skills,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
-const CONTEXT_START: usize = 7;
+const CONTEXT_START: usize = 1;
 /// Onde começa a seção Consumo em [`FIELDS`].
-const USAGE_START: usize = 11;
+const USAGE_START: usize = 5;
 /// Onde começa a seção Sub agentes em [`FIELDS`].
-const SUBAGENTS_START: usize = 13;
+const SUBAGENTS_START: usize = 7;
 /// Onde começa a seção Teams em [`FIELDS`].
-const TEAMS_START: usize = 15;
+const TEAMS_START: usize = 9;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 21;
+const SKILLS_START: usize = 14;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
-/// o chat usa), contas e modelos (e o catálogo, para o menu do `/model`), e
+/// o chat usa), modelos (e o catálogo, para o menu do `/model`), e
 /// o limite de contexto do modelo (para mostrar em tokens o ponto de
 /// compactar). E as extensões do registro e as skills.
 #[derive(Debug, Default, Clone)]
 pub struct Choices {
     pub providers: Vec<ProviderOption>,
     pub provider: Option<String>,
-    pub accounts: Vec<AccountOption>,
+    /// A última resposta do chat falhou por falta de login.
+    pub auth_failed: bool,
     pub models: Vec<ModelOption>,
     /// O provedor dos sub agentes não é o do chat: `subagent_models` são os
     /// modelos dele (senão valem os `models` e o catálogo do chat).
@@ -168,7 +161,7 @@ pub struct ExtensionOption {
 }
 
 /// O que a Config fez com uma tecla.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Ignored,
     Moved,
@@ -176,10 +169,20 @@ pub enum Outcome {
     Changed,
     /// Uma extensão foi ligada ou desligada: salvar e aplicar.
     ExtensionsChanged,
-    /// Pediu para adicionar uma conta ao provedor (o `/new-login`).
-    AddAccount,
-    /// Pediu para adicionar várias contas, um login atrás do outro.
-    AddAccounts,
+    /// Pediu a página de provedor: a tela principal a abre, com as contas.
+    OpenProviders,
+    /// Pediu para usar a conta e, com `login`, entrar nela.
+    UseAccount {
+        provider: String,
+        account: Option<String>,
+        login: bool,
+    },
+    /// Pediu uma conta nova no provedor (o `/new-login`); com `many`, várias,
+    /// um login atrás do outro.
+    AddAccount {
+        provider: String,
+        many: bool,
+    },
     /// Pediu para instalar e configurar as extensões marcadas que faltam.
     SetupExtensions,
 }
@@ -207,10 +210,17 @@ pub struct ConfigView {
     model_menu: Option<ModelMenu>,
     /// Como terminou o último pedido de configurar as extensões.
     notice: Option<String>,
+    /// A página de provedor, quando aberta.
+    page: Option<ProviderPage>,
+    /// Onde a linha Provedor foi desenhada, para o clique.
+    provider_row: Cell<Rect>,
 }
 
 impl ConfigView {
     pub fn help(&self) -> &'static str {
+        if let Some(page) = &self.page {
+            return page.help();
+        }
         if self.model_menu.is_some() {
             return HELP_MODEL;
         }
@@ -228,6 +238,42 @@ impl ConfigView {
         self.notice = Some(notice);
     }
 
+    pub fn open_page(&mut self, page: ProviderPage) {
+        self.page = Some(page);
+    }
+
+    #[cfg(test)]
+    pub fn page(&self) -> Option<&ProviderPage> {
+        self.page.as_ref()
+    }
+
+    pub fn page_mut(&mut self) -> Option<&mut ProviderPage> {
+        self.page.as_mut()
+    }
+
+    /// Um clique: na linha Provedor, abre a página; nela, é o `Enter` da
+    /// conta ou troca o valor da configuração.
+    pub fn handle_mouse(
+        &mut self,
+        mouse: MouseEvent,
+        settings: &mut AgentSettings,
+        choices: &Choices,
+    ) -> Outcome {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+            return Outcome::Ignored;
+        }
+        if let Some(page) = &mut self.page {
+            return page.click(mouse.column, mouse.row, settings, choices);
+        }
+        let at = Position::new(mouse.column, mouse.row);
+        if self.model_menu.is_none() && self.provider_row.get().contains(at) {
+            self.section = Section::Agent;
+            self.focus = 0;
+            return Outcome::OpenProviders;
+        }
+        Outcome::Ignored
+    }
+
     pub fn handle_key(
         &mut self,
         key: KeyEvent,
@@ -236,6 +282,13 @@ impl ConfigView {
         choices: &Choices,
     ) -> Outcome {
         self.notice = None;
+        if let Some(page) = &mut self.page {
+            if key.code == KeyCode::Esc {
+                self.page = None;
+                return Outcome::Moved;
+            }
+            return page.handle_key(key, settings, choices);
+        }
         // O menu, aberto, fica com todas as teclas.
         if let Some(menu) = &mut self.model_menu {
             return match menu.handle_key(key, choices.catalog.as_ref()) {
@@ -294,18 +347,12 @@ impl ConfigView {
             self.team_bot = cycle(self.team_bot, teams::BOTS.len(), step);
             return Outcome::Moved;
         }
-        let add = match FIELDS[self.focus] {
-            Field::AddAccount => Some(Outcome::AddAccount),
-            Field::AddAccounts => Some(Outcome::AddAccounts),
-            _ => None,
-        };
-        if let Some(add) = add.filter(|_| changes) {
-            // Só o Enter (ou →) faz o login; o ← não faz nada.
-            let adds = !matches!(key.code, KeyCode::Left | KeyCode::Char('h'));
-            return if adds && can_add_account(choices) {
-                add
-            } else {
+        if FIELDS[self.focus] == Field::Provider && changes {
+            // Só o Enter (ou →) abre a página; o ← não faz nada.
+            return if matches!(key.code, KeyCode::Left | KeyCode::Char('h')) {
                 Outcome::Moved
+            } else {
+                Outcome::OpenProviders
             };
         }
         if FIELDS[self.focus] == Field::SubagentModel
@@ -381,10 +428,17 @@ impl ConfigView {
         extensions: &ExtensionSettings,
         choices: &Choices,
     ) {
+        if let Some(page) = &self.page {
+            page.draw(frame, area, settings, choices);
+            return;
+        }
         let mut lines = vec![Line::styled(" Agente", theme::section_title())];
         let agent_focus = self.section == Section::Agent;
         let row = |i: usize, field: Field| {
-            let value = value_label(field, settings, choices);
+            let mut value = value_label(field, settings, choices);
+            if field == Field::Provider {
+                value.push_str(" (Enter abre)");
+            }
             field_row(field_label(field), value, agent_focus && i == self.focus)
         };
         let rows = |range: std::ops::Range<usize>| -> Vec<Line> {
@@ -446,6 +500,13 @@ impl ConfigView {
         // Em telas baixas, a seção rola até a configuração em foco (ex.: as
         // Skills, a última), que senão ficaria fora da tela.
         let scroll = agent_scroll(&lines, agent_area.height.saturating_sub(1));
+        // A linha Provedor é a segunda, depois do título da seção.
+        self.provider_row.set(match 1u16.checked_sub(scroll) {
+            Some(line) if line + 1 < agent_area.height => {
+                Rect::new(agent_area.x, agent_area.y + 1 + line, agent_area.width, 1)
+            }
+            _ => Rect::default(),
+        });
         frame.render_widget(
             Paragraph::new(lines)
                 .scroll((scroll, 0))
@@ -627,9 +688,6 @@ fn version_lines(update: Option<&str>) -> Vec<Line<'static>> {
 fn field_label(field: Field) -> &'static str {
     match field {
         Field::Provider => "Provedor",
-        Field::Account => "Conta",
-        Field::AddAccount => "Nova conta",
-        Field::AddAccounts => "Várias contas",
         Field::StartMode => "Modo inicial",
         Field::Model => "Modelo",
         Field::SubagentProvider => "Provedor",
@@ -639,7 +697,6 @@ fn field_label(field: Field) -> &'static str {
         Field::TeamProvider => "Provedor",
         Field::TeamModel => "Modelo",
         Field::AutoAnswer => "Analista responde",
-        Field::DocsTab => "Aba Docs",
         Field::Interface => "Interface",
         Field::ContextDisplay => "Display",
         Field::AutoCompact => "Auto compactação",
@@ -662,31 +719,6 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
                 None => id.cloned().unwrap_or_else(|| "Nenhum".to_string()),
             }
         }
-        Field::Account => choices
-            .accounts
-            .iter()
-            .find(|a| a.id == settings.account)
-            .map_or_else(
-                || {
-                    settings
-                        .account
-                        .clone()
-                        .unwrap_or_else(|| "Default".to_string())
-                },
-                |a| a.label.clone(),
-            ),
-        Field::AddAccount => if can_add_account(choices) {
-            "+ Adicionar conta (Enter)"
-        } else {
-            "Este provedor não tem outras contas"
-        }
-        .to_string(),
-        Field::AddAccounts => if can_add_account(choices) {
-            "+ Adicionar várias (Enter)"
-        } else {
-            "Este provedor não tem outras contas"
-        }
-        .to_string(),
         Field::StartMode => settings.start_mode.label().to_string(),
         Field::Interface => settings.interface.label().to_string(),
         Field::ContextDisplay => if settings.context.visible {
@@ -751,12 +783,6 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
             0 => "Nunca".to_string(),
             m => format!("{m} min"),
         },
-        Field::DocsTab => if settings.docs_tab_off() {
-            "Não"
-        } else {
-            "Sim"
-        }
-        .to_string(),
         Field::TeamProvider => {
             let bot = team_bot(settings, choices);
             choices
@@ -804,11 +830,6 @@ fn subagent_models(choices: &Choices) -> &[ModelOption] {
 /// O provedor e o modelo do bot da seção Teams em foco.
 fn team_bot(settings: &AgentSettings, choices: &Choices) -> TeamBot {
     settings.team_bot(teams::BOTS[choices.team_bot].id)
-}
-
-/// O provedor tem contas (e, então, o `/new-login`).
-fn can_add_account(choices: &Choices) -> bool {
-    !choices.accounts.is_empty()
 }
 
 /// O nome do modelo escolhido; `None` é o Padrão.
@@ -900,25 +921,7 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             let i = all.iter().position(|m| *m == at).unwrap_or(0);
             settings.auto_answer = Some(all[cycle(i, all.len(), step)]);
         }
-        Field::DocsTab => {
-            let bot = settings.teams.entry(DOCS_TAB.to_string()).or_default();
-            bot.disabled = !bot.disabled;
-        }
         Field::TeamBot => {}
-        Field::Account => {
-            // Sem contas do provedor, só a Default.
-            let mut options: Vec<Option<String>> =
-                choices.accounts.iter().map(|a| a.id.clone()).collect();
-            if options.is_empty() {
-                options.push(None);
-            }
-            let i = options
-                .iter()
-                .position(|a| *a == settings.account)
-                .unwrap_or(0);
-            settings.account = options[cycle(i, options.len(), step)].clone();
-        }
-        Field::AddAccount | Field::AddAccounts => {}
         Field::StartMode => {
             let all = StartMode::ALL;
             let i = all
@@ -1057,6 +1060,7 @@ mod tests {
             team_models: Vec::new(),
             team_loading: false,
             team_failed: false,
+            auth_failed: false,
             providers: vec![
                 ProviderOption {
                     id: "claude".into(),
@@ -1070,16 +1074,6 @@ mod tests {
                 },
             ],
             provider: Some("claude".into()),
-            accounts: vec![
-                AccountOption {
-                    id: None,
-                    label: "Default · eu@gmail.com".into(),
-                },
-                AccountOption {
-                    id: Some(".claude-empresa".into()),
-                    label: "Trabalho · eu@empresa.com (Empresa)".into(),
-                },
-            ],
             models: ["opus", "haiku"]
                 .iter()
                 .map(|id| ModelOption {
@@ -1256,8 +1250,8 @@ mod tests {
             row(6)
         );
         assert!(row(7).ends_with("https://ext7"), "{}", row(7));
-        // Sem foco no Agente: a Conta não tem o marcador.
-        assert!(row(3).starts_with("   Conta"), "{}", row(3));
+        // Sem foco no Agente: o Provedor não tem o marcador.
+        assert!(row(2).starts_with("   Provedor"), "{}", row(2));
     }
 
     #[test]
@@ -1330,123 +1324,29 @@ mod tests {
     }
 
     #[test]
-    fn account_cycles_through_provider_accounts() {
-        let mut view = ConfigView::default();
+    fn start_mode_model_and_interface_cycle_both_ways() {
         let mut settings = AgentSettings::default();
-        // A Conta vem depois do Provedor.
-        press(&mut view, &mut settings, KeyCode::Down);
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Right),
-            Outcome::Changed
-        );
-        assert_eq!(settings.account.as_deref(), Some(".claude-empresa"));
-        press(&mut view, &mut settings, KeyCode::Right);
-        assert_eq!(settings.account, None, "depois da última, volta à Default");
-        assert_eq!(
-            value_label(Field::Account, &settings, &choices()),
-            "Default · eu@gmail.com"
-        );
-    }
-
-    #[test]
-    fn enter_on_new_account_asks_for_a_login() {
-        let mut view = ConfigView::default();
-        let mut settings = AgentSettings::default();
-        press(&mut view, &mut settings, KeyCode::Down);
-        press(&mut view, &mut settings, KeyCode::Down);
-        assert_eq!(FIELDS[view.focus], Field::AddAccount);
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Enter),
-            Outcome::AddAccount
-        );
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Left),
-            Outcome::Moved,
-            "o ← não faz login"
-        );
-        // Embaixo, a opção de adicionar várias.
-        press(&mut view, &mut settings, KeyCode::Down);
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Enter),
-            Outcome::AddAccounts
-        );
-        assert_eq!(settings, AgentSettings::default(), "nada mudou");
-
-        // Sem contas no provedor, não há o que adicionar.
-        let none = Choices::default();
-        let outcome = view.handle_key(
-            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
-            &mut settings,
-            &mut ExtensionSettings::default(),
-            &none,
-        );
-        assert_eq!(outcome, Outcome::Moved);
-        assert_eq!(
-            value_label(Field::AddAccount, &settings, &none),
-            "Este provedor não tem outras contas"
-        );
-    }
-
-    #[test]
-    fn without_accounts_only_default_exists() {
-        let mut settings = AgentSettings::default();
-        change(Field::Account, &mut settings, &Choices::default(), 1);
-        assert_eq!(settings.account, None);
-        assert_eq!(
-            value_label(Field::Account, &settings, &Choices::default()),
-            "Default"
-        );
-    }
-
-    #[test]
-    fn arrows_change_start_mode_and_model() {
-        let mut view = ConfigView::default();
-        let mut settings = AgentSettings::default();
-        // Pula o Provedor, a Conta, a Nova conta e as Várias contas, as
-        // primeiras configurações.
-        press(&mut view, &mut settings, KeyCode::Down);
-        press(&mut view, &mut settings, KeyCode::Down);
-        press(&mut view, &mut settings, KeyCode::Down);
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Down),
-            Outcome::Moved
-        );
-
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Right),
-            Outcome::Changed
-        );
+        let choices = choices();
+        change(Field::StartMode, &mut settings, &choices, 1);
         assert_eq!(
             settings.start_mode,
             StartMode::Fixed(PermissionMode::Agente)
         );
-        press(&mut view, &mut settings, KeyCode::Left);
-        press(&mut view, &mut settings, KeyCode::Left);
+        change(Field::StartMode, &mut settings, &choices, -1);
+        change(Field::StartMode, &mut settings, &choices, -1);
         // Dá a volta: do primeiro para o último.
         assert_eq!(settings.start_mode, StartMode::Fixed(PermissionMode::Plan));
 
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Down),
-            Outcome::Moved
-        );
-        press(&mut view, &mut settings, KeyCode::Enter);
+        change(Field::Model, &mut settings, &choices, 1);
         assert_eq!(settings.model.as_deref(), Some("opus"));
-        press(&mut view, &mut settings, KeyCode::Right);
-        press(&mut view, &mut settings, KeyCode::Right);
+        change(Field::Model, &mut settings, &choices, 1);
+        change(Field::Model, &mut settings, &choices, 1);
         assert_eq!(settings.model, None, "depois do último, volta ao Padrão");
 
-        assert_eq!(settings.model, None);
-
-        press(&mut view, &mut settings, KeyCode::Down);
-        press(&mut view, &mut settings, KeyCode::Right);
+        change(Field::Interface, &mut settings, &choices, 1);
         assert_eq!(settings.interface, Interface::Provider);
-        press(&mut view, &mut settings, KeyCode::Right);
+        change(Field::Interface, &mut settings, &choices, 1);
         assert_eq!(settings.interface, Interface::Terraforme, "dá a volta");
-
-        assert_eq!(
-            press(&mut view, &mut settings, KeyCode::Tab),
-            Outcome::Ignored
-        );
     }
 
     #[test]
@@ -1524,7 +1424,7 @@ mod tests {
                 &choices,
             )
         };
-        for _ in 0..14 {
+        for _ in 0..SUBAGENTS_START + 1 {
             press(&mut view, &mut settings, KeyCode::Down);
         }
         assert_eq!(FIELDS[view.focus], Field::SubagentModel);
@@ -1601,42 +1501,37 @@ mod tests {
                 .to_string()
         };
         assert_eq!(row(1), "  Agente");
-        assert_eq!(row(2), " ▌ Provedor          ‹ Claude · disponível ›");
-        assert_eq!(row(3), "   Conta               Default · eu@gmail.com");
-        assert_eq!(row(4), "   Nova conta          + Adicionar conta (Enter)");
-        assert_eq!(row(5), "   Várias contas       + Adicionar várias (Enter)");
-        assert_eq!(row(6), "   Modo inicial        Do provedor");
-        assert_eq!(row(7), "   Modelo              HAIKU");
-        assert_eq!(row(8), "   Interface           Original do provedor");
+        assert_eq!(
+            row(2),
+            " ▌ Provedor          ‹ Claude · disponível (Enter abre) ›"
+        );
         assert_eq!(buffer[(3, 2)].bg, theme::focused().bg.unwrap());
         // A linha que separa o Contexto vai até onde vai a seção.
+        assert!(row(3).starts_with("  ─"));
+        assert_eq!(row(4), "  Contexto");
+        assert_eq!(row(5), "   Display             Oculto");
+        assert_eq!(row(6), "   Auto compactação    Não");
+        assert_eq!(row(7), "   Limite de tokens    200K");
+        assert_eq!(row(8), "   Compactar em        75% · 150K tokens");
         assert!(row(9).starts_with("  ─"));
-        assert_eq!(row(9).chars().count(), row(5).chars().count());
-        assert_eq!(row(10), "  Contexto");
+        assert_eq!(row(10), "  Consumo");
         assert_eq!(row(11), "   Display             Oculto");
-        assert_eq!(row(12), "   Auto compactação    Não");
-        assert_eq!(row(13), "   Limite de tokens    200K");
-        assert_eq!(row(14), "   Compactar em        75% · 150K tokens");
-        assert!(row(15).starts_with("  ─"));
-        assert_eq!(row(16), "  Consumo");
-        assert_eq!(row(17), "   Display             Oculto");
-        assert_eq!(row(18), "   Consumo geral       Visível");
+        assert_eq!(row(12), "   Consumo geral       Visível");
         // Os Sub agentes, abaixo do Consumo, e as Skills, separadas.
-        assert!(row(19).starts_with("  ─"));
-        assert_eq!(row(20), "  Sub agentes");
-        assert_eq!(row(21), "   Provedor            Claude");
-        assert_eq!(row(22), "   Modelo              Padrão");
+        assert!(row(13).starts_with("  ─"));
+        assert_eq!(row(14), "  Sub agentes");
+        assert_eq!(row(15), "   Provedor            Claude");
+        assert_eq!(row(16), "   Modelo              Padrão");
         // O Teams, com o bot em foco e o provedor e o modelo dele.
-        assert!(row(23).starts_with("  ─"));
-        assert_eq!(row(24), "  Teams");
-        assert_eq!(row(25), "   Bot                 Diretor");
-        assert_eq!(row(26), "   Ativo               Sim");
-        assert_eq!(row(27), "   Provedor            Do chat");
-        assert_eq!(row(28), "   Modelo              sonnet");
-        assert_eq!(row(29), "   Analista responde   5 min");
-        assert_eq!(row(30), "   Aba Docs            Sim");
-        assert_eq!(row(31), "");
-        assert_eq!(row(32), "  Skills");
+        assert!(row(17).starts_with("  ─"));
+        assert_eq!(row(18), "  Teams");
+        assert_eq!(row(19), "   Bot                 Diretor");
+        assert_eq!(row(20), "   Ativo               Sim");
+        assert_eq!(row(21), "   Provedor            Do chat");
+        assert_eq!(row(22), "   Modelo              sonnet");
+        assert_eq!(row(23), "   Analista responde   5 min");
+        assert_eq!(row(24), "");
+        assert_eq!(row(25), "  Skills");
     }
 
     #[test]
@@ -1707,7 +1602,7 @@ mod tests {
         assert_eq!(view.focus, SKILLS_START, "a última fica");
         assert_eq!(FIELDS[view.focus], Field::Skills);
         assert_eq!(press(&mut view, KeyCode::Up), Outcome::Moved);
-        assert_eq!(FIELDS[view.focus], Field::DocsTab);
+        assert_eq!(FIELDS[view.focus], Field::AutoAnswer);
     }
 
     #[test]

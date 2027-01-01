@@ -9,8 +9,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
 use super::{App, Focus, MAIN_CHAT_TITLE, SaveChoice, Tab};
-use crate::cli::docs;
-use crate::cli::extensions;
 use crate::cli::orchestrator as orchestrator_tab;
 use crate::cli::terminals;
 use crate::cli::update;
@@ -57,10 +55,8 @@ impl App {
             Focus::Tabs if self.tab == Tab::Teams => self.teams.help().into(),
             Focus::Tabs if self.tab == Tab::Terminal => terminals::HELP.into(),
             Focus::Tabs if self.tab == Tab::Config => self.config_view.help().into(),
-            Focus::Tabs if self.tab == Tab::Extensoes => extensions::HELP.into(),
             Focus::Tabs if self.tab == Tab::Orquestrador => self.orchestrator_view.help().into(),
             Focus::Tabs if self.tab == Tab::Consumo => self.usage.help().into(),
-            Focus::Tabs if self.tab == Tab::Docs => docs::help().into(),
             Focus::Tabs if self.tab == Tab::Atualizacao => update::HELP.into(),
             Focus::Tabs => HELP.into(),
             Focus::Quit => HELP_QUIT.into(),
@@ -94,7 +90,7 @@ impl App {
         let mut spans = Vec::new();
         let tabs = Tab::ALL
             .into_iter()
-            .filter(|tab| tab.visible(self.update_view.available(), self.docs_on()));
+            .filter(|tab| tab.visible(self.update_view.available()));
         for (i, tab) in tabs.enumerate() {
             if i > 0 {
                 spans.push(Span::raw(TAB_GAP));
@@ -186,10 +182,6 @@ impl App {
             self.terminals.draw(frame, area);
             return;
         }
-        if self.tab == Tab::Docs {
-            self.docs.draw(frame, area);
-            return;
-        }
         if self.tab == Tab::Config {
             self.config_view.draw(
                 frame,
@@ -211,11 +203,6 @@ impl App {
         }
         if self.tab == Tab::Atualizacao {
             self.update_view.draw(frame, area);
-            return;
-        }
-        if self.tab == Tab::Extensoes {
-            self.extensions_view
-                .draw(frame, area, &self.registry, &self.extensions);
             return;
         }
         let route = match self.chat.adapter() {

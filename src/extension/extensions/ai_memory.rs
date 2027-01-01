@@ -5,18 +5,13 @@
 //! do ciclo de vida (que gravam prompts, ferramentas e sessões). As duas
 //! partes são as que o próprio `ai-memory` imprime para o Claude Code
 //! (`install-mcp` e `install-hooks`, sem `--apply`): o terra só as passa
-//! para o agente, sem mudar a configuração do Claude. O relatório vem do
-//! `ai-memory status --json`.
+//! para o agente, sem mudar a configuração do Claude.
 
 use std::cell::OnceCell;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
 
 use super::{find_program, first_json, run, version};
-use crate::extension::{
-    Contribution, Extension, Hook, Launcher, McpServer, Report, Stat, StatValue, Status,
-};
+use crate::extension::{Contribution, Extension, Hook, Launcher, McpServer, Status};
 
 pub struct AiMemory {
     /// Executável; `None` quando não está instalado.
@@ -98,16 +93,6 @@ impl Extension for AiMemory {
             "curl -fsSL https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh | sh\nai-memory setup --yes"
         };
         Some(script.to_string())
-    }
-
-    fn load_report(&self) -> Option<Receiver<Result<Report, String>>> {
-        let bin = self.bin.clone()?;
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let report = run(&bin, &["status", "--json"]).and_then(|text| parse_status(&text));
-            let _ = tx.send(report);
-        });
-        Some(rx)
     }
 }
 
@@ -222,49 +207,6 @@ fn parse_mcp(text: &str) -> Result<Vec<McpServer>, String> {
         .collect())
 }
 
-/// O relatório a partir do `ai-memory status --json`.
-fn parse_status(text: &str) -> Result<Report, String> {
-    let json = first_json(text).ok_or("resposta inesperada do ai-memory")?;
-    let counts = &json["counts"];
-    let count = |key: &str| StatValue::Count(counts[key].as_u64().unwrap_or(0));
-    let provider = |key: &str| {
-        let provider = &json["providers"][key];
-        let status = provider["status"].as_str().unwrap_or("desconhecido");
-        let text = match provider["model"].as_str() {
-            Some(model) => format!("{} · {model}", status_label(status)),
-            None => status_label(status).to_string(),
-        };
-        StatValue::Text(text)
-    };
-    let mut stats = vec![
-        Stat::new("Páginas", count("pages_latest")),
-        Stat::new("Sessões", count("sessions")),
-        Stat::new("Observações", count("observations")),
-        Stat::new(
-            "Banco",
-            StatValue::Bytes(json["storage"]["database_bytes"].as_u64().unwrap_or(0)),
-        ),
-        Stat::new("Embeddings", provider("embedding")),
-        Stat::new("LLM", provider("llm")),
-    ];
-    if let Some(version) = json["version"].as_str() {
-        stats.push(Stat::new("Versão", StatValue::Text(version.to_string())));
-    }
-    Ok(Report {
-        stats,
-        ..Report::default()
-    })
-}
-
-fn status_label(status: &str) -> &str {
-    match status {
-        "ok" => "ok",
-        "disabled" => "desligado",
-        "error" => "com erro",
-        other => other,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,33 +286,7 @@ claude mcp add --transport stdio ai-memory -- \
     }
 
     #[test]
-    fn status_report_has_counts_storage_and_providers() {
-        let json = r#"{"version": "3.1.0",
-            "counts": {"pages_latest": 149, "sessions": 310, "observations": 13824},
-            "storage": {"database_bytes": 24911872},
-            "providers": {"llm": {"status": "disabled", "model": null},
-                          "embedding": {"status": "ok", "model": "all-MiniLM-L6-v2"}}}"#;
-        let report = parse_status(json).unwrap();
-        let value = |label: &str| {
-            report
-                .stats
-                .iter()
-                .find(|s| s.label == label)
-                .map(|s| s.value.clone())
-        };
-        assert_eq!(value("Páginas"), Some(StatValue::Count(149)));
-        assert_eq!(value("Banco"), Some(StatValue::Bytes(24_911_872)));
-        assert_eq!(
-            value("Embeddings"),
-            Some(StatValue::Text("ok · all-MiniLM-L6-v2".into()))
-        );
-        assert_eq!(value("LLM"), Some(StatValue::Text("desligado".into())));
-        assert_eq!(value("Versão"), Some(StatValue::Text("3.1.0".into())));
-        assert!(report.daily.is_empty());
-    }
-
-    #[test]
-    fn missing_ai_memory_has_no_contribution_or_report() {
+    fn missing_ai_memory_has_no_contribution() {
         let missing = AiMemory {
             bin: None,
             version: None,
@@ -378,6 +294,5 @@ claude mcp add --transport stdio ai-memory -- \
         };
         assert_eq!(missing.status(), Status::Missing);
         assert!(missing.contribution().is_err());
-        assert!(missing.load_report().is_none());
     }
 }

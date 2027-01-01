@@ -112,6 +112,7 @@ impl Chat {
     /// Manda `prompt` ao agente na sessão atual e, se ele começou, põe
     /// `entry` no histórico. Retorna se a resposta começou.
     pub(super) fn start(&mut self, prompt: &str, entry: Entry) -> bool {
+        self.auth_failed = false;
         if self.sudo.is_none() {
             self.sudo = crate::sudo::Askpass::open().ok();
         }

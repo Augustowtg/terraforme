@@ -1,7 +1,7 @@
 //! As extensões conhecidas.
 //!
 //! Para adicionar uma: crie um módulo aqui que implemente [`Extension`] e
-//! inclua-o em [`all`]. Nada mais muda: a Config, a aba Extensões e o agente
+//! inclua-o em [`all`]. Nada mais muda: a Config e o agente
 //! já usam o que ela informa.
 
 pub mod ai_memory;

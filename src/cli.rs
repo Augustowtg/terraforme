@@ -6,10 +6,6 @@ mod app;
 pub mod chat;
 #[path = "cli/config/config.rs"]
 pub mod config;
-#[path = "cli/docs/docs.rs"]
-mod docs;
-#[path = "cli/extensions/extensions.rs"]
-mod extensions;
 #[path = "cli/login/login.rs"]
 mod login;
 #[path = "cli/orchestrator/orchestrator.rs"]

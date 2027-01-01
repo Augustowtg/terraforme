@@ -25,8 +25,6 @@ mod tests;
 use std::path::PathBuf;
 
 use self::auto_answer::AutoAnswer;
-use super::docs::DocsView;
-use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
 use super::term::Term;
 use super::terminals::Terminals;
@@ -54,26 +52,21 @@ pub enum Tab {
     Teams,
     /// Os shells do usuário, que o agente do chat também usa.
     Terminal,
-    /// A documentação em markdown de `/docs`; liga na Configurações.
-    Docs,
     /// Só com uma versão nova do terra no GitHub.
     Atualizacao,
     Consumo,
-    Extensoes,
     /// As configurações dos chats delegados.
     Orquestrador,
     Config,
 }
 
 impl Tab {
-    const ALL: [Tab; 9] = [
+    const ALL: [Tab; 7] = [
         Tab::Chat,
         Tab::Teams,
         Tab::Terminal,
-        Tab::Docs,
         Tab::Atualizacao,
         Tab::Consumo,
-        Tab::Extensoes,
         Tab::Orquestrador,
         Tab::Config,
     ];
@@ -83,31 +76,25 @@ impl Tab {
             Tab::Chat => "Chat",
             Tab::Teams => "Teams",
             Tab::Terminal => "Terminal",
-            Tab::Docs => "Docs",
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
-            Tab::Extensoes => "Extensões",
             Tab::Config => "Configurações",
             Tab::Orquestrador => "Orquestrador",
         }
     }
 
     /// Próxima aba, voltando para a primeira depois da última. A aba
-    /// Atualização só entra com versão nova (`update`) e a Docs, ligada (`docs`).
-    fn next(self, update: bool, docs: bool) -> Tab {
+    /// Atualização só entra com versão nova (`update`).
+    fn next(self, update: bool) -> Tab {
         let next = Self::ALL[(self as usize + 1) % Self::ALL.len()];
-        if !next.visible(update, docs) {
-            return next.next(update, docs);
+        if !next.visible(update) {
+            return next.next(update);
         }
         next
     }
 
-    fn visible(self, update: bool, docs: bool) -> bool {
-        match self {
-            Tab::Atualizacao => update,
-            Tab::Docs => docs,
-            _ => true,
-        }
+    fn visible(self, update: bool) -> bool {
+        self != Tab::Atualizacao || update
     }
 }
 
@@ -196,12 +183,9 @@ pub struct App {
     config_view: ConfigView,
     /// A aba Teams, com os bots e o chat Geral.
     teams: TeamsView,
-    /// A aba Docs, com as páginas de `/docs`.
-    docs: DocsView,
     usage: UsageView,
     /// O consumo da sessão, para a barra de consumo do chat.
     session_usage: SessionUsage,
-    extensions_view: ExtensionsView,
     /// A aba Atualização, com a versão nova do terra.
     update_view: UpdateView,
     auto_answer: AutoAnswer,
@@ -255,11 +239,6 @@ pub struct App {
 }
 
 impl App {
-    /// A aba Docs está ligada na Configurações.
-    fn docs_on(&self) -> bool {
-        !self.settings.docs_tab_off()
-    }
-
     /// Tela principal com o chat ligado ao provedor disponível e as
     /// configurações do workspace `name`, em `dir`, lidas dos arquivos
     /// `files` (sem eles, o padrão do router) e salvas neles.
@@ -432,7 +411,6 @@ impl App {
     pub fn copy_ambient_selection(&mut self) -> bool {
         match self.tab {
             Tab::Chat => self.current_chat_mut().copy_ambient_selection(),
-            Tab::Docs => self.docs.copy_selection(),
             Tab::Teams => self.teams.current_mut().copy_ambient_selection(),
             _ => false,
         }
@@ -472,16 +450,15 @@ impl App {
         let caps_lock = keyboard::caps_lock().unwrap_or(false);
         self.chat.set_caps_lock(caps_lock);
         self.chat.tick();
-        self.docs.tick();
         if self.tab == Tab::Config {
+            if let Some(page) = self.config_view.page_mut() {
+                page.tick();
+            }
             let providers =
                 [self.team_provider(), self.subagent_provider()].map(|p| p.map(str::to_string));
             for provider in &providers {
                 self.team_models.tick(provider.as_deref());
             }
-        }
-        if self.tab == Tab::Docs {
-            self.docs.open();
         }
         if self.tab == Tab::Teams {
             self.teams.open(&self.settings, self.chat.extensions());
@@ -530,11 +507,6 @@ impl App {
         }
         self.teams
             .set_session_usage(self.session_usage.window().cloned());
-        // O relatório das extensões, também só com a aba aberta.
-        if self.tab == Tab::Extensoes {
-            self.extensions_view.refresh_if_stale(&self.registry);
-        }
-        self.extensions_view.tick();
         self.update_view.tick();
         self.report_to_hub();
         self.receive_from_hub();

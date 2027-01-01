@@ -4,6 +4,21 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.116] - 2027-01-01
+
+### Adicionado
+
+- Nas Configurações, o **Provedor** abre uma página (`Enter` ou clique; `Esc` volta). À esquerda ficam as contas de cada provedor, com o status (verde ok, amarelo precisa de login, cinza desconectado) e **Adicionar nova conta**; à direita, o Provedor, o Modo inicial, o Modelo e a Interface (#294).
+
+### Alterado
+
+- A Conta, a Nova conta, as Várias contas, o Modo inicial, o Modelo e a Interface saíram da lista das Configurações e estão na página do Provedor; várias contas agora é o `v` em **Adicionar nova conta** (#294).
+
+### Removido
+
+- A aba **Docs** e a opção **Aba Docs** das Configurações. A pasta `docs/`, o site da documentação e o bot Docs do Teams continuam (#294).
+- A aba **Extensões** e os relatórios das extensões. Ativar, desativar e instalar extensões continua nas Configurações (#294).
+
 ## [0.14.115] - 2027-01-01
 
 ### Alterado

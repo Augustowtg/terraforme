@@ -21,9 +21,7 @@ fn tab_key_cycles_tabs() {
     assert_eq!(app.tab, Tab::Chat);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Docs);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Extensoes);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Orquestrador);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Chat);
@@ -38,7 +36,6 @@ fn aba_atualizacao_so_com_versao_nova_e_enter_pede_instalar() {
     }));
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Docs);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Atualizacao);
     assert!(!app.take_update_install());
     press(&mut app, KeyCode::Enter);
@@ -52,16 +49,15 @@ fn key(app: &mut App, code: KeyCode) -> bool {
 }
 
 #[test]
-fn orquestrador_tab_is_always_between_extensions_and_config() {
-    assert_eq!(Tab::Extensoes.next(false, true), Tab::Orquestrador);
-    assert_eq!(Tab::Orquestrador.next(false, true), Tab::Config);
-    assert_eq!(Tab::Config.next(false, true), Tab::Chat);
-    assert_eq!(Tab::Chat.next(false, true), Tab::Teams);
-    assert_eq!(Tab::Teams.next(false, true), Tab::Terminal);
-    assert_eq!(Tab::Terminal.next(false, true), Tab::Docs);
-    assert_eq!(Tab::Terminal.next(false, false), Tab::Consumo);
-    assert_eq!(Tab::Docs.next(true, true), Tab::Atualizacao);
-    assert_eq!(Tab::Atualizacao.next(true, true), Tab::Consumo);
+fn orquestrador_tab_is_always_between_consumo_and_config() {
+    assert_eq!(Tab::Consumo.next(false), Tab::Orquestrador);
+    assert_eq!(Tab::Orquestrador.next(false), Tab::Config);
+    assert_eq!(Tab::Config.next(false), Tab::Chat);
+    assert_eq!(Tab::Chat.next(false), Tab::Teams);
+    assert_eq!(Tab::Teams.next(false), Tab::Terminal);
+    assert_eq!(Tab::Terminal.next(false), Tab::Consumo);
+    assert_eq!(Tab::Terminal.next(true), Tab::Atualizacao);
+    assert_eq!(Tab::Atualizacao.next(true), Tab::Consumo);
 }
 
 #[test]
@@ -117,25 +113,15 @@ fn tab_in_insert_mode_does_not_switch_tabs() {
 
 #[test]
 fn config_tab_changes_settings_and_tab_still_switches() {
-    use crate::engine::agent::PermissionMode;
-    use crate::settings::StartMode;
-
     let mut app = App::default();
-    for _ in 0..6 {
+    for _ in 0..4 {
         press(&mut app, KeyCode::Tab);
     }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
-    // Provedor, Conta, Nova conta e Várias contas são as primeiras; ↓↓↓↓ vai
-    // para o Modo inicial.
-    assert!(!key(&mut app, KeyCode::Down));
-    assert!(!key(&mut app, KeyCode::Down));
-    assert!(!key(&mut app, KeyCode::Down));
+    // ↓ passa do Provedor para o Display do Contexto.
     assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Right));
-    assert_eq!(
-        app.settings.start_mode,
-        StartMode::Fixed(PermissionMode::Agente)
-    );
+    assert!(app.settings.context.visible);
     assert!(!key(&mut app, KeyCode::Esc));
     assert_eq!(app.focus, Focus::Quit, "Esc continua indo para Sair");
     key(&mut app, KeyCode::Esc);
@@ -170,10 +156,7 @@ fn config_changes_are_saved_in_the_workspace_file() {
         ..App::default()
     };
     app.tab = Tab::Config;
-    key(&mut app, KeyCode::Down); // Conta
-    key(&mut app, KeyCode::Down); // Nova conta
-    key(&mut app, KeyCode::Down); // Várias contas
-    key(&mut app, KeyCode::Down); // Modo inicial
+    key(&mut app, KeyCode::Down); // Display do Contexto
     key(&mut app, KeyCode::Right);
     let saved = AgentSettings::load_file(&config).expect("config.json gravado");
     assert_eq!(saved, app.settings);
@@ -267,12 +250,6 @@ fn extensions_toggled_in_config_are_saved_and_reach_the_chat() {
     key(&mut app, KeyCode::Char(' '));
     assert_eq!(saved(&app), ExtensionSettings::default());
     assert_eq!(app.chat.extensions(), &Contribution::default());
-
-    // A aba Extensões fica entre Consumo e o Orquestrador.
-    app.tab = Tab::Consumo;
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Extensoes);
-    assert!(!key(&mut app, KeyCode::Down));
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Orquestrador);
 }
 
 #[test]
@@ -496,8 +473,8 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     assert_eq!(
         row(1),
         format!(
-            "│  Chat   Teams   Terminal   Docs   Consumo   Extensões   Orquestrador   Configurações{} Sair  │",
-            " ".repeat(6)
+            "│  Chat   Teams   Terminal   Consumo   Orquestrador   Configurações{} Sair  │",
+            " ".repeat(25)
         )
     );
     assert_eq!(row(2), format!("╰{}╯", "─".repeat(98)));
