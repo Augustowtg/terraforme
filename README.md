@@ -235,7 +235,14 @@ Na página do Agente, em cima:
 | Chat | **Default** (o agente do chat) ou **Teams**: a mensagem do chat principal vai ao Diretor (ou ao bot do `#Nome`), a resposta de cada bot aparece numa caixa com o nome dele e, à direita do histórico, o painel **Agentes** mostra quem está trabalhando, no quê, e a fila. Os comandos com `/` continuam do chat e os chats do `Alt+N` continuam com o agente. É a mesma conversa do Geral da aba Teams |
 | Analista responde | Em quanto tempo o Analista responde uma pergunta parada: 1 a 30 min (padrão **5 min**) ou **Nunca** |
 
-Embaixo, a seção **Teams** é uma tabela com um bot por linha. As setas andam pelos valores; `Enter` (ou um clique) abre a modificação, `←`/`→` trocam o valor e `Enter` ou `Esc` terminam:
+No meio, a seção **Sub agentes**:
+
+| Configuração | Valores |
+| --- | --- |
+| Provedor | O provedor dos sub agentes (sem escolha, o do chat). Trocar de provedor limpa o modelo |
+| Modelo | **Padrão** (o agente escolhe) ou um modelo do provedor dos sub agentes. Com o provedor do chat, `Enter` abre o menu do `/model` |
+
+Embaixo, a seção **Teams** é uma tabela com um bot por linha. As setas andam pelos valores; `Enter` (ou um clique) abre a modificação, `←`/`→` trocam o valor e `Enter` ou `Esc` terminam. Na coluna **Ativo** não há modificação: um `Enter` (ou um clique) alterna entre Sim e Não e já salva:
 
 | Coluna | Valores |
 | --- | --- |

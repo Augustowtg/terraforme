@@ -1,12 +1,14 @@
 //! A página do Agente, aberta pela linha Agente da Config (`Esc` volta): com
 //! quem o chat fala (o agente ou o time da aba Teams), em quanto tempo o
-//! Analista responde uma pergunta parada e a seção Teams, uma tabela com um
-//! bot por linha e, lado a lado, se ele está ativo, o provedor, a conta, o
-//! modelo e quantas instâncias dele podem trabalhar ao mesmo tempo.
+//! Analista responde uma pergunta parada, a seção Sub agentes (o provedor e o
+//! modelo deles; o `Enter` no Modelo abre o menu do `/model`, que é da
+//! [`super::ConfigView`]) e a seção Teams, uma tabela com um bot por linha e,
+//! lado a lado, se ele está ativo, o provedor, a conta, o modelo e quantas
+//! instâncias dele podem trabalhar ao mesmo tempo.
 //!
 //! Na tabela, as setas andam pelos valores; o `Enter` abre a modificação do
 //! que está em foco, em que `←`/`→` trocam o valor e `Enter` ou `Esc`
-//! terminam.
+//! terminam. No Ativo, o `Enter` (ou um clique) já troca o valor.
 
 use std::cell::RefCell;
 
@@ -24,11 +26,15 @@ use super::{
 use crate::settings::{AgentSettings, TeamBot};
 use crate::theme;
 
-const HELP: &str =
-    "↑/↓ escolher · ←/→ coluna (em cima, altera) · Enter modificar · Tab trocar aba · Esc voltar";
+const HELP: &str = "↑/↓ escolher · ←/→ coluna (em cima, altera) · Enter modificar (no Ativo, troca) · Tab trocar aba · Esc voltar";
 const HELP_EDIT: &str = "←/→ trocar o valor · Enter/Esc terminar";
 /// As configurações acima da tabela.
-const SETTINGS: [Field; 2] = [Field::TeamChat, Field::AutoAnswer];
+const SETTINGS: [Field; 4] = [
+    Field::TeamChat,
+    Field::AutoAnswer,
+    Field::SubagentProvider,
+    Field::SubagentModel,
+];
 /// Largura máxima de um valor da tabela.
 const CELL_WIDTH: usize = 26;
 
@@ -80,6 +86,11 @@ impl AgentPage {
         std::mem::take(&mut self.editing)
     }
 
+    /// O Modelo dos sub agentes está em foco.
+    pub fn on_subagent_model(&self) -> bool {
+        SETTINGS.get(self.row) == Some(&Field::SubagentModel)
+    }
+
     /// O bot em foco (em [`BOTS`]); `None` nas configurações de cima.
     fn bot(&self) -> Option<usize> {
         self.row.checked_sub(SETTINGS.len())
@@ -118,6 +129,10 @@ impl AgentPage {
             return Outcome::Changed;
         };
         if step == 0 {
+            if COLUMNS[self.column].0 == Column::Active {
+                self.change(bot, settings, choices, 1);
+                return Outcome::Changed;
+            }
             self.editing = !self.editing;
             return Outcome::Moved;
         }
@@ -133,7 +148,8 @@ impl AgentPage {
     }
 
     /// Um clique numa configuração de cima troca o valor; num valor da
-    /// tabela, começa a modificá-lo (e, já começada, troca).
+    /// tabela, começa a modificá-lo (e, já começada, troca). O Ativo troca no
+    /// primeiro clique.
     pub fn click(
         &mut self,
         column: u16,
@@ -163,9 +179,13 @@ impl AgentPage {
                 self.change(bot, settings, choices, 1);
                 Outcome::Changed
             }
-            Some(_) => {
+            Some(bot) => {
                 self.column = column;
-                self.editing = true;
+                self.editing = COLUMNS[column].0 != Column::Active;
+                if !self.editing {
+                    self.change(bot, settings, choices, 1);
+                    return Outcome::Changed;
+                }
                 Outcome::Moved
             }
         }
@@ -282,10 +302,17 @@ impl AgentPage {
 
     pub fn draw(&self, frame: &mut Frame, area: Rect, settings: &AgentSettings, choices: &Choices) {
         let mut top = vec![Line::styled(" Agente", theme::section_title())];
-        top.extend(SETTINGS.iter().enumerate().map(|(i, field)| {
+        // A linha de cada configuração em `top`, para o clique.
+        let mut setting_lines = Vec::new();
+        for (i, field) in SETTINGS.iter().enumerate() {
+            if *field == Field::SubagentProvider {
+                top.push(Line::default());
+                top.push(Line::styled(" Sub agentes", theme::section_title()));
+            }
+            setting_lines.push(top.len() as u16);
             let value = value_label(*field, settings, choices);
-            field_row(field_label(*field), value, i == self.row)
-        }));
+            top.push(field_row(field_label(*field), value, i == self.row));
+        }
         top.push(Line::default());
         top.push(Line::styled(" Teams", theme::section_title()));
         let [top_area, table_area] = Layout::vertical([
@@ -375,8 +402,9 @@ impl AgentPage {
 
         let mut hits = self.hits.borrow_mut();
         hits.clear();
-        hits.extend((0..SETTINGS.len()).filter_map(|i| {
-            let y = top_area.y + 2 + i as u16;
+        hits.extend(setting_lines.iter().enumerate().filter_map(|(i, line)| {
+            // O recuo (1) do bloco.
+            let y = top_area.y + 1 + line;
             (y < top_area.bottom()).then(|| (Rect::new(area.x, y, area.width, 1), i, 0))
         }));
         for bot in 0..BOTS.len() {
@@ -524,6 +552,21 @@ mod tests {
     }
 
     #[test]
+    fn one_enter_on_active_turns_the_bot_off_and_on() {
+        let (mut view, mut settings) = (view(), AgentSettings::default());
+        for _ in 0..SETTINGS.len() {
+            press(&mut view, &mut settings, KeyCode::Down);
+        }
+        for off in [true, false] {
+            assert_eq!(
+                press(&mut view, &mut settings, KeyCode::Enter),
+                Outcome::Changed
+            );
+            assert_eq!(settings.team_bot(BOTS[0].id).disabled, off);
+        }
+    }
+
+    #[test]
     fn each_bot_shows_its_options_side_by_side() {
         let view = view();
         let mut terminal = Terminal::new(TestBackend::new(110, 20)).unwrap();
@@ -538,7 +581,8 @@ mod tests {
             .map(|y| (0..110).map(|x| buffer[(x, y)].symbol()).collect())
             .collect();
         assert!(rows[2].contains("Chat") && rows[2].contains("‹ Default ›"));
-        let words: Vec<&str> = rows[8].split_whitespace().collect();
+        assert!(rows[5].contains("Sub agentes") && rows[9].contains("Teams"));
+        let words: Vec<&str> = rows[12].split_whitespace().collect();
         assert_eq!(
             words,
             [
