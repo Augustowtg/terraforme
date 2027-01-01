@@ -201,6 +201,7 @@ impl Instance {
 }
 
 /// Aplica as `changes` de um `instance_updated` ao objeto da instância.
+#[cfg(test)]
 pub fn merge(instance: &mut Value, changes: &Value) {
     if let (Some(target), Some(changes)) = (instance.as_object_mut(), changes.as_object()) {
         for (key, value) in changes {

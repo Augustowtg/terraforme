@@ -1,5 +1,4 @@
-//! Os custos para a aba Orquestrador: o uso de cada agente no dia, o custo
-//! médio por nível e os alertas de orçamento (aviso a 80%, bloqueio a 100%).
+//! Os custos para o app remoto: o uso de cada agente no dia e os alertas de orçamento (aviso a 80%, bloqueio a 100%).
 
 use super::config::Config;
 use super::run::{Run, RunState, local_date};
@@ -67,21 +66,6 @@ pub fn by_agent(runs: &[Run], config: &Config, day: jiff::civil::Date) -> Vec<Ag
         .collect()
 }
 
-/// O custo médio das execuções terminadas de cada nível (1, 2 e 3); `None`
-/// sem nenhuma.
-pub fn average_by_level(runs: &[Run]) -> [Option<f64>; 3] {
-    let mut sums = [(0.0, 0u32); 3];
-    for run in runs {
-        let (Some(usage), 1..=3) = (&run.usage, run.level) else {
-            continue;
-        };
-        let slot = &mut sums[usize::from(run.level) - 1];
-        slot.0 += usage.cost_usd;
-        slot.1 += 1;
-    }
-    sums.map(|(sum, n)| (n > 0).then(|| sum / f64::from(n)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,19 +121,5 @@ mod tests {
             by_agent(&runs, &config, today())[0].alert(),
             Some(Alert::Blocked)
         );
-    }
-
-    #[test]
-    fn the_average_cost_by_level() {
-        let runs = [
-            run("api", 1, RunState::Done, Some(0.1)),
-            run("api", 1, RunState::Failed, Some(0.3)),
-            run("api", 3, RunState::Done, Some(1.0)),
-            run("api", 2, RunState::Queued, None),
-        ];
-        let [one, two, three] = average_by_level(&runs);
-        assert!((one.unwrap() - 0.2).abs() < 1e-9);
-        assert_eq!(two, None);
-        assert!((three.unwrap() - 1.0).abs() < 1e-9);
     }
 }

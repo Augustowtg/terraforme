@@ -22,7 +22,6 @@ fn tab_key_cycles_tabs() {
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Teams);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Terminal);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Consumo);
-    assert_eq!(press(&mut app, KeyCode::Tab), Tab::Orquestrador);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Chat);
 }
@@ -49,9 +48,8 @@ fn key(app: &mut App, code: KeyCode) -> bool {
 }
 
 #[test]
-fn orquestrador_tab_is_always_between_consumo_and_config() {
-    assert_eq!(Tab::Consumo.next(false), Tab::Orquestrador);
-    assert_eq!(Tab::Orquestrador.next(false), Tab::Config);
+fn config_tab_comes_after_consumo() {
+    assert_eq!(Tab::Consumo.next(false), Tab::Config);
     assert_eq!(Tab::Config.next(false), Tab::Chat);
     assert_eq!(Tab::Chat.next(false), Tab::Teams);
     assert_eq!(Tab::Teams.next(false), Tab::Terminal);
@@ -114,7 +112,7 @@ fn tab_in_insert_mode_does_not_switch_tabs() {
 #[test]
 fn config_tab_changes_settings_and_tab_still_switches() {
     let mut app = App::default();
-    for _ in 0..4 {
+    for _ in 0..3 {
         press(&mut app, KeyCode::Tab);
     }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
@@ -475,8 +473,8 @@ fn nav_bar_highlights_active_tab_and_right_aligns_quit() {
     assert_eq!(
         row(1),
         format!(
-            "│  Chat   Teams   Terminal   Consumo   Orquestrador   Configurações{} Sair  │",
-            " ".repeat(25)
+            "│  Chat   Teams   Terminal   Consumo   Configurações{} Sair  │",
+            " ".repeat(40)
         )
     );
     assert_eq!(row(2), format!("╰{}╯", "─".repeat(98)));

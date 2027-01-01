@@ -8,8 +8,6 @@ pub mod chat;
 pub mod config;
 #[path = "cli/login/login.rs"]
 mod login;
-#[path = "cli/orchestrator/orchestrator.rs"]
-mod orchestrator;
 #[path = "cli/app/screen.rs"]
 mod screen;
 #[path = "cli/teams/teams.rs"]

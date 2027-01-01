@@ -5,9 +5,8 @@
 //! ([`client::Reporter`]) e manda o próprio estado quando ele muda (o chat
 //! parado ou rodando, o que o agente está fazendo, quantos chats estão
 //! abertos). Se o hub não existir, a instância o inicia desacoplado
-//! (`terra __hub`). A aba Orquestrador é um **monitor** ([`client::Monitor`]):
-//! recebe a lista inteira e depois só o que muda. O `terra status` pega a
-//! lista uma vez e sai.
+//! (`terra __hub`). Um **monitor** recebe a lista inteira e depois
+//! só o que muda; o `terra status` pega a lista uma vez e sai.
 //!
 //! O hub fecha sozinho quando o último terminal fecha (depois de
 //! [`IDLE_EXIT`] sem nenhuma conexão). O documento completo, com o

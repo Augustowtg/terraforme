@@ -6,25 +6,13 @@ depois, controlar os terminais e os sub agentes. Hoje (v0.12.0), o hub:
 
 - sobe sozinho quando o primeiro `terra cli` abre e fecha sozinho quando o último fecha;
 - recebe de cada terminal o que ele está fazendo (parado ou rodando, a tarefa do agente, os chats abertos);
-- separa os terminais **por workspace** na aba **Orquestrador** (seção **Sessões**: cada workspace fica fechado até o `Enter`, que mostra as instâncias vivas como `workspace-PID`, o nome e o status; as que saíram não aparecem) e no `terra status`;
+- separa os terminais **por workspace** no `terra status`;
 - leva as **mensagens entre agentes** (`terra send`): à aba manual com o nome, como uma notificação, ou à fila de um agente da configuração (veja a seção 7);
 - leva os pedidos do **`terra term`** (`list`, `read`, `send`) à janela do agente que o rodou e traz a resposta (veja a seção 9);
 - **despacha** as mensagens dos agentes da configuração: cada uma vira uma execução do `claude` em modo não interativo, com fila por agente, orçamento, timeout e escalonamento (veja a seção 8).
 
-```
- Orquestrador
-
- Sessões
-   ▾ Studio · 2 instâncias · 1 sub agente
-      ● Studio-4242              Principal, api               rodando · 5 min
-      ● Studio-4300              Principal                    parado · 2 min
-   ▸ smart-mecanica · 1 instância
-
- Configuração
-   Modo de execução        Demonstrativo (visível nas abas)
-   Tempo limite            30 min
-   ...
-```
+As opções dos despachos ficam na seção **Execuções** da página do Agente, na
+aba Configurações (`src/cli/config/executions.rs`).
 
 O código fica em `src/hub/`:
 
@@ -59,7 +47,7 @@ As mensagens entre agentes ficam em `src/orchestrator/`:
 | --- | --- | --- |
 | **hub** | `terra __hub` (escondido) | Escuta no endpoint, guarda o estado das instâncias e repassa o que muda aos monitores |
 | **instance** | cada `terra cli` | Conecta ao abrir, manda o estado quando muda e um `heartbeat` quando não muda |
-| **monitor** | a aba Orquestrador e o `terra status` | Assina a lista: recebe o `snapshot` e depois só os deltas |
+| **monitor** | o `terra status` | Assina a lista: recebe o `snapshot` e depois só os deltas |
 | **sender** | o `terra send` | Manda uma mensagem e espera a resposta (`sent` ou `rejected`) |
 
 ## 1. Endpoint: onde todo mundo se encontra
@@ -109,7 +97,7 @@ serve():
 ```
 
 - **Corrida de hubs**: dois terras abrindo juntos podem iniciar dois hubs, mas só um consegue a trava do `hub.guard`; o outro sai. O SO solta a trava quando o processo morre, até num `kill -9`. Antes da v0.10.0, quem decidia era o `bind`. Depois de um `kill -9`, as janelas reconectando juntas iniciavam vários hubs: cada um achava o socket órfão, apagava o do outro e ficava vivo, e as janelas se dividiam entre hubs que não se viam. O teste `hub::tests` com o `kill -9` pegou isso.
-- **Fecha com o último terminal**: o pedido foi que o hub feche assim que todos os terminais fecharem. Por isso a espera é de **5 s** sem nenhuma conexão (e não os 10 min do rascunho): o intervalo só cobre quem fecha um terra e abre outro em seguida. A aba Orquestrador e o `terra status` também contam como conexão enquanto estão abertos.
+- **Fecha com o último terminal**: o pedido foi que o hub feche assim que todos os terminais fecharem. Por isso a espera é de **5 s** sem nenhuma conexão (e não os 10 min do rascunho): o intervalo só cobre quem fecha um terra e abre outro em seguida. O `terra status` também conta como conexão enquanto está aberto.
 - **Um hub só**: o primeiro terra que abre inicia o hub; os seguintes só se conectam a ele.
 
 Os tempos ficam em `src/hub.rs`:
@@ -246,7 +234,6 @@ também o inicia.
     882cf04c  pid 258050  alive  parado    1 chat  aberto há 2s  sinal há 0s
   ```
 
-- **Aba Orquestrador** (no `terra cli`): a lista ao vivo, separada por workspace, com o resumo de cada um (`3 instâncias ativas + 2 sub agentes`) e, por instância, uma linha de tabela: a bolinha da saúde (verde `alive`, laranja `stale`, vermelha `gone`), a tarefa, as sessões (os chats) e há quanto tempo está aberta (ex.: `● parado │ 1 sessão │ 10 min`), sem o id e o PID (v0.9.1). O monitor só é assinado na primeira vez que a aba abre.
 
 ## 7. Mensagens entre agentes (v0.11.0)
 
@@ -447,8 +434,8 @@ O `orcamento_diario` conta as execuções do agente criadas hoje (no fuso
 local), fora as recusadas. Esgotado, a mensagem é recusada (`orcamento`), a
 execução fica `rejected` e o hub avisa: no `hub.log` e aos monitores
 (`{"t":"budget","agent":…,"used":…,"limit":…,"blocked":true}`). A partir de
-80%, o mesmo aviso sai com `"blocked":false`. A aba Orquestrador mostra esses
-avisos em **Custos de hoje**.
+80%, o mesmo aviso sai com `"blocked":false`. Os custos de hoje saem na API
+(`/api/usage`).
 
 ### O escalonamento
 
@@ -470,8 +457,9 @@ Com `modo_execucao = "aba"`, o hub manda à janela aberta na pasta do agente
 (ou, sem ela, à mais nova) um `{"t":"run_started","run":{…},"output":"…/output.jsonl"}`.
 A janela abre na barra de chats uma aba `▶ <agente>`, que é um chat **só de
 leitura**. Ela segue o `output.jsonl` com o mesmo parser do chat e mostra o
-que o `claude` faz até o resultado. Ela abre em segundo plano; com "Ao abrir:
-em primeiro plano" na aba Orquestrador, vai para a frente. No `status`, a aba
+que o `claude` faz até o resultado. Ela abre em segundo plano; com "Aba da
+execução: Abre em primeiro plano" (Config, página do Agente, seção Execuções),
+vai para a frente. No `status`, a aba
 tem `"kind":"execucao"` e o `"run"`. Com `segundo_plano`, nenhuma aba abre.
 
 ## 9. Terminais da aba Terminal (v0.14.81)
@@ -533,4 +521,4 @@ tail -f ~/.terraforme/hub.log
 
 ## Próximos passos
 
-- **Aba Orquestrador**: mostra o interruptor geral, as sessões, o `[global]` e os custos, com a recarga a quente do `orchestrator.toml`. Desde a v0.13.19, os agentes, as filas e execuções, as mensagens e o roteamento não aparecem na aba: continuam gravados como antes, e agentes, regras e modelos se editam à mão no arquivo.
+- **Seção Execuções** (Config, página do Agente): edita o `[global]`, com a recarga a quente do `orchestrator.toml`. Os agentes, as regras e os modelos se editam à mão no arquivo.

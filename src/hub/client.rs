@@ -1,14 +1,18 @@
-//! O lado de quem conversa com o hub: a instância ([`Reporter`]), o monitor
-//! da aba Orquestrador ([`Monitor`]) e o `terra status` ([`snapshot`]).
+//! O lado de quem conversa com o hub: a instância ([`Reporter`]) e o `terra
+//! status` ([`snapshot`]). O `Monitor`, que acompanha a lista, é só dos testes
+//! do hub.
 //!
 //! A regra de ouro: **o trabalho do terra nunca espera o hub**. O
 //! [`Reporter::set_status`] só põe o estado na fila e volta; a conversa com o
 //! hub fica numa thread. Com o hub fora do ar, a fila fica só com o estado
 //! mais novo e o terra segue normalmente.
 
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufReader};
+#[cfg(test)]
+use std::io::{BufRead, Read};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+#[cfg(test)]
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -17,9 +21,13 @@ use interprocess::local_socket::Stream;
 use interprocess::local_socket::prelude::*;
 use serde_json::{Value, json};
 
+#[cfg(test)]
+use super::MAX_LINE;
 use super::endpoint::Endpoint;
-use super::protocol::{self, Instance, Status, recv, send};
-use super::{Conn, DIR_ENV, HEARTBEAT, MAX_LINE, PROTO};
+#[cfg(test)]
+use super::protocol::Instance;
+use super::protocol::{self, Status, recv, send};
+use super::{Conn, DIR_ENV, HEARTBEAT, PROTO};
 use crate::orchestrator::message::Message;
 use crate::orchestrator::run::Run;
 use std::path::PathBuf;
@@ -31,6 +39,7 @@ const RETRY: Duration = Duration::from_secs(2);
 /// Quanto o fim do terra espera o `bye` sair.
 const BYE_WAIT: Duration = Duration::from_millis(300);
 /// O limite de uma leitura do monitor, para ele notar que foi fechado.
+#[cfg(test)]
 const READ_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Conecta ao hub. Sem ele e com `start`, inicia o hub desacoplado e tenta
@@ -430,6 +439,7 @@ fn report(
 
 /// O que o monitor sabe: se está ligado ao hub e as instâncias (os objetos
 /// do protocolo, com as mudanças aplicadas).
+#[cfg(test)]
 #[derive(Default)]
 struct View {
     connected: bool,
@@ -438,6 +448,7 @@ struct View {
     conn: Option<Conn>,
 }
 
+#[cfg(test)]
 impl View {
     fn apply(&mut self, msg: &Value) {
         match msg["t"].as_str() {
@@ -460,17 +471,15 @@ impl View {
     }
 }
 
-/// O monitor da aba Orquestrador: assina as instâncias e acompanha o que
+/// Um monitor para os testes do hub: assina as instâncias e acompanha o que
 /// muda numa thread. Fechado (drop), a thread sai e a conexão fecha.
+#[cfg(test)]
 pub struct Monitor {
     view: Arc<Mutex<View>>,
 }
 
+#[cfg(test)]
 impl Monitor {
-    pub fn start() -> Option<Self> {
-        Some(Self::start_with(Endpoint::current().ok()?, true))
-    }
-
     pub fn start_with(endpoint: Endpoint, autostart: bool) -> Self {
         let view = Arc::new(Mutex::new(View::default()));
         let weak = Arc::downgrade(&view);
@@ -504,6 +513,7 @@ impl Monitor {
     }
 }
 
+#[cfg(test)]
 impl Drop for Monitor {
     /// O `bye` faz o hub fechar a conexão, e a leitura da thread acaba (o
     /// pipe do Windows não tem tempo limite para ela notar sozinha).
@@ -515,6 +525,7 @@ impl Drop for Monitor {
 }
 
 /// Uma conexão do monitor, até ela cair ou o [`Monitor`] ser fechado.
+#[cfg(test)]
 fn follow(endpoint: &Endpoint, autostart: bool, view: &std::sync::Weak<Mutex<View>>) {
     let Ok((mut input, output)) = subscribe(endpoint, autostart) else {
         return;

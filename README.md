@@ -82,7 +82,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | Comando | O que faz |
 | --- | --- |
 | `terra --version` | Mostra a versão |
-| `terra cli` | Abre a interface com as abas Chat, Teams, Terminal, Atualização (só com versão nova), Consumo, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
+| `terra cli` | Abre a interface com as abas Chat, Teams, Terminal, Atualização (só com versão nova), Consumo e Configurações e registra o diretório atual em **Recentes** |
 | `terra workspace` | Lista Recentes e Salvos; `Enter` entra no diretório escolhido |
 | `terra workspace --list` | Só imprime os salvos e os recentes, sem abrir a lista; `--json` para scripts |
 | `terra workspace --save` | Salva o diretório atual como workspace |
@@ -101,7 +101,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 | Tecla | Ação |
 | --- | --- |
-| `Tab` | Troca de aba (Chat, Teams, Terminal, Atualização — só com versão nova —, Consumo, Orquestrador e Configurações) |
+| `Tab` | Troca de aba (Chat, Teams, Terminal, Atualização — só com versão nova —, Consumo e Configurações) |
 | `i` / `a` (aba Chat) | Entra no modo INSERT da caixa de mensagem |
 | `Enter` (escrevendo) | Envia a mensagem ao Claude |
 | `↑` / `↓` (escrevendo) | Mostram as mensagens já enviadas (as 10 últimas guardadas no workspace, de execuções anteriores, e as desta execução), da mais nova para a mais antiga. Com o texto em várias linhas, primeiro andam entre as linhas. Depois da mais nova, o `↓` volta ao que estava sendo escrito |
@@ -252,6 +252,18 @@ Embaixo, a seção **Teams** é uma tabela com um bot por linha. As setas andam 
 | Modelo | O padrão do bot ou um modelo que o provedor informa (no Antigravity, cada nível de raciocínio é uma opção, e é preciso ter entrado na conta do `agy`) |
 | Simultâneos | Quantas instâncias do bot podem trabalhar ao mesmo tempo, de 1 (o padrão) a 10. Com mais de uma, o Diretor pode dividir o trabalho em tarefas independentes, e cada uma roda numa conversa própria (`QA`, `QA 2`...); as que passam do limite esperam na fila. O Diretor é sempre um |
 
+Abaixo de Teams, a seção **Execuções** edita o `[global]` do `~/.terraforme/orchestrator.toml`, que vale para os agentes despachados. `←`/`→` mudam o valor e `Enter` edita o número ou troca a escolha. Cada mudança é gravada na hora, mantendo os comentários do arquivo; com um número ou um arquivo inválido, o erro aparece na seção e nada muda.
+
+| Configuração | Valores |
+| --- | --- |
+| Despachos | **Ativos** ou **Pausados** (nenhuma execução começa) |
+| Modo de execução | **Demonstrativo** (visível nas abas) ou **Segundo plano** |
+| Tempo limite | Em minutos, ou infinito |
+| Aba da execução | Abre em primeiro ou em segundo plano |
+| Simultâneas | Número maior que zero |
+| Máximo de saltos | Número maior que zero |
+| Máx. de palavras | Número maior que zero |
+
 Dentro da seção Geral, separada por uma linha, fica a seção **Contexto**, da barra de contexto do chat:
 
 | Configuração | Valores |
@@ -271,33 +283,9 @@ Embaixo do Contexto, também separada por uma linha, fica a seção **Consumo**,
 
 Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
 
-### Aba Orquestrador
+### Orquestrador e Execuções
 
-A aba **Orquestrador**, entre Consumo e Configurações, mostra o interruptor dos despachos, os terminais do terra abertos na máquina, separados por workspace, o `[global]` do `~/.terraforme/orchestrator.toml` e os custos de hoje.
-
-A lista vem do **daemon orquestrador** (o hub): um processo só por usuário que o primeiro `terra cli` inicia e que fecha sozinho quando o último fecha. Cada terminal conta a ele se está parado ou rodando, o que o agente está fazendo e quantos chats estão abertos (os além do principal são os sub agentes). Uma instância sem sinal por 6 s fica `stale`; uma que fechou fica `gone` por 30 s. O protocolo e o ciclo de vida estão em [`docs/infra/orquestrador.md`](docs/infra/orquestrador.md).
-
-```
- Orquestrador
-  Despachos               ● ativos (p pausa todos)
-
- Sessões
-   ▾ Studio · 2 instâncias · 1 sub agente
-      ● Studio-4242              Principal, api               rodando · 5 min
-   ▸ terraforme-cli · 1 instância
-
- Configuração
-   Modo de execução        Demonstrativo (visível nas abas)
-   Tempo limite            30 min
-   …
-
- Custos de hoje
-   api              2 execuções · 3,0 mil tokens · US$ 1,0000
-```
-
-`↑`/`↓` passam pelas linhas escolhíveis; `←`/`→` mudam o valor; `Enter` abre um workspace ou edita um número; `p` pausa ou retoma todos os despachos.
-
-Os agentes, as regras de roteamento e os modelos não aparecem na aba: edite-os à mão no `orchestrator.toml`. As execuções e as mensagens continuam gravadas em `~/.terraforme/runs/` e `~/.terraforme/messages/`, sem aparecer na aba.
+O **daemon orquestrador** (o hub) é um processo só por usuário que o primeiro `terra cli` inicia e que fecha sozinho quando o último fecha. O `terra status` mostra os terminais do terra abertos na máquina, separados por workspace. As opções dos agentes despachados (o `[global]` do `~/.terraforme/orchestrator.toml`) ficam na seção **Execuções** da página do **Agente**, na aba Configurações. Os agentes, as regras de roteamento e os modelos se editam à mão no arquivo. O protocolo e o ciclo de vida estão em [`docs/infra/orquestrador.md`](docs/infra/orquestrador.md).
 
 ### Navegação no `terra workspace`
 
@@ -445,7 +433,6 @@ src/
     │   ├── auto_answer.rs # o Analista responde às perguntas paradas
     │   └── tests.rs
     ├── workspace/        # navegador de workspaces
-    ├── orchestrator/     # aba Orquestrador: despachos, sessões, configuração e custos de hoje
     ├── terminal/         # aba Terminal: term.rs (um terminal) e terminals.rs (a aba)
     ├── update/           # aba Atualização: aviso de versão nova
     ├── login/            # o /login no terminal normal
