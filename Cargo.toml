@@ -1,11 +1,23 @@
 [package]
 name = "terraforme"
-version = "0.14.114"
+version = "0.14.115"
 edition = "2024"
 
 [[bin]]
 name = "terra"
 path = "src/main.rs"
+
+# Só arquivo e linha no debug: compila mais rápido e o stack trace continua
+# legível. Para usar um debugger, troque por `debug = true`.
+[profile.dev]
+debug = "line-tables-only"
+
+# O release demora mais para compilar e sai menor e mais otimizado. Sem
+# `panic = "abort"`: o guard dos agentes depende do `catch_unwind`.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
 
 [dependencies]
 anyhow = "1.0.104"

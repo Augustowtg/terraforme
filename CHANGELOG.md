@@ -4,6 +4,13 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.115] - 2027-01-01
+
+### Alterado
+
+- O binário publicado é compilado com LTO, uma unidade de geração de código e sem símbolos: fica uns 5% menor. Quem instala compilando do código espera mais pelo build (#292).
+- O build de desenvolvimento guarda só arquivo e linha como informação de depuração e compila mais rápido (#292).
+
 ## [0.14.114] - 2027-01-01
 
 ### Alterado
