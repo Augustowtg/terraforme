@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.111] - 2027-01-01
+
+### Alterado
+
+- O código do consumo foi para a nova estrutura de pastas, sem mudança para quem usa: `src/engine/usage` busca os dados de cada provedor, `src/cli/usage/facade` tem uma fachada por provedor, e `src/cli/usage` tem o `terra usage` e a aba Consumo. `load_usage` e `load_daily` saíram do `ChatAdapter` (#284).
+
 ## [0.14.110] - 2026-12-30
 
 ### Adicionado

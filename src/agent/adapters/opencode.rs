@@ -22,7 +22,6 @@
 //!   que o terra não implementa vão para o agente.
 
 mod catalog;
-mod daily;
 mod stream;
 
 use std::env;
@@ -35,7 +34,7 @@ use std::thread;
 use self::stream::StreamParser;
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, Interactive, LoginStrategy, PermissionMode, Request, Session,
-    TokenReport, explain_failure, kill_tree, launch, own_group,
+    explain_failure, kill_tree, launch, own_group,
 };
 use crate::extension::Contribution;
 
@@ -134,20 +133,6 @@ impl ChatAdapter for OpenCodeAdapter {
     /// Os modelos do `opencode models`, sem chamar o modelo.
     fn load_catalog(&self, _account: Option<&str>) -> Option<Receiver<Result<Catalog, String>>> {
         Some(catalog::load(self.bin.clone()?))
-    }
-
-    /// Os tokens por dia do banco do OpenCode.
-    fn load_daily(
-        &self,
-        _account: Option<&str>,
-        days: usize,
-        workspace: &Path,
-    ) -> Option<Receiver<Result<TokenReport, String>>> {
-        Some(daily::load(
-            daily::default_file()?,
-            days,
-            workspace.to_path_buf(),
-        ))
     }
 
     /// O nome do modelo como o `opencode models` o informa.

@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 
 use super::indent;
 use crate::theme;
-use crate::tui::chat::compact_count;
+use crate::tui::compact_count;
 
 /// Uma linha: o nome (ex.: `Opus - 5.5`, `Claude · Opus - 5.5`) e o gasto.
 pub(super) struct Row {

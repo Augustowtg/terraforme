@@ -302,7 +302,7 @@ pub fn read(config_dir: &Path) -> Result<Credentials, String> {
     })
 }
 
-pub(super) fn capitalize(s: &str) -> String {
+pub fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),

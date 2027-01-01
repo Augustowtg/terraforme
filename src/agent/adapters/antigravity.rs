@@ -28,17 +28,16 @@
 //! - tokens por dia direto do `agy`: as conversas ficam em bancos SQLite com
 //!   protobuf sem esquema público. O terra soma o que ele mesmo vê no
 //!   stream (o `usage` de cada chamada ao modelo), num registro em
-//!   `~/.terraforme/antigravity-usage.jsonl` (veja [`daily`]); o gasto fora
+//!   `~/.terraforme/antigravity-usage.jsonl` (veja [`agy_daily`]); o gasto fora
 //!   do terra (a interface original) e o anterior ao registro não entram;
 //! - a janela de contexto: o stream e o `agy models` não a informam. Vale
 //!   uma tabela por família de modelo (os limites que o `agy` grava nas
 //!   conversas) e, fora dela, o padrão de 200k do chat.
 
-mod catalog;
+pub mod catalog;
 mod channel;
 mod config;
-mod daily;
-mod login;
+pub mod login;
 pub mod permission;
 mod plugin;
 mod stream;
@@ -59,9 +58,9 @@ use self::plugin::Overlay;
 use self::stream::StreamParser;
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, PermissionMode,
-    ProviderSkill, Request, Session, TokenReport, Usage, explain_failure, kill_tree, launch,
-    own_group,
+    ProviderSkill, Request, Session, explain_failure, kill_tree, launch, own_group,
 };
+use crate::engine::usage::agy_daily;
 use crate::extension::Contribution;
 
 const NOT_FOUND: &str =
@@ -111,7 +110,7 @@ impl AntigravityAdapter {
     }
 
     /// O `agy` na conta `account` (`None` é a Default).
-    fn agy(&self, account: Option<&str>) -> Result<Agy, String> {
+    pub fn agy(&self, account: Option<&str>) -> Result<Agy, String> {
         let bin = self.bin.clone().ok_or(NOT_FOUND)?;
         let dir = self.account_dir(account)?;
         Ok(Agy { bin, dir })
@@ -255,27 +254,6 @@ impl ChatAdapter for AntigravityAdapter {
             self.agy(account).ok()?,
             Arc::clone(&self.labels),
             Arc::clone(&self.families),
-        ))
-    }
-
-    /// As cotas do `/usage` (sem gastar tokens).
-    fn load_usage(&self, account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
-        Some(catalog::load_usage(self.agy(account).ok()?))
-    }
-
-    /// Os tokens por dia da conta, do registro que o terra grava dos chats
-    /// com o `agy`.
-    fn load_daily(
-        &self,
-        account: Option<&str>,
-        days: usize,
-        workspace: &Path,
-    ) -> Option<Receiver<Result<TokenReport, String>>> {
-        Some(daily::load(
-            daily::default_file()?,
-            days,
-            workspace.to_path_buf(),
-            account.map(str::to_string),
         ))
     }
 
@@ -539,7 +517,7 @@ impl Run {
         thread::spawn(move || {
             send_line(&stdin, &message);
             let mut parser = StreamParser::new(model.as_deref());
-            let usage_file = daily::default_file();
+            let usage_file = agy_daily::default_file();
             // O `agy` roda na pasta do terra: é ela que marca o workspace do gasto.
             let cwd = std::env::current_dir().unwrap_or_default();
             let mut done = false;
@@ -547,7 +525,7 @@ impl Run {
                 let events = parser.parse(&line);
                 // Na hora, para o consumo de um turno interrompido não se perder.
                 if let Some(file) = &usage_file {
-                    daily::record(file, &cwd, account.as_deref(), &parser.take_spends());
+                    agy_daily::record(file, &cwd, account.as_deref(), &parser.take_spends());
                 }
                 for event in events {
                     if matches!(event, AgentEvent::Done { .. }) {

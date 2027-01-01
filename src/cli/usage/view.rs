@@ -39,10 +39,11 @@ use ratatui::widgets::{Bar, BarChart, BarGroup, Block, Padding, Paragraph};
 mod context;
 mod models;
 
-use super::chat::compact_count;
+use super::{account_ids, facade};
 use crate::agent::{ChatAdapter, DailyTokens, ModelTokens, TokenReport, Usage, UsageWindow};
 use crate::db::Db;
 use crate::theme::{self, Variant};
+use crate::tui::compact_count;
 use context::SkillCost;
 
 pub const HELP: &str =
@@ -190,7 +191,7 @@ impl UsageView {
         self.error = None;
         self.loading = adapter
             .filter(|a| a.is_available())
-            .and_then(|a| a.load_usage(account));
+            .and_then(|a| facade::load_usage(a, account));
         if self.loading.is_none() {
             self.usage = None;
         }
@@ -202,7 +203,7 @@ impl UsageView {
         self.turn_page(0);
         self.daily_loading = adapter
             .filter(|a| a.is_available())
-            .and_then(|a| a.load_daily(account, DAYS, &cwd));
+            .and_then(|a| facade::load_daily(a, account, DAYS, &cwd));
         if self.daily_loading.is_none() {
             self.clear_tokens();
         }
@@ -225,7 +226,7 @@ impl UsageView {
                     .into_iter()
                     .filter(|id| !(is_current && id.as_deref() == account))
                     .map(|id| OtherAccount {
-                        loading: adapter.load_daily(id.as_deref(), DAYS, &cwd),
+                        loading: facade::load_daily(adapter.as_ref(), id.as_deref(), DAYS, &cwd),
                         workspace: kept
                             .iter()
                             .position(|k| k.id == id)
@@ -741,18 +742,8 @@ impl UsageView {
     }
 }
 
-/// As contas de `adapter` (`None` é a padrão); um provedor sem contas
-/// separadas tem só a padrão.
-pub(crate) fn account_ids(adapter: &dyn ChatAdapter) -> Vec<Option<String>> {
-    let mut ids: Vec<_> = adapter.accounts().into_iter().map(|a| a.id).collect();
-    if !ids.contains(&None) {
-        ids.insert(0, None);
-    }
-    ids
-}
-
 /// Uma barra do gráfico (um dia ou uma hora).
-pub(super) struct ChartBar {
+pub struct ChartBar {
     /// Embaixo da barra, com 2 colunas (ex.: `27`, `14`).
     pub label: String,
     pub value: u64,
@@ -763,7 +754,7 @@ pub(super) struct ChartBar {
 /// Desenha as barras em `area` com os rótulos na última linha; sem espaço
 /// para todos, só alguns (a cada 3 horas, por exemplo). Devolve onde cada
 /// barra ficou, do topo ao rótulo.
-pub(super) fn draw_bars(frame: &mut Frame, area: Rect, bars: &[ChartBar]) -> Vec<Rect> {
+pub fn draw_bars(frame: &mut Frame, area: Rect, bars: &[ChartBar]) -> Vec<Rect> {
     if bars.is_empty() || area.height < 2 {
         return Vec::new();
     }
@@ -882,7 +873,7 @@ impl SessionUsage {
             return;
         };
         self.pending = false;
-        self.loading = adapter.load_usage(account);
+        self.loading = facade::load_usage(adapter, account);
     }
 
     fn set_window(&mut self, window: Option<UsageWindow>) {

@@ -15,12 +15,10 @@ pub(crate) mod teams;
 mod term;
 mod terminals;
 mod update;
-mod usage;
 mod widgets;
 mod workspace;
 
 pub(crate) use chat::compact_count;
-pub(crate) use usage::account_ids;
 
 use std::collections::VecDeque;
 use std::io::stdout;

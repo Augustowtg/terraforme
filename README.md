@@ -433,7 +433,9 @@ src/
 | `src/agent/` | Agente do chat: eventos e integração com o Claude CLI |
 | `src/extension/` | Extensões do agente: o contrato (Strategy), o Registry e as extensões |
 | `src/platform/` | Área de transferência e estado do teclado |
-| `src/tui/` | Telas ratatui: tela principal, chat, teams, atualização, consumo, extensões, configurações, orquestrador e workspaces |
+| `src/cli/usage/` | O `terra usage` e a aba Consumo, com uma fachada por provedor em `facade/` |
+| `src/engine/usage/` | Busca o consumo de cada provedor: limites da conta e tokens por dia |
+| `src/tui/` | Telas ratatui: tela principal, chat, teams, atualização, extensões, configurações, orquestrador e workspaces |
 | `src/theme.rs` | Cores do Catppuccin; troque `FLAVOR` para mudar de variante |
 
 ### Adicionar um provedor (route) ao chat
@@ -444,10 +446,11 @@ O chat usa o padrão **Adapter**: ele só conhece o trait `ChatAdapter` (`src/ag
    - `name()`: o nome no botão do título (ex.: `"Claude"`);
    - `is_available()`: se o provedor está instalado ou configurado (sem ele, o chat fica Desconectado com o `unavailable_hint()`);
    - `start(Request)`: começa uma resposta e devolve uma `Session`, cujo `poll()` entrega os `AgentEvent`s até `Done` ou `Failed`. No `PermissionMode::Yolo`, aprove tudo o que o agente pedir; nos outros modos, mande cada pedido de permissão como `AgentEvent::PermissionRequest` e aplique a resposta que o chat der em `Session::respond`;
-   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `load_usage()` e `load_daily()` (o consumo e os tokens por dia da aba Consumo, em segundo plano), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/agent/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a Config também usa).
+   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/agent/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a Config também usa).
 2. Declare o módulo e inclua-o na lista de `all()` em `src/agent/adapters.rs`.
+3. Para ele aparecer na aba Consumo, busque os dados em `src/engine/usage/`, crie a fachada `src/cli/usage/facade/<provedor>_usage.rs` e inclua-a em `load_usage()` e `load_daily()` de `src/cli/usage/facade.rs`.
 
-Nada na interface muda: o histórico, os modos, o consumo e a sincronia do modo funcionam com qualquer adapter. O `src/tui/chat/tests.rs` tem um `FakeAdapter` que serve de exemplo mínimo.
+Nada mais na interface muda: o histórico, os modos e a sincronia do modo funcionam com qualquer adapter. O `src/tui/chat/tests.rs` tem um `FakeAdapter` que serve de exemplo mínimo.
 | `install.sh` / `install.ps1` | Instalação direto do GitHub (`curl ... \| bash` e `irm ... \| iex`); o `terra upgrade` roda os mesmos. Rodado de um clone, o `install.ps1` chama o `install-win.sh` dele |
 | `install-powershell.ps1` | Põe o `terra` no `PATH` do usuário e nos perfis do PowerShell (chamado pelo `install-win.sh`) |
 | `.github/workflows/release.yml` | Compila o `terra` para Linux e Windows a cada tag e anexa os binários à release |

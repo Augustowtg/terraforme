@@ -384,7 +384,7 @@ impl Chat {
     /// O texto do consumo da sessão (o mesmo da barra), se já foi informado.
     pub fn session_usage_label(&self) -> Option<String> {
         let window = self.session_usage.as_ref()?;
-        Some(super::usage::session_label(
+        Some(crate::cli::usage::view::session_label(
             window,
             &jiff::tz::TimeZone::system(),
         ))

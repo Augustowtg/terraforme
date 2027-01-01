@@ -318,12 +318,6 @@ pub trait ChatAdapter {
         None
     }
 
-    /// Começa a carregar, em segundo plano, o consumo da conta `account`.
-    /// `None` quando o provedor não informa consumo.
-    fn load_usage(&self, _account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
-        None
-    }
-
     /// Como o provedor entra nas contas dele: os métodos de conta e login
     /// daqui usam a estratégia. `None` quando ele não tem login nem contas.
     fn login_strategy(&self) -> Option<Box<dyn LoginStrategy + '_>> {
@@ -366,18 +360,6 @@ pub trait ChatAdapter {
     /// escolhidos (`None` fica com o do provedor). O terra sai da tela
     /// enquanto ele roda. `None` quando o provedor não tem uma.
     fn interactive(&self, _cwd: &Path, _options: Interactive<'_>) -> Option<Command> {
-        None
-    }
-
-    /// Começa a somar, em segundo plano, os tokens da conta `account` nos
-    /// últimos `days` dias (até hoje): por dia, por modelo e por modelo na
-    /// pasta `workspace`. `None` quando o provedor não informa.
-    fn load_daily(
-        &self,
-        _account: Option<&str>,
-        _days: usize,
-        _workspace: &Path,
-    ) -> Option<Receiver<Result<TokenReport, String>>> {
         None
     }
 

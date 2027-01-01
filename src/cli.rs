@@ -1,6 +1,7 @@
 //! Definição dos argumentos (clap) e execução dos comandos.
 
-mod usage;
+#[path = "cli/usage/usage.rs"]
+pub mod usage;
 
 use std::env;
 use std::fs;

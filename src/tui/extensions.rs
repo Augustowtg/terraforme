@@ -27,7 +27,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
 
 use super::chat::compact_count;
-use super::usage::{ChartBar, draw_bars};
+use crate::cli::usage::view::{ChartBar, draw_bars};
 use crate::extension::{Extension, Registry, Report, StatValue, Status};
 use crate::settings::{ExtensionMode, ExtensionSettings};
 use crate::theme::{self, Variant};

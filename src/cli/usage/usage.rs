@@ -2,6 +2,9 @@
 //! da conta do workspace e os tokens dos últimos dias, por modelo e por
 //! modelo no diretório atual (com todos os provedores e contas).
 
+pub mod facade;
+pub mod view;
+
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
@@ -11,7 +14,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::agent::{ChatAdapter, ModelTokens, Usage, adapters};
-use crate::tui::{account_ids, compact_count};
+use crate::tui::compact_count;
 
 /// `provider` e `account` são os do workspace quando a linha de comando não
 /// diz outros.
@@ -33,8 +36,8 @@ pub fn run(
     let account = adapter.normalize_account(account.map(str::to_string));
     let account = account.as_deref();
     // Tudo começa junto; cada um chega pelo seu canal.
-    let usage = adapter.load_usage(account);
-    let report = adapter.load_daily(account, days, cwd);
+    let usage = facade::load_usage(adapter.as_ref(), account);
+    let report = facade::load_daily(adapter.as_ref(), account, days, cwd);
     // As outras contas de cada provedor, para o total do workspace.
     let others: Vec<_> = adapters::all()
         .into_iter()
@@ -43,7 +46,7 @@ pub fn run(
             let reports: Vec<_> = account_ids(a.as_ref())
                 .into_iter()
                 .filter(|id| !(a.id() == adapter.id() && id.as_deref() == account))
-                .map(|id| a.load_daily(id.as_deref(), days, cwd))
+                .map(|id| facade::load_daily(a.as_ref(), id.as_deref(), days, cwd))
                 .collect();
             (a, reports)
         })
@@ -116,6 +119,16 @@ pub fn run(
         workspace,
     );
     Ok(())
+}
+
+/// As contas de `adapter` (`None` é a padrão); um provedor sem contas
+/// separadas tem só a padrão.
+fn account_ids(adapter: &dyn ChatAdapter) -> Vec<Option<String>> {
+    let mut ids: Vec<_> = adapter.accounts().into_iter().map(|a| a.id).collect();
+    if !ids.contains(&None) {
+        ids.insert(0, None);
+    }
+    ids
 }
 
 fn wait<T>(rx: Option<Receiver<Result<T, String>>>) -> Result<T, String> {

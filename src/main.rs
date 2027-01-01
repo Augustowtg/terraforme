@@ -1,6 +1,7 @@
 mod agent;
 mod cli;
 mod db;
+mod engine;
 mod extension;
 mod files;
 mod hub;
