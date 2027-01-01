@@ -1,4 +1,5 @@
-//! O editor do `orchestrator.toml`, usado pela aba Orquestrador.
+//! O editor do `orchestrator.toml`, usado pela página do
+//! Agente da Config.
 //!
 //! Ele mexe no documento com o `toml_edit`, que mantém os comentários e a
 //! ordem do arquivo, e só grava o que passa na validação de
@@ -20,7 +21,7 @@ pub struct Editor {
 
 impl Editor {
     /// Abre o arquivo para editar; sem ele, começa vazio. Um TOML quebrado
-    /// é um erro: a aba não mexe num arquivo que não entende.
+    /// é um erro: a Config não mexe num arquivo que não entende.
     pub fn open(path: &Path) -> Result<Self, String> {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,

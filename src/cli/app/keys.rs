@@ -134,12 +134,6 @@ impl App {
         if self.tab == Tab::Config && self.focus == Focus::Tabs && self.handle_config_key(key) {
             return false;
         }
-        if self.tab == Tab::Orquestrador
-            && self.focus == Focus::Tabs
-            && self.orchestrator_view.handle_key(key)
-        {
-            return false;
-        }
         if self.tab == Tab::Atualizacao
             && self.focus == Focus::Tabs
             && self.update_view.handle_key(key)
@@ -257,7 +251,7 @@ impl App {
                 let extensions = self.extensions.clone();
                 self.apply_config(outcome, &previous, &extensions);
             }
-            Tab::Orquestrador | Tab::Atualizacao => {}
+            Tab::Atualizacao => {}
         }
     }
 }

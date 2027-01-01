@@ -14,7 +14,7 @@ Este documento mapeia todos os pontos em que o terraforme fala com o provedor de
 | [Comandos `/` e menções `@`](#comandos--e-menções-) | `Catalog`, `CommandRoute`, `ModelMenu` (`src/cli/chat/`) | `claude/catalog.rs` (`initialize` do Agent SDK) e `claude/interactive.rs` (comandos do modo interativo) |
 | [Consumo](#consumo) | `load_usage`, `load_daily`, eventos `Context`/`Done` | `claude_usage.rs` (`/api/oauth/usage`) e `claude_daily.rs` (`projects/**/*.jsonl`) |
 | [Extensões, MCP e skills](#extensões-mcp-e-skills) | `Contribution` (hooks, MCPs, env) e `mcp_servers`/`skills` | `--settings`, `--mcp-config`, env; `claude/mcp.rs` e `claude/skills.rs` |
-| [Orquestrador](#orquestrador) | `OrchestratorSettings` (`src/settings.rs`) e a aba `src/cli/orchestrator/orchestrator.rs` | por enquanto, só configurações salvas; não há delegação |
+| [Orquestrador](#orquestrador) | `OrchestratorSettings` (`src/settings.rs`) e a seção Execuções (`src/cli/config/executions.rs`) | as Execuções editam o `[global]` do `orchestrator.toml`; não há delegação pelo provedor |
 | [Configurações, contas e login](#configurações-contas-e-login) | `AgentSettings`, `OrchestratorSettings`, `accounts`, `login` | `CLAUDE_CONFIG_DIR`, pastas `~/.claude*`, `claude auth login` |
 
 ## Checklist para um provedor novo
@@ -205,7 +205,7 @@ O que hoje é específico do Claude fora do adapter:
 - **Login**: `src/cli/login/login.rs:19-23` procura na saída do `claude auth login` o texto `visit: `, `Invalid code` e o prompt `Paste code here if prompted >`. `hint_login` procura as palavras `authenticate`, `oauth` e `log in again` nas mensagens de erro (`src/cli/chat/chat.rs:651`).
 - **Contas e config**: a conta é o nome de uma pasta `.claude-*` (`src/settings.rs:13`), e `settings.rs:43` fala do `defaultMode` do Claude.
 - **Interface original**: o pseudo-terminal foi ajustado para o `claude` interativo (`src/cli/terminal/term.rs:2`, `:105`).
-- **Aba Orquestrador**: as configurações dos chats delegados ficam em `src/cli/orchestrator/orchestrator.rs` (por enquanto, só salvas).
+- **Execuções** (Config, página do Agente): `src/cli/config/executions.rs` edita o `[global]` do `orchestrator.toml`, que vale para os agentes despachados.
 - **Troca de provedor**: ainda não existe. Só o `default()` é usado (`src/cli/chat/chat.rs:206`), e o router não troca de provedor (`src/cli/chat/chat.rs:1356`).
 
 ## Comandos / e menções @
@@ -601,7 +601,7 @@ RTK e ai-memory:
 
 ## Orquestrador
 
-> **Removido na v0.8.29.** O MCP do terra e os chats delegados não existem mais; esta seção descreve o que existia até a v0.8.28 e fica como histórico. Hoje a aba Orquestrador só guarda as configurações (`OrchestratorSettings`, `src/cli/orchestrator/orchestrator.rs`).
+> **Removido na v0.8.29.** O MCP do terra e os chats delegados não existem mais; esta seção descreve o que existia até a v0.8.28 e fica como histórico. A aba Orquestrador também foi removida (v0.14.120).
 
 O orquestrador é o **MCP do terra**: um servidor MCP (JSON-RPC 2.0 sobre HTTP) que roda uma vez por máquina. Ele lista os terra abertos e deixa um agente delegar tarefas a chats novos. Quem delega recebe a resposta final e também aprova ou nega os pedidos de permissão do chat delegado.
 

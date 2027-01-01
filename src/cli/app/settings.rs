@@ -242,8 +242,10 @@ impl App {
 
     /// Abre a página do Agente, com as contas que os bots podem usar.
     pub(super) fn open_agents(&mut self) {
-        self.config_view
-            .open_agents(config::AgentPage::new(provider_accounts()));
+        self.config_view.open_agents(config::AgentPage::new(
+            provider_accounts(),
+            self.orchestrator_file(),
+        ));
     }
 
     /// Depois de um login, relê as contas e os status da página aberta.

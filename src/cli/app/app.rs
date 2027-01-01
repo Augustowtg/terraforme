@@ -3,10 +3,8 @@
 //! confirmação de saída. Saindo de um workspace que não está salvo, a tela
 //! pergunta se ele deve ser salvo (Sim, Não ou Não, sem perguntar de novo).
 //!
-//! O orquestrador é a aba com os terminais do terra abertos na máquina,
-//! separados por workspace (vindos do daemon orquestrador, o [`hub`]), e as
-//! configurações dos chats delegados (os sub agentes), que por enquanto só
-//! ficam salvas. Cada terra conta ao hub o que está fazendo a cada tick. Chats além do principal se abrem
+//! Cada terra conta ao daemon orquestrador (o [`hub`]) o que está fazendo a
+//! cada tick. Chats além do principal se abrem
 //! com `Alt+N`: aparecem numa barra de chats embaixo da barra de abas, no
 //! mesmo tema, e `Alt+←/→` troca de chat.
 
@@ -25,7 +23,6 @@ mod tests;
 use std::path::PathBuf;
 
 use self::auto_answer::AutoAnswer;
-use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
 use super::term::Term;
 use super::terminals::Terminals;
 use super::update::UpdateView;
@@ -37,7 +34,7 @@ use crate::db::Db;
 use crate::engine::agent::adapters::ProviderOption;
 use crate::extension::Registry;
 use crate::hub;
-use crate::hub::client::{Monitor, Reporter};
+use crate::hub::client::Reporter;
 use crate::platform::keyboard;
 use crate::settings::{AgentSettings, ExtensionSettings, Interface};
 
@@ -55,19 +52,16 @@ pub enum Tab {
     /// Só com uma versão nova do terra no GitHub.
     Atualizacao,
     Consumo,
-    /// As configurações dos chats delegados.
-    Orquestrador,
     Config,
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    const ALL: [Tab; 6] = [
         Tab::Chat,
         Tab::Teams,
         Tab::Terminal,
         Tab::Atualizacao,
         Tab::Consumo,
-        Tab::Orquestrador,
         Tab::Config,
     ];
 
@@ -79,7 +73,6 @@ impl Tab {
             Tab::Atualizacao => "Atualização",
             Tab::Consumo => "Consumo",
             Tab::Config => "Configurações",
-            Tab::Orquestrador => "Orquestrador",
         }
     }
 
@@ -207,9 +200,9 @@ pub struct App {
     config: Option<PathBuf>,
     /// O SQLite do histórico de conversas do workspace (`None` nos testes).
     history: Option<PathBuf>,
-    /// A aba Orquestrador, com o que ela lê do disco.
-    orchestrator_view: OrchestratorView,
-    /// Os provedores conhecidos (Config e Orquestrador), detectados ao abrir.
+    /// A pasta do terra, com o `orchestrator.toml` (`None` nos testes).
+    home: Option<PathBuf>,
+    /// Os provedores conhecidos, detectados ao abrir.
     providers: Vec<ProviderOption>,
     /// O diretório aberto (`None` nos testes).
     workspace: Option<Workspace>,
@@ -231,8 +224,6 @@ pub struct App {
     terminals: Terminals,
     /// Este terra no daemon orquestrador (`None` nos testes ou sem o hub).
     hub: Option<Reporter>,
-    /// A lista do orquestrador, assinada ao abrir a aba Orquestrador.
-    hub_monitor: Option<Monitor>,
     /// O que a vasculha dos terras de versão anterior parados no limite de
     /// uso fez (ver [`limit_sweep`]), para o chat principal mostrar.
     limit_sweep: Option<std::sync::mpsc::Receiver<String>>,
@@ -275,9 +266,7 @@ impl App {
             registry: Registry::detect(),
             config: Some(config),
             history: Some(files.history),
-            orchestrator_view: OrchestratorView::new(orchestrator_tab::Data::new(
-                hub::endpoint::Endpoint::current().ok().map(|e| e.home),
-            )),
+            home: hub::endpoint::Endpoint::current().ok().map(|e| e.home),
             workspace: Some(Workspace { dir, saved }),
             db: Some(db),
             hub,
@@ -297,12 +286,19 @@ impl App {
         app
     }
 
+    /// O `orchestrator.toml`, na pasta do terra.
+    fn orchestrator_file(&self) -> Option<PathBuf> {
+        self.home
+            .as_deref()
+            .map(crate::orchestrator::config::Config::path)
+    }
+
     /// As antigas configurações do orquestrador saem do `config.json`
     /// global uma vez; o "Ao abrir: mostrar o chat" vai para o
     /// `orchestrator.toml` (`aba_em_primeiro_plano`).
     fn migrate_orchestrator(&mut self, global: &std::path::Path) {
         let focus = crate::settings::take_legacy_orchestrator(global);
-        let path = self.orchestrator_view.data.path();
+        let path = self.orchestrator_file();
         if let (Some(true), Some(path)) = (focus, path)
             && let Ok(mut editor) = crate::orchestrator::edit::Editor::open(&path)
         {
@@ -543,14 +539,6 @@ impl App {
             for note in sweep.try_iter() {
                 self.chat.note(note);
             }
-        }
-        // No Orquestrador, a aba assina a lista do hub (só
-        // com o hub ligado: não nos testes) e relê o arquivo e as execuções.
-        if self.tab == Tab::Orquestrador && self.hub.is_some() && self.hub_monitor.is_none() {
-            self.hub_monitor = Monitor::start();
-        }
-        if self.tab == Tab::Orquestrador {
-            self.orchestrator_view.data.refresh_if_stale();
         }
     }
 }

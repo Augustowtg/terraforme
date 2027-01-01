@@ -9,10 +9,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
 use super::{App, Focus, MAIN_CHAT_TITLE, SaveChoice, Tab};
-use crate::cli::orchestrator as orchestrator_tab;
 use crate::cli::terminals;
 use crate::cli::update;
-use crate::hub::client::{Monitor, Reporter};
 use crate::platform::host::Host;
 use crate::theme;
 
@@ -59,7 +57,6 @@ impl App {
             Focus::Tabs if self.tab == Tab::Teams => self.teams.help().into(),
             Focus::Tabs if self.tab == Tab::Terminal => terminals::HELP.into(),
             Focus::Tabs if self.tab == Tab::Config => self.config_view.help().into(),
-            Focus::Tabs if self.tab == Tab::Orquestrador => self.orchestrator_view.help().into(),
             Focus::Tabs if self.tab == Tab::Consumo => self.usage.help().into(),
             Focus::Tabs if self.tab == Tab::Atualizacao => update::HELP.into(),
             Focus::Tabs => HELP.into(),
@@ -207,15 +204,6 @@ impl App {
                 &self.extensions,
                 &self.choices(),
             );
-            return;
-        }
-        if self.tab == Tab::Orquestrador {
-            let instances = self.hub_monitor.as_ref().map(Monitor::instances);
-            let hub = orchestrator_tab::HubView {
-                instances: instances.as_ref(),
-                own: self.hub.as_ref().map(Reporter::id),
-            };
-            self.orchestrator_view.draw(frame, area, &hub);
             return;
         }
         if self.tab == Tab::Atualizacao {

@@ -4,6 +4,16 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.120] - 2027-01-01
+
+### Removido
+
+- A aba **Orquestrador**. O atalho `p` (pausar os despachos) deixou de existir; os terminais abertos continuam no `terra status` e os custos de hoje, só na API (`/api/usage`) (#302).
+
+### Alterado
+
+- As opções da aba foram para a seção **Execuções** da página do **Agente** (Configurações), abaixo de Teams: Despachos, Modo de execução, Tempo limite, Aba da execução, Simultâneas, Máximo de saltos e Máx. de palavras. `←`/`→` mudam o valor, `Enter` edita o número ou troca a escolha, e cada mudança é gravada no `orchestrator.toml` mantendo os comentários (#302).
+
 ## [0.14.119] - 2027-01-01
 
 ### Alterado

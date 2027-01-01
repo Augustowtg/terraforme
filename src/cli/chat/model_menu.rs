@@ -15,9 +15,7 @@
 //!
 //! `Enter` no Default abre o mesmo menu para o modelo padrão (salvo na
 //! Config); num modelo, escolhe o modelo desta conversa. A Config abre o
-//! mesmo menu para o modelo dos sub agentes, sem o esforço, e a aba
-//! Orquestrador para o modelo de um agente despachado, também sem o esforço
-//! e com o catálogo do provedor dele.
+//! mesmo menu para o modelo dos sub agentes, sem o esforço.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;

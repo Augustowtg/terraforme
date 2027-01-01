@@ -2,22 +2,26 @@
 //! quem o chat fala (o agente ou o time da aba Teams), em quanto tempo o
 //! Analista responde uma pergunta parada, a seção Sub agentes (o provedor e o
 //! modelo deles; o `Enter` no Modelo abre o menu do `/model`, que é da
-//! [`super::ConfigView`]) e a seção Teams, uma tabela com um bot por linha e,
+//! [`super::ConfigView`]), a seção Teams, uma tabela com um bot por linha e,
 //! lado a lado, se ele está ativo, o provedor, a conta, o modelo e quantas
-//! instâncias dele podem trabalhar ao mesmo tempo.
+//! instâncias dele podem trabalhar ao mesmo tempo, e a seção Execuções, dos
+//! agentes despachados ([`Executions`]). Em telas baixas, a página rola até a
+//! linha em foco.
 //!
 //! Na tabela, as setas andam pelos valores; o `Enter` abre a modificação do
 //! que está em foco, em que `←`/`→` trocam o valor e `Enter` ou `Esc`
 //! terminam. No Ativo, o `Enter` (ou um clique) já troca o valor.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Padding, Paragraph};
+use ratatui::widgets::Paragraph;
 
+use super::executions::{Executions, Key};
 use super::teams::BOTS;
 use super::{
     Choices, Field, Outcome, ProviderAccounts, TeamModels, change, cycle, cycle_model, field_label,
@@ -26,8 +30,9 @@ use super::{
 use crate::settings::{AgentSettings, TeamBot};
 use crate::theme;
 
-const HELP: &str = "↑/↓ escolher · ←/→ coluna (em cima, altera) · Enter modificar (no Ativo, troca) · Tab trocar aba · Esc voltar";
+const HELP: &str = "↑/↓ escolher · ←/→ coluna ou alterar · Enter modificar · Tab aba · Esc voltar";
 const HELP_EDIT: &str = "←/→ trocar o valor · Enter/Esc terminar";
+const HELP_NUMBER: &str = "Enter salvar · Esc cancelar";
 /// As configurações acima da tabela.
 const SETTINGS: [Field; 4] = [
     Field::TeamChat,
@@ -35,6 +40,8 @@ const SETTINGS: [Field; 4] = [
     Field::SubagentProvider,
     Field::SubagentModel,
 ];
+/// Onde começam as linhas da seção Execuções, depois dos bots.
+const EXECUTIONS_START: usize = SETTINGS.len() + BOTS.len();
 /// Largura máxima de um valor da tabela.
 const CELL_WIDTH: usize = 26;
 
@@ -59,31 +66,42 @@ const COLUMNS: [(Column, &str); 5] = [
 pub struct AgentPage {
     /// As contas de cada provedor, lidas ao abrir a página.
     accounts: Vec<ProviderAccounts>,
-    /// A linha em foco: as [`SETTINGS`] e depois os [`BOTS`].
+    executions: Executions,
+    /// A linha em foco: as [`SETTINGS`], os [`BOTS`] e as [`Key::ALL`].
     row: usize,
     /// Posição em [`COLUMNS`].
     column: usize,
     /// O valor em foco na tabela está sendo modificado.
     editing: bool,
+    /// A primeira linha da página à vista.
+    scroll: Cell<usize>,
     /// As linhas (e, na tabela, as colunas) do último desenho, para o clique.
     hits: RefCell<Vec<(Rect, usize, usize)>>,
 }
 
 impl AgentPage {
-    pub fn new(accounts: Vec<ProviderAccounts>) -> Self {
+    /// `orchestrator` é o `orchestrator.toml`, que a seção Execuções edita.
+    pub fn new(accounts: Vec<ProviderAccounts>, orchestrator: Option<PathBuf>) -> Self {
         Self {
             accounts,
+            executions: Executions::new(orchestrator),
             ..Self::default()
         }
     }
 
     pub fn help(&self) -> &'static str {
-        if self.editing { HELP_EDIT } else { HELP }
+        if self.executions.editing() {
+            HELP_NUMBER
+        } else if self.editing {
+            HELP_EDIT
+        } else {
+            HELP
+        }
     }
 
     /// Termina a modificação em andamento; `false` se não havia uma.
     pub fn stop_editing(&mut self) -> bool {
-        std::mem::take(&mut self.editing)
+        self.executions.cancel() || std::mem::take(&mut self.editing)
     }
 
     /// O Modelo dos sub agentes está em foco.
@@ -91,9 +109,17 @@ impl AgentPage {
         SETTINGS.get(self.row) == Some(&Field::SubagentModel)
     }
 
-    /// O bot em foco (em [`BOTS`]); `None` nas configurações de cima.
+    /// O bot em foco (em [`BOTS`]); `None` fora da tabela.
     fn bot(&self) -> Option<usize> {
-        self.row.checked_sub(SETTINGS.len())
+        self.row
+            .checked_sub(SETTINGS.len())
+            .filter(|bot| *bot < BOTS.len())
+    }
+
+    /// A configuração das Execuções em foco.
+    fn execution(&self) -> Option<Key> {
+        let i = self.row.checked_sub(EXECUTIONS_START)?;
+        Key::ALL.get(i).copied()
     }
 
     pub fn handle_key(
@@ -102,10 +128,15 @@ impl AgentPage {
         settings: &mut AgentSettings,
         choices: &Choices,
     ) -> Outcome {
+        // O número em edição fica com as teclas, menos o Tab.
+        if self.executions.editing() && key.code != KeyCode::Tab {
+            self.executions.edit_key(key);
+            return Outcome::Moved;
+        }
         let step = match key.code {
             // A aba continua trocando com o Tab.
             KeyCode::Tab => {
-                self.editing = false;
+                self.stop_editing();
                 return Outcome::Ignored;
             }
             KeyCode::Up | KeyCode::Char('k') => {
@@ -115,7 +146,7 @@ impl AgentPage {
             }
             KeyCode::Down | KeyCode::Char('j') => {
                 self.editing = false;
-                self.row = (self.row + 1).min(SETTINGS.len() + BOTS.len() - 1);
+                self.row = (self.row + 1).min(EXECUTIONS_START + Key::ALL.len() - 1);
                 return Outcome::Moved;
             }
             KeyCode::Right | KeyCode::Char('l') => 1,
@@ -123,6 +154,14 @@ impl AgentPage {
             KeyCode::Enter => 0,
             _ => return Outcome::Moved,
         };
+        // As Execuções já ficam salvas no arquivo delas.
+        if let Some(execution) = self.execution() {
+            match step {
+                0 => self.executions.activate(execution),
+                _ => self.executions.change(execution, step as i64),
+            }
+            return Outcome::Moved;
+        }
         let Some(bot) = self.bot() else {
             let step = if step == 0 { 1 } else { step };
             change(SETTINGS[self.row], settings, choices, step);
@@ -147,7 +186,8 @@ impl AgentPage {
         Outcome::Changed
     }
 
-    /// Um clique numa configuração de cima troca o valor; num valor da
+    /// Um clique numa configuração de cima troca o valor; numa das Execuções,
+    /// é o `Enter`; num valor da
     /// tabela, começa a modificá-lo (e, já começada, troca). O Ativo troca no
     /// primeiro clique.
     pub fn click(
@@ -168,7 +208,17 @@ impl AgentPage {
             return Outcome::Ignored;
         };
         let again = self.editing && (self.row, self.column) == (row, column);
+        let editing_number = self.executions.editing() && self.row == row;
         self.row = row;
+        if editing_number {
+            return Outcome::Moved;
+        }
+        self.executions.cancel();
+        if let Some(execution) = self.execution() {
+            self.editing = false;
+            self.executions.activate(execution);
+            return Outcome::Moved;
+        }
         match self.bot() {
             None => {
                 self.editing = false;
@@ -309,17 +359,12 @@ impl AgentPage {
                 top.push(Line::default());
                 top.push(Line::styled(" Sub agentes", theme::section_title()));
             }
-            setting_lines.push(top.len() as u16);
+            setting_lines.push(top.len());
             let value = value_label(*field, settings, choices);
             top.push(field_row(field_label(*field), value, i == self.row));
         }
         top.push(Line::default());
         top.push(Line::styled(" Teams", theme::section_title()));
-        let [top_area, table_area] = Layout::vertical([
-            Constraint::Length(top.len() as u16 + 1),
-            Constraint::Fill(1),
-        ])
-        .areas(area);
 
         let cells: Vec<Vec<String>> = (0..BOTS.len())
             .map(|bot| {
@@ -389,56 +434,94 @@ impl AgentPage {
             }
         }
 
-        // Em telas pequenas, a tabela rola até o valor em foco.
-        let start = |c: usize| first + widths[..c].iter().sum::<usize>();
-        let inner = (table_area.width as usize).saturating_sub(3);
-        let (mut down, mut right) = (0, 0);
-        if let Some(bot) = self.bot() {
-            down = (bot + 2).saturating_sub(table_area.height.into());
-            right = start(self.column + 1)
-                .saturating_sub(inner)
-                .min(start(self.column));
+        let mut title = Line::styled(" Execuções", theme::section_title());
+        if let Some(error) = self.executions.error() {
+            // Na linha do título, o erro não empurra as opções.
+            title.push_span(Span::styled(format!("  {error}"), theme::error()));
         }
+        let mut bottom = vec![Line::default(), title];
+        let executions_line = bottom.len();
+        bottom.extend(Key::ALL.iter().map(|key| {
+            let focused = self.execution() == Some(*key);
+            field_row(key.label(), self.executions.value(*key), focused)
+        }));
 
+        // Onde cada parte começa na página, depois de uma linha vazia.
+        let table_start = 1 + top.len();
+        let bottom_start = table_start + lines.len();
+        let executions_start = bottom_start + executions_line;
+        // Em telas pequenas, a página rola até a linha em foco e a tabela,
+        // para o lado, até o valor em foco.
+        let focus = match (self.bot(), self.row.checked_sub(EXECUTIONS_START)) {
+            (Some(bot), _) => table_start + 1 + bot,
+            (_, Some(i)) => executions_start + i,
+            _ => 1 + setting_lines[self.row],
+        };
+        let height = usize::from(area.height);
+        // Só rola quando a linha em foco sai da tela: um clique não move o que
+        // está embaixo do mouse. Subindo, o título da parte também aparece.
+        let end = bottom_start + bottom.len();
+        let down = (self.scroll.get())
+            .min(end.saturating_sub(height))
+            .min(focus.saturating_sub(2))
+            .max((focus + 1).saturating_sub(height));
+        self.scroll.set(down);
+        let start = |c: usize| first + widths[..c].iter().sum::<usize>();
+        // O recuo (1) e a folga (2) da página.
+        let inner = (area.width as usize).saturating_sub(3);
+        let right = match self.bot() {
+            Some(_) => start(self.column + 1)
+                .saturating_sub(inner)
+                .min(start(self.column)),
+            None => 0,
+        };
+
+        // A linha `line` da página na tela, se está à vista.
+        let y = |line: usize| {
+            let y = line.checked_sub(down).filter(|y| *y < height)?;
+            Some(area.y + y as u16)
+        };
+        let row_at = |line: usize| y(line).map(|y| Rect::new(area.x, y, area.width, 1));
         let mut hits = self.hits.borrow_mut();
         hits.clear();
-        hits.extend(setting_lines.iter().enumerate().filter_map(|(i, line)| {
-            // O recuo (1) do bloco.
-            let y = top_area.y + 1 + line;
-            (y < top_area.bottom()).then(|| (Rect::new(area.x, y, area.width, 1), i, 0))
-        }));
+        for (i, line) in setting_lines.iter().enumerate() {
+            hits.extend(row_at(1 + line).map(|rect| (rect, i, 0)));
+        }
+        for i in 0..Key::ALL.len() {
+            hits.extend(row_at(executions_start + i).map(|rect| (rect, EXECUTIONS_START + i, 0)));
+        }
         for bot in 0..BOTS.len() {
-            let Some(y) = (bot + 1).checked_sub(down) else {
+            let Some(y) = y(table_start + 1 + bot) else {
                 continue;
             };
-            let y = table_area.y + y as u16;
-            if y >= table_area.bottom() {
-                break;
-            }
             for (c, width) in widths.iter().enumerate() {
-                // O recuo (1) do bloco.
                 let from = (start(c) + 1).saturating_sub(right).max(1);
                 let to = (start(c) + 1 + width).saturating_sub(right);
-                let cell = Rect::new(
-                    table_area.x + from as u16,
-                    y,
-                    to.saturating_sub(from) as u16,
-                    1,
-                );
-                hits.push((cell.intersection(table_area), SETTINGS.len() + bot, c));
+                let cell = Rect::new(area.x + from as u16, y, to.saturating_sub(from) as u16, 1);
+                hits.push((cell.intersection(area), SETTINGS.len() + bot, c));
             }
         }
 
-        frame.render_widget(
-            Paragraph::new(top).block(Block::new().padding(Padding::new(1, 2, 1, 0))),
-            top_area,
-        );
-        frame.render_widget(
-            Paragraph::new(lines)
-                .scroll((down as u16, right as u16))
-                .block(Block::new().padding(Padding::new(1, 2, 0, 0))),
-            table_area,
-        );
+        for (start, lines, right) in [
+            (1, top, 0),
+            (table_start, lines, right),
+            (bottom_start, bottom, 0),
+        ] {
+            // Só as linhas da parte que estão à vista.
+            let from = start.max(down);
+            let to = (start + lines.len()).min(down + height);
+            if from >= to {
+                continue;
+            }
+            let part = Rect::new(
+                area.x + 1,
+                area.y + (from - down) as u16,
+                inner as u16,
+                (to - from) as u16,
+            );
+            let scroll = ((from - start) as u16, right as u16);
+            frame.render_widget(Paragraph::new(lines).scroll(scroll), part);
+        }
     }
 }
 
@@ -479,12 +562,16 @@ mod tests {
     }
 
     fn view() -> ConfigView {
+        view_with(None)
+    }
+
+    fn view_with(orchestrator: Option<PathBuf>) -> ConfigView {
         let account = |id: Option<&str>, label: &str| AccountOption {
             id: id.map(str::to_string),
             label: label.into(),
         };
         let mut view = ConfigView::default();
-        view.open_agents(AgentPage::new(vec![ProviderAccounts {
+        let accounts = vec![ProviderAccounts {
             id: "claude".into(),
             name: "Claude".into(),
             installed: true,
@@ -493,7 +580,8 @@ mod tests {
                 account(None, "Default · a@a.com"),
                 account(Some(".claude-b"), "Pessoal · b@b.com"),
             ],
-        }]));
+        }];
+        view.open_agents(AgentPage::new(accounts, orchestrator));
         view
     }
 
@@ -564,6 +652,41 @@ mod tests {
             );
             assert_eq!(settings.team_bot(BOTS[0].id).disabled, off);
         }
+    }
+
+    #[test]
+    fn an_execution_setting_changes_and_is_saved_from_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("orchestrator.toml");
+        std::fs::write(&path, "[global]\nmax_hops = 5 # cuidado com laços\n").unwrap();
+        let (mut view, mut settings) = (view_with(Some(path.clone())), AgentSettings::default());
+        let hops = Key::ALL.iter().position(|k| *k == Key::MaxHops).unwrap();
+        for _ in 0..EXECUTIONS_START + hops {
+            press(&mut view, &mut settings, KeyCode::Down);
+        }
+        press(&mut view, &mut settings, KeyCode::Right);
+        let saved = || std::fs::read_to_string(&path).unwrap();
+        assert!(saved().contains("max_hops = 6 # cuidado com laços"));
+
+        // O Enter edita o número.
+        for code in [KeyCode::Enter, KeyCode::Backspace, KeyCode::Char('8')] {
+            press(&mut view, &mut settings, code);
+        }
+        press(&mut view, &mut settings, KeyCode::Enter);
+        assert!(saved().contains("max_hops = 8 # cuidado com laços"));
+
+        // Num terminal de 80x24 (20 linhas de conteúdo), a página rola até
+        // a linha em foco.
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        terminal
+            .draw(|frame| {
+                let extensions = ExtensionSettings::default();
+                view.draw(frame, frame.area(), &settings, &extensions, &choices())
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let last: String = (0..80).map(|x| buffer[(x, 19)].symbol()).collect();
+        assert!(last.contains("Máximo de saltos  ‹ 8 ›"), "{last}");
     }
 
     #[test]

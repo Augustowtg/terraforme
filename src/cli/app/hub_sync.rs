@@ -111,9 +111,7 @@ impl App {
     ) {
         self.push_run(run, output);
         let focus = self
-            .orchestrator_view
-            .data
-            .path()
+            .orchestrator_file()
             .and_then(|path| crate::orchestrator::config::Config::load(&path).ok())
             .is_some_and(|config| config.global.focus_runs);
         if focus {

@@ -8,7 +8,7 @@
 //! skills, passam de uma para outra, com os detalhes embaixo; no Provedor, o
 //! `Enter` ou um clique abrem a página de provedor, em [`providers`], com as contas, o
 //! modo, o modelo e a interface; no Agente, a do agente, em [`agents`], com o
-//! chat, os sub agentes e os bots do Teams); a tela principal salva e aplica a
+//! chat, os sub agentes, os bots do Teams e as execuções); a tela principal salva e aplica a
 //! mudança. `Shift+Tab` alterna entre o Geral e as Extensões. Nas
 //! Extensões, a lista é paginada (como a dos modelos do `/model`, mas com
 //! páginas): `↑`/`↓` escolhem, `←`/`→` trocam de página, `Espaço` (ou
@@ -37,6 +37,7 @@ use crate::settings::{
 use crate::theme::{self, Variant};
 
 mod agents;
+mod executions;
 mod providers;
 pub use agents::AgentPage;
 pub use providers::{Checked, ProviderAccounts, ProviderPage};
