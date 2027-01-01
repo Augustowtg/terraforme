@@ -1,9 +1,10 @@
-//! Os modelos que os bots da seção Teams e os sub agentes podem usar, quando o
+//! Os modelos que os bots do Teams e os sub agentes podem usar, quando o
 //! provedor deles não é o do chat: o catálogo de cada provedor, lido em segundo plano com a
 //! aba Config aberta.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
+use crate::cli::config::TeamModels as Models;
 use crate::engine::agent::{Catalog, ChatAdapter, ModelOption, adapters};
 
 /// O catálogo de um provedor.
@@ -49,16 +50,6 @@ impl Source {
             Err(err) => self.error = Some(err),
         }
     }
-}
-
-/// Os modelos de um provedor para a Config.
-#[derive(Default)]
-pub(super) struct Models {
-    pub options: Vec<ModelOption>,
-    /// A primeira leitura ainda não terminou.
-    pub loading: bool,
-    /// A leitura falhou e não há lista para mostrar.
-    pub failed: bool,
 }
 
 #[derive(Default)]

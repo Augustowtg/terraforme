@@ -18,6 +18,10 @@ use crate::theme;
 
 const QUIT_LABEL: &str = " Sair ";
 const TAB_GAP: &str = " ";
+/// Largura do painel dos agentes ao lado do chat com o time, e a mínima do
+/// histórico para ele aparecer.
+const TEAM_WIDTH: u16 = 34;
+const TEAM_CHAT_MIN_WIDTH: u16 = 44;
 const HELP: &str = "Tab trocar aba · Esc ir para Sair";
 const HELP_QUIT: &str = "Enter sair · Tab/Esc voltar às abas";
 const HELP_PROVIDER: &str = "Enter entrar no terminal · Tab trocar aba · Esc ir para Sair";
@@ -170,7 +174,20 @@ impl App {
             if bar > 0 {
                 self.draw_chats(frame, chats);
             }
+            // Com o time no chat, os agentes trabalhando ficam à direita do
+            // histórico; em telas estreitas, ele fica com a largura toda.
+            let team = self.active_chat == 0 && self.settings.team_chat;
+            let width = if team && area.width >= TEAM_WIDTH + TEAM_CHAT_MIN_WIDTH {
+                TEAM_WIDTH
+            } else {
+                0
+            };
+            let [history, working] =
+                Layout::horizontal([Constraint::Fill(1), Constraint::Length(width)]).areas(history);
             chat.draw_history(frame, history);
+            if width > 0 {
+                self.teams.draw_working(frame, working);
+            }
             chat.draw(frame, panel);
             return;
         }

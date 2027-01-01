@@ -279,6 +279,7 @@ impl Chat {
 
     /// `/clear`: começa uma conversa nova, com o histórico limpo.
     pub(super) fn clear_conversation(&mut self) {
+        self.cleared = self.team;
         self.run = None;
         self.turn_spent = (0, 0);
         self.save_history();

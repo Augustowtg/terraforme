@@ -192,7 +192,7 @@ pub struct App {
     /// Os tokens que as respostas automáticas gastaram.
     auto_tokens: u64,
     settings: AgentSettings,
-    /// Os modelos dos provedores dos bots da seção Teams e dos sub agentes,
+    /// Os modelos dos provedores dos bots do Teams e dos sub agentes,
     /// para a Config.
     team_models: team_models::TeamModels,
     /// As extensões conhecidas (estratégias), já detectadas.
@@ -265,6 +265,7 @@ impl App {
         settings.account = adapter.normalize_account(settings.account.take());
         let mut chat = Chat::with_adapter(adapter, &settings);
         chat.set_history_file(files.history.clone());
+        chat.set_team(settings.team_chat);
         let mut app = Self {
             chat,
             chat_id: hub::protocol::new_id(),
@@ -416,6 +417,15 @@ impl App {
         }
     }
 
+    /// O chat na tela é o principal falando com o time da aba Teams.
+    fn shows_team(&self) -> bool {
+        self.tab == Tab::Chat
+            && self.focus == Focus::Tabs
+            && self.active_chat == 0
+            && self.settings.team_chat
+            && !self.uses_provider()
+    }
+
     fn uses_provider(&self) -> bool {
         self.settings.interface == Interface::Provider
     }
@@ -454,16 +464,35 @@ impl App {
             if let Some(page) = self.config_view.page_mut() {
                 page.tick();
             }
-            let providers =
-                [self.team_provider(), self.subagent_provider()].map(|p| p.map(str::to_string));
+            let providers: Vec<String> = self
+                .team_providers()
+                .chain(self.subagent_provider())
+                .map(str::to_string)
+                .collect();
+            // O tick sem provedor só recebe os catálogos que chegaram.
+            self.team_models.tick(None);
             for provider in &providers {
-                self.team_models.tick(provider.as_deref());
+                self.team_models.tick(Some(provider));
             }
         }
         if self.tab == Tab::Teams {
             self.teams.open(&self.settings, self.chat.extensions());
         }
+        // O time no chat principal: a mensagem dele vai aos bots.
+        if self.chat.take_cleared() {
+            self.teams.end_sessions();
+        }
+        if let Some(message) = self.chat.take_relayed() {
+            self.teams.open(&self.settings, self.chat.extensions());
+            self.teams.ask(&message);
+        }
         let mut turn_finished = self.chat.take_turn_finished() | self.teams.tick();
+        // E o que entra no Geral volta a ele.
+        for entry in self.teams.take_posts() {
+            if self.settings.team_chat {
+                self.chat.post(entry);
+            }
+        }
         for tab in &mut self.chats {
             tab.chat.tick();
             turn_finished |= tab.chat.take_turn_finished();

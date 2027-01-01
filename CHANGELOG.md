@@ -4,6 +4,19 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.118] - 2027-01-01
+
+### Adicionado
+
+- Nas Configurações, o **Agente**, embaixo do Provedor, abre uma página (`Enter` ou clique; `Esc` volta) com os bots do Teams numa tabela: Ativo, Provedor, Conta, Modelo e Simultâneos lado a lado. `Enter` abre a modificação e `←`/`→` trocam o valor (#298).
+- Cada bot do Teams pode usar a sua **Conta** do provedor (#298).
+- **Simultâneos**: quantas instâncias de um bot podem trabalhar ao mesmo tempo (padrão 1). As tarefas que passam do limite esperam na fila (#298).
+- **Chat** na página do Agente: Default ou Teams. Com o Teams, a mensagem do chat principal vai ao time, cada bot responde na caixa dele e, à direita do histórico, o painel **Agentes** mostra quem está trabalhando (#298).
+
+### Alterado
+
+- A seção **Agente** das Configurações agora se chama **Geral**; a seção Teams e o Analista responde foram para a página do Agente (#298).
+
 ## [0.14.117] - 2027-01-01
 
 ### Corrigido

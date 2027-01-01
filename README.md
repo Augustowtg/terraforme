@@ -120,12 +120,12 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | Mouse no input (aba Chat) | Clique posiciona o cursor; arrastar seleciona o texto (digitar substitui a seleção) |
 | `Shift+Tab` (aba Chat) | Alterna o modo de permissão: Agente → Yolo → Manual → Accept Edits → Plan Mode. Fora do padrão (Agente), aparece o badge `Modo: ...`; o de consumo aparece depois do primeiro token. No canto direito da mesma linha, embaixo do status, a **barra de contexto** mostra o tamanho do contexto da sessão (ex.: `45K / 150K (30%)`): verde, laranja a partir da metade do ponto de compactar e vermelho a partir de 75% dele; no ponto, ela mostra **Compacte a conversa**. A barra vem oculta: para vê-la, troque o Display na seção Contexto da aba Configurações. À esquerda dela, a **barra de consumo** mostra quanto resta da sessão de 5 horas do provedor e quando ela zera (ex.: `58% · reseta 15:00`): verde, laranja de 50% para baixo, vermelha de 25% para baixo e cinza ao chegar em 0%. Ela vem oculta; para vê-la, troque o Display na seção Consumo da aba Configurações. Ela é atualizada quando uma resposta do agente termina e fica salva no `terra.sqlite`; ao abrir o terra, vale a última |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
-| `Alt+S` (aba Teams) | Para todos os bots |
+| `Alt+S` (aba Teams, e no Chat com o Teams) | Para todos os bots |
 | `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai (`Alt+Q` no terminal do VS Code, que fica com o `Ctrl+Q`) |
 | `Alt+N` (aba Terminal) | Abre um terminal novo |
 | `Alt+↑` / `Alt+↓` (aba Terminal) | Trocam de terminal |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` tenta de novo a instalação se ela falhou; `↑`/`↓` rolam as notas |
-| `Shift+Tab` (aba Configurações) | Alterna entre a seção Agente e a seção Extensões |
+| `Shift+Tab` (aba Configurações) | Alterna entre a seção Geral e a seção Extensões |
 | `Espaço` (aba Configurações, Extensões) | Passa a extensão em foco de inativa para ativa nesta conta, usar sempre e inativa de novo; `←`/`→` trocam de página |
 | `r` (aba Consumo) | Atualiza o consumo na hora (ele também se atualiza sozinho a cada minuto com a aba aberta) |
 | `c` ou clique nos botões (aba Consumo) | Alterna o gráfico Consumo por dia entre **Sem cache** (padrão) e **Com cache** |
@@ -139,7 +139,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 ### Aba Teams
 
-Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. No Geral, acima do input, aparece o que cada bot trabalhando faz agora (a ferramenta em uso ou o que espera de você), a tarefa e a fila. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O to-do de cada tarefa fica em `docs/TODO.md` do projeto, e quando um bot espera uma permissão ou uma resposta sua, o Geral avisa. O provedor, o modelo e se o bot está ativo (os desativados não são chamados) ficam na seção **Teams** da aba Configurações. Uma pergunta de qualquer agente da instância, sem resposta e sem você digitar pelo tempo de **Analista responde** (seção Teams da Config: 1 a 30 min, padrão 5; **Nunca** desliga), é respondida pelo Analista (a contagem aparece acima dos tokens); permissões e perguntas que autorizam algo irreversível continuam esperando. Das ferramentas do ai-memory, o Diretor só tem as de consulta mais usadas, o Analista só consulta, o Docs consulta e escreve e os outros não têm nenhuma (os hooks, que gravam a memória, ficam em todos); o bloqueio por ferramenta vale no Claude.
+Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor, Tester, QA, Deployment, Versionador, Revisor e Docs, cada um com a sua função. À esquerda ficam o chat **Geral** e os bots; à direita, a conversa com o selecionado. No Geral, acima do input, aparece o que cada bot trabalhando faz agora (a ferramenta em uso ou o que espera de você), a tarefa e a fila. Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral: ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os bots que ele não chama ficam parados. A resposta de cada bot volta ao Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas. Com `#Nome` na mensagem, ela vai só a esse bot. O to-do de cada tarefa fica em `docs/TODO.md` do projeto, e quando um bot espera uma permissão ou uma resposta sua, o Geral avisa. O provedor, a conta, o modelo, se o bot está ativo (os desativados não são chamados) e quantas instâncias dele podem trabalhar ao mesmo tempo ficam na página do **Agente** da aba Configurações, onde o time também pode ir para o chat principal. Uma pergunta de qualquer agente da instância, sem resposta e sem você digitar pelo tempo de **Analista responde** (página do Agente da Config: 1 a 30 min, padrão 5; **Nunca** desliga), é respondida pelo Analista (a contagem aparece acima dos tokens); permissões e perguntas que autorizam algo irreversível continuam esperando. Das ferramentas do ai-memory, o Diretor só tem as de consulta mais usadas, o Analista só consulta, o Docs consulta e escreve e os outros não têm nenhuma (os hooks, que gravam a memória, ficam em todos); o bloqueio por ferramenta vale no Claude.
 
 ### Aba Terminal
 
@@ -194,7 +194,7 @@ São ativadas, desativadas e instaladas na seção **Extensões** da aba Configu
 
 ### Aba Configurações
 
-A seção **Agente** reúne as configurações do agente do chat, que são de cada workspace. `↑`/`↓` escolhem e `←`/`→` ou `Enter` trocam o valor; a mudança é salva e vale na hora.
+A seção **Geral** reúne as configurações do agente do chat, que são de cada workspace. `↑`/`↓` escolhem e `←`/`→` ou `Enter` trocam o valor; a mudança é salva e vale na hora.
 
 As configurações ficam em `~/.terraforme/workspace/<nome do workspace>/config.json`. A pasta do workspace (com o `config.json` e o histórico `<nome do workspace>.sql`) é criada sozinha na primeira vez que o terra abre no diretório, como o `terra.sqlite`. O nome é o do workspace salvo para o diretório (`terra workspace --save`) ou, sem um, o nome da pasta; dois diretórios com o mesmo nome não dividem a pasta: o segundo vira `projeto-2`. O arquivo é lido ao iniciar; um workspace novo começa com o padrão do router (o provedor): modo **Do provedor**, modelo e esforço padrão e a conta **Default**.
 
@@ -215,6 +215,7 @@ As configurações ficam em `~/.terraforme/workspace/<nome do workspace>/config.
 | Configuração | Valores |
 | --- | --- |
 | Provedor | Qual agente o chat usa. `Enter` (ou um clique na linha) abre a **página do provedor**; `Esc` volta |
+| Agente | Com quem o chat fala e os bots do Teams. `Enter` (ou um clique na linha) abre a **página do Agente**; `Esc` volta |
 
 Na página do provedor, à esquerda, ficam as contas de cada provedor com uma bola de status: **verde** (ok), **amarela** (precisa de login: as credenciais venceram sem como renovar, o `agy` não responde com o login, ou a última resposta do chat falhou por falta dele) ou **cinza** (desconectado: sem login ou com o provedor não instalado). No Claude, as contas são a Default (a do `claude`, que é a da `~/.claude`) e as encontradas em `~/.claude-*`, como Pessoal e Trabalho; no Antigravity, a Default é a do `agy` (`~/.gemini`) e as outras são as `~/.gemini-conta-N`. `Enter` (ou um clique) usa a conta no chat e, se ela não está verde, faz o login. **Adicionar nova conta** faz o login numa conta nova, como o `/new-login`; com `v`, adiciona várias: quando um login dá certo, o terra pergunta se há outra (`Enter` continua, `n` termina).
 
@@ -227,7 +228,24 @@ Na página do provedor, à esquerda, ficam as contas de cada provedor com uma bo
 | Modelo | Padrão ou um modelo do provedor (Opus, Sonnet, Haiku), enviado com `--model` |
 | Interface | **Agente Terraforme** (o chat e o input do terra, o padrão) ou **Original do provedor**: a aba Chat roda o `claude` interativo no workspace, dentro da tela do terra (abaixo da barra de abas, com o rodapé), aberto ao iniciar e com `Enter`, com a conta, o modelo, o esforço e o modo inicial das Configurações (o Yolo vira `bypassPermissions`). As teclas vão para o `claude` (inclusive `Tab`, `Esc` e `Ctrl+C`); `Ctrl+Q` (`Alt+Q` no VS Code) volta às abas e `Enter` na aba Chat volta ao terminal. Trocar a Interface não fecha o `claude` se já foi enviada alguma mensagem: a sessão reaparece ao voltar |
 
-Dentro da seção Agente, separada por uma linha, fica a seção **Contexto**, da barra de contexto do chat:
+Na página do Agente, em cima:
+
+| Configuração | Valores |
+| --- | --- |
+| Chat | **Default** (o agente do chat) ou **Teams**: a mensagem do chat principal vai ao Diretor (ou ao bot do `#Nome`), a resposta de cada bot aparece numa caixa com o nome dele e, à direita do histórico, o painel **Agentes** mostra quem está trabalhando, no quê, e a fila. Os comandos com `/` continuam do chat e os chats do `Alt+N` continuam com o agente. É a mesma conversa do Geral da aba Teams |
+| Analista responde | Em quanto tempo o Analista responde uma pergunta parada: 1 a 30 min (padrão **5 min**) ou **Nunca** |
+
+Embaixo, a seção **Teams** é uma tabela com um bot por linha. As setas andam pelos valores; `Enter` (ou um clique) abre a modificação, `←`/`→` trocam o valor e `Enter` ou `Esc` terminam:
+
+| Coluna | Valores |
+| --- | --- |
+| Ativo | Se o bot trabalha; os desativados não são chamados |
+| Provedor | **Default** (o do chat) ou um provedor |
+| Conta | **Default** (a do chat ou, em outro provedor, a Default dele) ou uma conta do provedor |
+| Modelo | O padrão do bot ou um modelo que o provedor informa (no Antigravity, cada nível de raciocínio é uma opção, e é preciso ter entrado na conta do `agy`) |
+| Simultâneos | Quantas instâncias do bot podem trabalhar ao mesmo tempo, de 1 (o padrão) a 10. Com mais de uma, o Diretor pode dividir o trabalho em tarefas independentes, e cada uma roda numa conversa própria (`QA`, `QA 2`...); as que passam do limite esperam na fila. O Diretor é sempre um |
+
+Dentro da seção Geral, separada por uma linha, fica a seção **Contexto**, da barra de contexto do chat:
 
 | Configuração | Valores |
 | --- | --- |
@@ -242,9 +260,9 @@ Embaixo do Contexto, também separada por uma linha, fica a seção **Consumo**,
 | --- | --- |
 | Display | **Oculto** (o padrão) ou **Visível**: esconde ou mostra a barra de consumo (a sessão de 5 horas). Oculta, o terra não busca o consumo para ela |
 
-À direita da seção Agente (embaixo, em telas com pouca largura), a seção **Extensões** lista as extensões no estilo da lista de modelos do `/model` (`1. RTK - descrição`), com `[x]` nas ativas nesta conta e `[*]` nas de usar sempre, 5 por página (`‹ Página 1/1 ›`). `Shift+Tab` leva o foco do Agente para as Extensões e de volta; nelas, `↑`/`↓` escolhem, `←`/`→` trocam de página e `Espaço` (ou `Enter`) passa a extensão de inativa para **ativa nesta conta**, **usar sempre** e inativa de novo. Embaixo da lista ficam a versão, se está ativa e o link da extensão em foco. Uma extensão que não está instalada aparece como **indisponível** (`(indisponível)` na lista e `indisponível (não instalada)` embaixo) e não pode ser ativada. As extensões são da conta do agente (o provedor e a conta em uso), valem em todos os workspaces e ficam no banco (`~/.terraforme/terra.sqlite`); as de usar sempre continuam ativas ao trocar de conta. Valem a partir da próxima mensagem. Na primeira vez de uma conta, ela começa com as que estavam em `extensions.enabled` no `config.json` do workspace (de antes da v0.8.28).
+À direita da seção Geral (embaixo, em telas com pouca largura), a seção **Extensões** lista as extensões no estilo da lista de modelos do `/model` (`1. RTK - descrição`), com `[x]` nas ativas nesta conta e `[*]` nas de usar sempre, 5 por página (`‹ Página 1/1 ›`). `Shift+Tab` leva o foco do Geral para as Extensões e de volta; nelas, `↑`/`↓` escolhem, `←`/`→` trocam de página e `Espaço` (ou `Enter`) passa a extensão de inativa para **ativa nesta conta**, **usar sempre** e inativa de novo. Embaixo da lista ficam a versão, se está ativa e o link da extensão em foco. Uma extensão que não está instalada aparece como **indisponível** (`(indisponível)` na lista e `indisponível (não instalada)` embaixo) e não pode ser ativada. As extensões são da conta do agente (o provedor e a conta em uso), valem em todos os workspaces e ficam no banco (`~/.terraforme/terra.sqlite`); as de usar sempre continuam ativas ao trocar de conta. Valem a partir da próxima mensagem. Na primeira vez de uma conta, ela começa com as que estavam em `extensions.enabled` no `config.json` do workspace (de antes da v0.8.28).
 
-A seção **Teams** escolhe, para cada bot (`←`/`→` no **Bot** trocam de bot), se ele está **Ativo**, o provedor e o modelo (os que o provedor informa; no Antigravity, cada nível de raciocínio é uma opção, e é preciso ter entrado na conta do `agy`). Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
+Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
 
 ### Aba Orquestrador
 

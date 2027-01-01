@@ -225,6 +225,9 @@ impl Chat {
 
     /// O título do input com o provedor e o modelo desta conversa.
     pub(super) fn model_title(&self) -> Line<'static> {
+        if self.team {
+            return extensions::model_title("Teams", "Diretor");
+        }
         // O provedor é trocado na Config (Provedor).
         let router = match (&self.adapter, self.viewer_provider) {
             (Some(adapter), _) => adapter.name(),

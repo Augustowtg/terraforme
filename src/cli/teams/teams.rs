@@ -6,9 +6,12 @@
 //! ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os
 //! bots que ele não chama ficam parados. A resposta de cada bot volta ao
 //! Geral e ao Diretor, que decide o próximo passo, sem limite de rodadas.
-//! Com `#Nome` na mensagem, ela vai só a esse bot. O
-//! provedor, o modelo e se o bot está ativo ficam na seção Teams da aba
-//! Configurações.
+//! Com `#Nome` na mensagem, ela vai só a esse bot. O provedor, a conta, o
+//! modelo, se o bot está ativo e quantas instâncias dele podem trabalhar ao
+//! mesmo tempo ficam na página do Agente, na aba Configurações. Lá também se
+//! escolhe o time no chat principal: a mensagem dele vem para o Diretor
+//! ([`TeamsView::ask`]) e o que entra no Geral volta a ele
+//! ([`TeamsView::take_posts`]).
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
@@ -393,8 +396,9 @@ fn task_summary(prompt: &str) -> String {
 }
 
 /// As tarefas que o Diretor passou: linhas `@Nome: tarefa` da resposta, uma
-/// por bot (várias linhas do mesmo bot se juntam). Ele não chama a si mesmo.
-fn assignments(reply: &str) -> Vec<(usize, String)> {
+/// por bot: várias linhas do mesmo bot se juntam, menos nos bots de
+/// `parallel`, que fazem cada uma numa instância. Ele não chama a si mesmo.
+fn assignments(reply: &str, parallel: impl Fn(usize) -> bool) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     for line in reply.lines() {
         let Some((name, task)) = line
@@ -411,7 +415,7 @@ fn assignments(reply: &str) -> Vec<(usize, String)> {
         else {
             continue;
         };
-        match out.iter_mut().find(|(j, _)| *j == i) {
+        match out.iter_mut().find(|(j, _)| *j == i && !parallel(i)) {
             Some((_, text)) => *text = format!("{text}\n{}", task.trim()),
             None => out.push((i, task.trim().to_string())),
         }
@@ -444,8 +448,15 @@ fn mentions(message: &str) -> (Vec<usize>, String) {
     (targets, words.join(" "))
 }
 
-/// Um bot e se a resposta em andamento é para o Geral.
+/// Um bot (ou uma cópia dele) e se a resposta em andamento é para o Geral.
 struct Member {
+    /// A posição em [`BOTS`].
+    bot: usize,
+    /// A instância do bot: 1 é a original, que tem a fila e as contagens; as
+    /// outras só existem com mais de uma tarefa ao mesmo tempo.
+    copy: usize,
+    /// Quantas instâncias do bot podem trabalhar ao mesmo tempo.
+    limit: usize,
     chat: Chat,
     in_geral: bool,
     /// A resposta em andamento é de uma tarefa do Diretor (e volta a ele).
@@ -464,13 +475,71 @@ struct Member {
     task: String,
 }
 
+impl Member {
+    fn new(bot: usize, copy: usize, settings: &AgentSettings, chat: Chat) -> Self {
+        Self {
+            bot,
+            copy,
+            limit: limit_of(bot, settings),
+            chat,
+            in_geral: false,
+            from_director: false,
+            disabled: settings.team_bot_off(BOTS[bot].id),
+            queue: VecDeque::new(),
+            asking: None,
+            tasks: 0,
+            task: String::new(),
+        }
+    }
+
+    /// A instância `copy` do bot `bot`, ligada ao provedor dele.
+    fn connect(
+        bot: usize,
+        copy: usize,
+        settings: &AgentSettings,
+        extensions: &Contribution,
+    ) -> Self {
+        let info = &BOTS[bot];
+        let mut chat = Chat::connect(&settings.for_team_bot(info.id));
+        chat.set_role_prompt(&format!("{TEAM}\n\n{}", info.prompt));
+        chat.set_extensions(scoped_copy(extensions, info, copy));
+        // O `terra send` de dentro do bot manda com o id dele.
+        chat.set_agent_name(info.id);
+        Self::new(bot, copy, settings, chat)
+    }
+}
+
+/// Quantas instâncias do bot podem trabalhar ao mesmo tempo; o Diretor, que
+/// coordena os outros, é sempre um.
+fn limit_of(bot: usize, settings: &AgentSettings) -> usize {
+    match bot {
+        DIRETOR => 1,
+        _ => settings.team_bot(BOTS[bot].id).simultaneous.max(1).into(),
+    }
+}
+
+/// As extensões da instância `copy` do bot: cada cópia tem o workstream dela.
+fn scoped_copy(extensions: &Contribution, bot: &Bot, copy: usize) -> Contribution {
+    let mut scoped = scoped(extensions, bot);
+    if copy > 1 {
+        scoped.scope = Some(format!("{}-{copy}", bot.id));
+    }
+    scoped
+}
+
 #[derive(Default)]
 pub struct TeamsView {
     /// A contagem da resposta automática, acima dos tokens.
     auto_note: Option<String>,
     geral: Chat,
-    /// Os bots, na ordem de [`BOTS`]; vazio até a aba abrir.
+    /// Os bots, na ordem de [`BOTS`], e depois deles as cópias; vazio até a
+    /// aba abrir.
     members: Vec<Member>,
+    /// As configurações e as extensões em uso, para criar as cópias.
+    settings: AgentSettings,
+    extensions: Contribution,
+    /// O que entrou no Geral e o chat principal ainda não mostrou.
+    posts: Vec<Entry>,
     /// O chat na tela: 0 é o Geral, os outros são os de [`BOTS`].
     selected: usize,
     /// As respostas dos bots que o Diretor ainda não leu (o bot e o texto).
@@ -501,27 +570,74 @@ impl TeamsView {
         // O Geral não fala com o agente; o provedor é só para o painel.
         self.geral = Chat::connect(settings);
         self.geral.set_relay();
-        self.members = BOTS
-            .iter()
-            .map(|bot| {
-                let mut chat = Chat::connect(&settings.for_team_bot(bot.id));
-                chat.set_role_prompt(&format!("{TEAM}\n\n{}", bot.prompt));
-                chat.set_extensions(scoped(extensions, bot));
-                // O `terra send` de dentro do bot manda com o id dele.
-                chat.set_agent_name(bot.id);
-                Member {
-                    chat,
-                    in_geral: false,
-                    from_director: false,
-                    disabled: settings.team_bot_off(bot.id),
-                    queue: VecDeque::new(),
-                    asking: None,
-                    tasks: 0,
-                    task: String::new(),
-                }
-            })
+        self.settings = settings.clone();
+        self.extensions = extensions.clone();
+        self.members = (0..BOTS.len())
+            .map(|bot| Member::connect(bot, 1, settings, extensions))
             .collect();
         self.load_queue();
+    }
+
+    /// Uma mensagem do chat principal para o time.
+    pub fn ask(&mut self, message: &str) {
+        self.geral.post(Entry::User(message.to_string()));
+        self.dispatch(message);
+    }
+
+    /// O que entrou no Geral desde a última chamada, menos o que veio do chat
+    /// principal.
+    pub fn take_posts(&mut self) -> Vec<Entry> {
+        std::mem::take(&mut self.posts)
+    }
+
+    /// O chat principal foi limpo: a conversa de quem está parado recomeça.
+    pub fn end_sessions(&mut self) {
+        for member in self.members.iter_mut().filter(|m| !m.chat.is_running()) {
+            member.chat.end_session();
+        }
+    }
+
+    /// Põe `entry` no Geral.
+    fn post(&mut self, entry: Entry) {
+        self.posts.push(entry.clone());
+        self.geral.post(entry);
+    }
+
+    /// O nome do bot `i` de `members`; as cópias têm o número delas.
+    fn name(&self, i: usize) -> String {
+        let member = &self.members[i];
+        match member.copy {
+            1 => BOTS[member.bot].name.to_string(),
+            n => format!("{} {n}", BOTS[member.bot].name),
+        }
+    }
+
+    /// As posições em `members` na ordem da lista: cada bot e as cópias dele.
+    fn order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.members.len()).collect();
+        order.sort_by_key(|&i| (self.members[i].bot, self.members[i].copy));
+        order
+    }
+
+    /// Uma instância parada do bot `bot`, criada se ainda cabe uma; `None` com
+    /// todas as simultâneas trabalhando.
+    fn free(&mut self, bot: usize) -> Option<usize> {
+        let of_bot = || self.members.iter().filter(|m| m.bot == bot);
+        if of_bot().filter(|m| m.chat.is_running()).count() >= self.members[bot].limit {
+            return None;
+        }
+        let copies = of_bot().count();
+        let idle = |m: &Member| m.bot == bot && !m.chat.is_running();
+        if let Some(i) = self.members.iter().position(idle) {
+            return Some(i);
+        }
+        self.members.push(Member::connect(
+            bot,
+            copies + 1,
+            &self.settings,
+            &self.extensions,
+        ));
+        Some(self.members.len() - 1)
     }
 
     pub fn set_history_file(&mut self, file: PathBuf) {
@@ -537,7 +653,7 @@ impl TeamsView {
                 Ok(store) => self.store = Some(store),
                 Err(err) => {
                     self.file = None;
-                    self.geral.post(Entry::Error(format!(
+                    self.post(Entry::Error(format!(
                         "A fila dos bots não será salva: {err:#}"
                     )));
                     return None;
@@ -553,7 +669,7 @@ impl TeamsView {
         match op(store) {
             Ok(value) => Some(value),
             Err(err) => {
-                self.geral.post(Entry::Error(format!(
+                self.post(Entry::Error(format!(
                     "A fila dos bots não foi salva: {err:#}"
                 )));
                 None
@@ -590,13 +706,16 @@ impl TeamsView {
         }
     }
 
-    /// Com o bot `i` livre, roda o próximo prompt da fila dele.
-    fn start_next(&mut self, i: usize) {
-        let member = &mut self.members[i];
-        if member.chat.is_running() || member.disabled {
+    /// Com uma instância do bot `bot` livre, roda nela o próximo prompt da
+    /// fila dele.
+    fn start_next(&mut self, bot: usize) {
+        if self.members[bot].disabled || self.members[bot].queue.is_empty() {
             return;
         }
-        let Some((id, prompt, from_director)) = member.queue.pop_front() else {
+        let Some(i) = self.free(bot) else {
+            return;
+        };
+        let Some((id, prompt, from_director)) = self.members[bot].queue.pop_front() else {
             return;
         };
         if id != 0 {
@@ -618,9 +737,9 @@ impl TeamsView {
         member.in_geral = member.chat.is_running();
         member.from_director = from_director && member.in_geral;
         if !member.in_geral {
-            self.geral.post(Entry::Error(format!(
-                "{} não recebeu: veja o chat dele.",
-                BOTS[i].name
+            let name = self.name(i);
+            self.post(Entry::Error(format!(
+                "{name} não recebeu: veja o chat dele."
             )));
             // Sem isso, o Diretor espera para sempre uma resposta que não vem.
             if from_director {
@@ -632,8 +751,11 @@ impl TeamsView {
 
     /// As configurações mudaram: cada bot pega o provedor e o modelo dele.
     pub fn apply_settings(&mut self, settings: &AgentSettings, previous: &AgentSettings) {
-        for (bot, member) in BOTS.iter().zip(&mut self.members) {
+        self.settings = settings.clone();
+        for member in &mut self.members {
+            let bot = &BOTS[member.bot];
             member.disabled = settings.team_bot_off(bot.id);
+            member.limit = limit_of(member.bot, settings);
             member.chat.apply_settings(
                 &settings.for_team_bot(bot.id),
                 Some(&previous.for_team_bot(bot.id)),
@@ -646,8 +768,10 @@ impl TeamsView {
     }
 
     pub fn set_extensions(&mut self, extensions: &Contribution) {
-        for (bot, member) in BOTS.iter().zip(&mut self.members) {
-            member.chat.set_extensions(scoped(extensions, bot));
+        self.extensions = extensions.clone();
+        for member in &mut self.members {
+            let scoped = scoped_copy(extensions, &BOTS[member.bot], member.copy);
+            member.chat.set_extensions(scoped);
         }
     }
 
@@ -668,9 +792,15 @@ impl TeamsView {
     /// Os bots para o status do hub (o app remoto): o que cada um faz e os
     /// subagentes nativos dele.
     pub fn hub_bots(&self) -> Vec<serde_json::Value> {
-        BOTS.iter()
-            .zip(&self.members)
-            .map(|(bot, m)| {
+        self.order()
+            .into_iter()
+            .map(|i| {
+                let m = &self.members[i];
+                let bot = &BOTS[m.bot];
+                let id = match m.copy {
+                    1 => bot.id.to_string(),
+                    n => format!("{}-{n}", bot.id),
+                };
                 let subagents: Vec<_> = m
                     .chat
                     .subagents()
@@ -680,8 +810,8 @@ impl TeamsView {
                     })
                     .collect();
                 serde_json::json!({
-                    "id": bot.id,
-                    "name": bot.name,
+                    "id": id,
+                    "name": self.name(i),
                     "role": bot.role(),
                     "running": m.chat.is_running(),
                     "conversation": m.chat.conversation(),
@@ -766,19 +896,11 @@ impl TeamsView {
         self.tick_viewers();
         self.geral.tick();
         if let Some(message) = self.geral.take_relayed() {
-            self.inbox.clear();
-            for member in &mut self.members {
-                member.tasks = 0;
-            }
-            let (targets, text) = mentions(&message);
-            if targets.is_empty() {
-                self.send(DIRETOR, &format!("[Chat geral] Usuário: {message}"), false);
-            }
-            for i in targets {
-                self.send(i, &format!("[Chat geral] Usuário: {text}"), false);
-            }
+            self.posts.push(Entry::User(message.clone()));
+            self.dispatch(&message);
         }
         let mut finished = false;
+        let mut asked = Vec::new();
         let mut replies = Vec::new();
         let mut cancelled = Vec::new();
         for (i, member) in self.members.iter_mut().enumerate() {
@@ -788,11 +910,7 @@ impl TeamsView {
             }
             let asking = member.chat.pending_request();
             if let Some(request) = asking.as_ref().filter(|_| asking != member.asking) {
-                // O pedido só aparece no chat do bot; sem o aviso, a rodada para sem ninguém ver.
-                self.geral.post(Entry::Info(format!(
-                    "{} espera você: {request} (abra o chat dele com Alt+↓).",
-                    BOTS[i].name
-                )));
+                asked.push((i, request.clone()));
             }
             member.asking = asking;
             let done = member.chat.take_turn_finished();
@@ -807,15 +925,26 @@ impl TeamsView {
                 replies.push((i, reply, std::mem::take(&mut member.from_director)));
             }
         }
+        for (i, request) in asked {
+            // O pedido só aparece no chat do bot; sem o aviso, a rodada para sem ninguém ver.
+            let name = self.name(i);
+            self.post(Entry::Info(format!(
+                "{name} espera você: {request} (abra o chat dele na aba Teams, com Alt+↓)."
+            )));
+        }
         for (i, reply, from_director) in replies {
-            self.geral
-                .post(Entry::Assistant(format!("**{}**\n\n{reply}", BOTS[i].name)));
+            self.post(Entry::Bot {
+                name: self.name(i),
+                text: reply.clone(),
+            });
             if i == DIRETOR {
-                for (bot, task) in assignments(&reply) {
+                let tasks = assignments(&reply, |bot| self.members[bot].limit > 1);
+                for (bot, task) in tasks {
                     // Sem volta ao Diretor: ele chamaria de novo, num laço.
-                    if self.members[bot].tasks >= MAX_TASKS {
-                        self.geral.post(Entry::Info(format!(
-                            "{} já fez {MAX_TASKS} tarefas neste pedido: a nova não rodou. \
+                    let max = MAX_TASKS * self.members[bot].limit as u32;
+                    if self.members[bot].tasks >= max {
+                        self.post(Entry::Info(format!(
+                            "{} já fez {max} tarefas neste pedido: a nova não rodou. \
                              Mande uma mensagem no Geral para seguir.",
                             BOTS[bot].name
                         )));
@@ -829,16 +958,17 @@ impl TeamsView {
             }
         }
         for i in cancelled {
-            self.clear_queue(i);
+            self.clear_queue(self.members[i].bot);
         }
-        for i in 0..self.members.len() {
-            self.start_next(i);
+        // Só os originais têm fila.
+        for bot in 0..BOTS.len().min(self.members.len()) {
+            self.start_next(bot);
         }
         // O Diretor lê as respostas dos bots quando termina o que está fazendo.
         if !self.inbox.is_empty() && !self.members[DIRETOR].chat.is_running() {
             let text: String = std::mem::take(&mut self.inbox)
                 .iter()
-                .map(|(i, text)| format!("[{}]: {text}\n\n", BOTS[*i].name))
+                .map(|(i, text)| format!("[{}]: {text}\n\n", self.name(*i)))
                 .collect();
             self.send(
                 DIRETOR,
@@ -849,9 +979,26 @@ impl TeamsView {
         finished
     }
 
-    /// Manda `prompt` ao bot `i`; a resposta dele volta ao Geral (e ao
-    /// Diretor, se `from_director`). O Diretor também recebe a lista dos
-    /// bots desativados.
+    /// Uma mensagem do usuário ao time: vai aos bots citados com `#` ou, sem
+    /// citação, ao Diretor.
+    fn dispatch(&mut self, message: &str) {
+        self.inbox.clear();
+        for member in &mut self.members {
+            member.tasks = 0;
+        }
+        let (targets, text) = mentions(message);
+        if targets.is_empty() {
+            self.send(DIRETOR, &format!("[Chat geral] Usuário: {message}"), false);
+        }
+        for i in targets {
+            self.send(i, &format!("[Chat geral] Usuário: {text}"), false);
+        }
+    }
+
+    /// Manda `prompt` ao bot `i` (numa instância livre ou, sem uma, na fila);
+    /// a resposta dele volta ao Geral (e ao Diretor, se `from_director`). O
+    /// Diretor também recebe a lista dos bots desativados e a dos que fazem
+    /// mais de uma tarefa ao mesmo tempo.
     fn send(&mut self, i: usize, prompt: &str, from_director: bool) {
         let off: Vec<&str> = BOTS
             .iter()
@@ -859,11 +1006,9 @@ impl TeamsView {
             .filter(|(_, m)| m.disabled)
             .map(|(b, _)| b.name)
             .collect();
-        let member = &mut self.members[i];
         let name = BOTS[i].name;
-        if member.disabled {
-            self.geral
-                .post(Entry::Info(format!("{name} está desativado.")));
+        if self.members[i].disabled {
+            self.post(Entry::Info(format!("{name} está desativado.")));
             // A tarefa volta ao Diretor, que repassa a outro bot ou pede ao usuário.
             if from_director {
                 self.inbox
@@ -871,33 +1016,48 @@ impl TeamsView {
             }
             return;
         }
-        let prompt = if i == DIRETOR && !off.is_empty() {
-            format!(
-                "{prompt}\n\n(Bots desativados, não os chame: {}.)",
-                off.join(", ")
-            )
+        let parallel: Vec<String> = self.members[..BOTS.len()]
+            .iter()
+            .filter(|m| m.limit > 1 && !m.disabled)
+            .map(|m| format!("{} até {}", BOTS[m.bot].name, m.limit))
+            .collect();
+        let mut prompt = prompt.to_string();
+        if i == DIRETOR && !off.is_empty() {
+            let off = off.join(", ");
+            prompt.push_str(&format!("\n\n(Bots desativados, não os chame: {off}.)"));
+        }
+        if i == DIRETOR && !parallel.is_empty() {
+            let parallel = parallel.join(", ");
+            prompt.push_str(&format!(
+                "\n\n(Bots que fazem tarefas ao mesmo tempo: {parallel}. Cada linha `@Nome: tarefa` \
+                 deles roda separada, numa conversa própria: só divida o que é independente e não \
+                 mexe nos mesmos arquivos. O limite de 3 tarefas vale para cada instância.)"
+            ));
+        }
+        let free = if self.members[i].queue.is_empty() {
+            self.free(i)
         } else {
-            prompt.to_string()
+            None
         };
-        if member.chat.is_running() || !member.queue.is_empty() {
+        let Some(free) = free else {
             self.enqueue(i, prompt, from_director);
             let n = self.members[i].queue.len();
-            self.geral.post(Entry::Info(format!(
+            self.post(Entry::Info(format!(
                 "{name} está ocupado: a mensagem entrou na fila ({n})."
             )));
             return;
-        }
-        self.run(i, &prompt, from_director);
+        };
+        self.run(free, &prompt, from_director);
     }
 
     /// Para todos os bots que estão respondendo.
-    fn stop_all(&mut self) {
+    pub fn stop_all(&mut self) {
         self.inbox.clear();
         for member in &mut self.members {
             member.chat.stop();
         }
-        for i in 0..self.members.len() {
-            self.clear_queue(i);
+        for bot in 0..BOTS.len().min(self.members.len()) {
+            self.clear_queue(bot);
         }
     }
 
@@ -909,6 +1069,10 @@ impl TeamsView {
     /// `Alt+↑/↓` trocam de chat e `Alt+S` para todos; o resto vai para o
     /// chat na tela. Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
+        if is_stop_all(&key) {
+            self.stop_all();
+            return true;
+        }
         if key.modifiers.contains(KeyModifiers::ALT) {
             match key.code {
                 KeyCode::Up => {
@@ -917,10 +1081,6 @@ impl TeamsView {
                 }
                 KeyCode::Down => {
                     self.step(true);
-                    return true;
-                }
-                KeyCode::Char('s' | 'S') => {
-                    self.stop_all();
                     return true;
                 }
                 _ => {}
@@ -940,7 +1100,7 @@ impl TeamsView {
     /// execuções dele), pulando os bots desativados.
     fn step(&mut self, down: bool) {
         let mut rows: Vec<(usize, Option<&String>)> = Vec::new();
-        for i in (0..=self.members.len()).filter(|i| !self.is_off(*i)) {
+        for i in self.listed() {
             rows.push((i, None));
             if let Some(bot) = i.checked_sub(1) {
                 rows.extend(self.runs_of(bot).map(|r| (i, Some(&r.id))));
@@ -965,7 +1125,7 @@ impl TeamsView {
     /// execuções dele.
     fn row_at(&self, line: usize) -> Option<(usize, Option<String>)> {
         let mut rows = Vec::new();
-        for i in (0..=self.members.len()).filter(|i| !self.is_off(*i)) {
+        for i in self.listed() {
             rows.push((i, None));
             if let Some(member) = i.checked_sub(1).and_then(|b| self.members.get(b)) {
                 rows.extend(std::iter::repeat_n(
@@ -997,9 +1157,21 @@ impl TeamsView {
         self.current_mut().handle_mouse(mouse);
     }
 
-    /// As execuções do `terra send` mandadas pelo bot `bot`.
-    fn runs_of(&self, bot: usize) -> impl Iterator<Item = &Run> {
-        self.runs.iter().filter(move |r| r.from == BOTS[bot].id)
+    /// As execuções do `terra send` mandadas pelo bot `i` de `members`. As
+    /// das cópias aparecem no original: elas mandam com o mesmo nome.
+    fn runs_of(&self, i: usize) -> impl Iterator<Item = &Run> {
+        let id = BOTS.get(i).map(|b| b.id);
+        self.runs
+            .iter()
+            .filter(move |r| Some(r.from.as_str()) == id)
+    }
+
+    /// Os chats da lista, como em `selected`: o Geral e os bots ativos.
+    fn listed(&self) -> Vec<usize> {
+        std::iter::once(0)
+            .chain(self.order().into_iter().map(|i| i + 1))
+            .filter(|i| !self.is_off(*i))
+            .collect()
     }
 
     fn is_off(&self, i: usize) -> bool {
@@ -1071,41 +1243,75 @@ impl TeamsView {
     /// O painel do Geral: de cada bot trabalhando, o que faz agora e a
     /// tarefa; vazio com todos parados.
     fn activity_lines(&self) -> Vec<Line<'static>> {
-        BOTS.iter()
-            .zip(&self.members)
-            .filter(|(_, m)| m.chat.is_running())
-            .flat_map(|(bot, m)| {
-                let (doing, color) = match m.chat.pending_request() {
-                    Some(request) => (format!("espera você: {request}"), Variant::Warning),
-                    None => (m.chat.doing().unwrap_or_default(), Variant::Success),
-                };
-                let queued = match m.queue.len() {
-                    0 => String::new(),
-                    n => format!(" · fila {n}"),
-                };
-                [
-                    Line::from(vec![
-                        Span::styled(
-                            format!(" {} ", m.chat.activity_symbol()),
-                            theme::variant(color),
-                        ),
-                        Span::styled(bot.name, theme::section_title()),
-                        Span::styled(format!(" · {doing}"), theme::text()),
-                    ]),
-                    Line::styled(format!("   {}{queued}", m.task), theme::muted()),
-                ]
-            })
+        self.working()
+            .into_iter()
+            .flat_map(|i| self.activity_of(i))
             .collect()
+    }
+
+    /// Os bots trabalhando, na ordem da lista.
+    fn working(&self) -> Vec<usize> {
+        let mut order = self.order();
+        order.retain(|&i| self.members[i].chat.is_running());
+        order
+    }
+
+    /// O painel ao lado do chat principal: os bots chamados e trabalhando,
+    /// com os subagentes de cada um.
+    pub fn draw_working(&self, frame: &mut Frame, area: Rect) {
+        let mut lines: Vec<Line> = self
+            .working()
+            .into_iter()
+            .flat_map(|i| {
+                let mut lines = self.activity_of(i).to_vec();
+                lines.extend(self.subagent_lines(Some(i)));
+                lines
+            })
+            .collect();
+        if lines.is_empty() {
+            lines.push(Line::styled("Nenhum trabalhando.", theme::muted()));
+        }
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(theme::border())
+            .title(" Agentes ")
+            .title_bottom(Line::styled(" Alt+S parar todos ", theme::muted()));
+        frame.render_widget(Paragraph::new(lines).block(block), area);
+    }
+
+    /// O que o bot `i` faz agora e, embaixo, a tarefa e a fila.
+    fn activity_of(&self, i: usize) -> [Line<'static>; 2] {
+        let m = &self.members[i];
+        let (doing, color) = match m.chat.pending_request() {
+            Some(request) => (format!("espera você: {request}"), Variant::Warning),
+            None => (m.chat.doing().unwrap_or_default(), Variant::Success),
+        };
+        let queued = match m.queue.len() {
+            0 => String::new(),
+            n => format!(" · fila {n}"),
+        };
+        [
+            Line::from(vec![
+                Span::styled(
+                    format!(" {} ", m.chat.activity_symbol()),
+                    theme::variant(color),
+                ),
+                Span::styled(self.name(i), theme::section_title()),
+                Span::styled(format!(" · {doing}"), theme::text()),
+            ]),
+            Line::styled(format!("   {}{queued}", m.task), theme::muted()),
+        ]
     }
 
     /// O Geral e os bots, com uma bolinha: verde respondendo, amarela
     /// esperando uma permissão.
     fn sidebar(&self) -> Vec<Line<'static>> {
-        let names = std::iter::once(GERAL).chain(BOTS.iter().map(|b| b.name));
-        names
-            .enumerate()
-            .filter(|(i, _)| !self.is_off(*i))
-            .flat_map(|(i, name)| {
+        self.listed()
+            .into_iter()
+            .flat_map(|i| {
+                let name = i
+                    .checked_sub(1)
+                    .map_or_else(|| GERAL.to_string(), |i| self.name(i));
                 let member = i.checked_sub(1).and_then(|i| self.members.get(i));
                 let chat = member.map(|m| &m.chat);
                 let queued = member.map_or(0, |m| m.queue.len());
@@ -1128,7 +1334,7 @@ impl TeamsView {
                 let mut line = vec![
                     Span::styled(format!("{marker} "), style),
                     Span::styled(format!("{} ", symbol), dot),
-                    Span::styled(name.to_string(), style),
+                    Span::styled(name, style),
                 ];
                 if queued > 0 {
                     line.push(Span::styled(format!(" fila {queued}"), theme::muted()));
@@ -1140,7 +1346,7 @@ impl TeamsView {
             .collect()
     }
 
-    /// Os subagentes do bot `bot` (índice em [`BOTS`]), indentados embaixo
+    /// Os subagentes do bot `bot` (índice em `members`), indentados embaixo
     /// dele com o status: os nativos do turno e as execuções do `terra send`.
     fn subagent_lines(&self, bot: Option<usize>) -> Vec<Line<'static>> {
         let Some(bot) = bot else { return Vec::new() };
@@ -1199,7 +1405,7 @@ impl TeamsView {
             .map_or_else(|| "Padrão".to_string(), |m| chat.model_label_of(&m));
         Line::from(vec![
             Span::styled(
-                format!(" {}", BOTS[self.selected - 1].name),
+                format!(" {}", self.name(self.selected - 1)),
                 theme::section_title(),
             ),
             Span::styled(format!(" · {provider} · {model}"), theme::muted()),
@@ -1218,6 +1424,11 @@ pub(crate) fn runs_today(home: &std::path::Path) -> Vec<Run> {
                 || run::local_date(r.created) == Some(today)
         })
         .collect()
+}
+
+/// O `Alt+S`, que para todos os bots.
+pub(crate) fn is_stop_all(key: &KeyEvent) -> bool {
+    key.modifiers.contains(KeyModifiers::ALT) && matches!(key.code, KeyCode::Char('s' | 'S'))
 }
 
 fn status_label(state: RunState) -> &'static str {
@@ -1263,16 +1474,8 @@ mod tests {
                     done(10),
                 ];
                 let (chat, sent) = fake_chat(true, events);
-                let member = Member {
-                    chat,
-                    in_geral: false,
-                    from_director: false,
-                    disabled: false,
-                    queue: VecDeque::new(),
-                    asking: None,
-                    tasks: 0,
-                    task: String::new(),
-                };
+                let mut member = Member::new(i, 1, &AgentSettings::default(), chat);
+                member.disabled = false;
                 (member, sent)
             })
             .unzip();
@@ -1724,6 +1927,43 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!((view.selected, view.run.as_deref()), (2, Some("r1")));
+    }
+
+    #[test]
+    fn simultaneos_limita_quantas_instancias_do_bot_trabalham() {
+        let (mut view, sent) = team("@QA: um\n@QA: dois\n@QA: três");
+        let qa = 5;
+        view.members[qa].limit = 2;
+        let (chat, copy_sent) = fake_chat(true, vec![done(10)]);
+        let copy = Member::new(qa, 2, &AgentSettings::default(), chat);
+        view.members.push(copy);
+
+        view.ask("teste");
+        view.tick();
+        // O original e a cópia trabalham; a terceira tarefa espera na fila.
+        assert_eq!(sent[qa].borrow()[0].0, "[Diretor] um");
+        assert_eq!(copy_sent.borrow()[0].0, "[Diretor] dois");
+        assert_eq!(view.members[qa].queue.len(), 1);
+        assert_eq!(view.members.len(), BOTS.len() + 1);
+        let names: Vec<String> = view.activity_lines().iter().map(Line::to_string).collect();
+        assert!(names[0].contains("QA ·") && names[2].contains("QA 2 ·"));
+    }
+
+    #[test]
+    fn a_resposta_de_cada_bot_volta_ao_chat_principal_na_caixa_dele() {
+        let (mut view, _) = team("@Analista: veja");
+        view.ask("oi");
+        view.tick();
+        view.tick();
+        let names: Vec<String> = view
+            .take_posts()
+            .into_iter()
+            .filter_map(|e| match e {
+                Entry::Bot { name, .. } => Some(name),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, ["Diretor", "Analista"]);
     }
 
     #[test]

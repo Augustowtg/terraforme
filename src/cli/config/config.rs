@@ -1,24 +1,24 @@
 //! Aba Config: as configurações do terra, em seções (como as seções Recentes
-//! e Salvos do navegador de workspaces). Há a seção Agente e, dentro dela,
-//! separadas por uma linha, a do Contexto e a do Consumo; embaixo, separada
-//! do Agente, a seção Sub agentes (o provedor e o modelo deles, com os modelos
-//! do provedor escolhido na hora), a seção Teams (o provedor e o modelo de
-//! cada bot da aba Teams, com `←`/`→` no Bot trocando de bot) e a seção
-//! Skills (as skills instaladas no agente); à direita
+//! e Salvos do navegador de workspaces). Há a seção Geral, com as linhas que
+//! abrem as páginas do Provedor e do Agente, e, separadas por uma linha, a do
+//! Contexto, a do Consumo, a dos Sub agentes (o provedor e o modelo deles, com
+//! os modelos do provedor escolhido na hora) e a seção Skills (as skills instaladas no agente); à direita
 //! (embaixo, em telas estreitas), a seção Extensões.
 //!
 //! `↑`/`↓` escolhem a configuração e `←`/`→` ou `Enter` trocam o valor (nas
 //! skills, passam de uma para outra, com os detalhes embaixo; nos Sub
 //! agentes, o `Enter` abre o menu do `/model`; no Provedor, o `Enter` ou um
 //! clique abrem a página de provedor, em [`providers`], com as contas, o
-//! modo, o modelo e a interface); a tela principal salva e aplica a
-//! mudança. `Shift+Tab` alterna entre o Agente e as Extensões. Nas
+//! modo, o modelo e a interface; no Agente, a do agente, em [`agents`], com o
+//! chat e os bots do Teams); a tela principal salva e aplica a
+//! mudança. `Shift+Tab` alterna entre o Geral e as Extensões. Nas
 //! Extensões, a lista é paginada (como a dos modelos do `/model`, mas com
 //! páginas): `↑`/`↓` escolhem, `←`/`→` trocam de página, `Espaço` (ou
 //! `Enter`) liga ou desliga a extensão e o `c` instala e configura as
 //! marcadas que faltam. Embaixo delas, a versão do terra.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
@@ -34,22 +34,24 @@ use crate::engine::agent::adapters::ProviderOption;
 use crate::engine::agent::{Catalog, ModelInfo, ModelOption};
 use crate::extension::Status;
 use crate::settings::{
-    AgentSettings, ContextSettings, ExtensionMode, ExtensionSettings, Interface, StartMode, TeamBot,
+    AgentSettings, ContextSettings, ExtensionMode, ExtensionSettings, Interface, StartMode,
 };
 use crate::theme::{self, Variant};
 
+mod agents;
 mod providers;
+pub use agents::AgentPage;
 pub use providers::{Checked, ProviderAccounts, ProviderPage};
 
 const HELP: &str =
     "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab extensões · Tab trocar aba · Esc ir para Sair";
 const HELP_MODEL: &str = "↑/↓ escolher · Enter selecionar · Esc fechar";
-const HELP_EXTENSIONS: &str = "↑/↓ escolher · Espaço ativar/usar sempre/desativar · c configurar as marcadas · ←/→ página · Shift+Tab agente · Tab trocar aba · Esc ir para Sair";
+const HELP_EXTENSIONS: &str = "↑/↓ escolher · Espaço ativar/usar sempre/desativar · c configurar as marcadas · ←/→ página · Shift+Tab geral · Tab trocar aba · Esc ir para Sair";
 /// Largura da coluna dos nomes das configurações.
 const LABEL_WIDTH: usize = 18;
 /// Extensões em cada página.
 const PAGE: usize = 5;
-/// Largura mínima da seção Extensões ao lado do Agente; com menos, ela fica
+/// Largura mínima da seção Extensões ao lado do Geral; com menos, ela fica
 /// embaixo.
 const EXTENSIONS_MIN_WIDTH: u16 = 40;
 /// Largura máxima da descrição de uma skill.
@@ -70,18 +72,18 @@ enum Field {
     TotalUsageDisplay,
     SubagentProvider,
     SubagentModel,
-    /// O bot da aba Teams cujo provedor e modelo aparecem embaixo.
-    TeamBot,
-    TeamActive,
-    TeamProvider,
-    TeamModel,
+    /// A linha que abre a página do Agente.
+    Agents,
+    /// Com quem o chat principal fala: o agente ou o time da aba Teams.
+    TeamChat,
     /// Em quantos minutos o Analista responde uma pergunta parada.
     AutoAnswer,
     Skills,
 }
 
-const FIELDS: [Field; 15] = [
+const FIELDS: [Field; 11] = [
     Field::Provider,
+    Field::Agents,
     Field::ContextDisplay,
     Field::AutoCompact,
     Field::Limit,
@@ -90,23 +92,16 @@ const FIELDS: [Field; 15] = [
     Field::TotalUsageDisplay,
     Field::SubagentProvider,
     Field::SubagentModel,
-    Field::TeamBot,
-    Field::TeamActive,
-    Field::TeamProvider,
-    Field::TeamModel,
-    Field::AutoAnswer,
     Field::Skills,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
-const CONTEXT_START: usize = 1;
+const CONTEXT_START: usize = 2;
 /// Onde começa a seção Consumo em [`FIELDS`].
-const USAGE_START: usize = 5;
+const USAGE_START: usize = 6;
 /// Onde começa a seção Sub agentes em [`FIELDS`].
-const SUBAGENTS_START: usize = 7;
-/// Onde começa a seção Teams em [`FIELDS`].
-const TEAMS_START: usize = 9;
+const SUBAGENTS_START: usize = 8;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 14;
+const SKILLS_START: usize = 10;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), modelos (e o catálogo, para o menu do `/model`), e
@@ -126,19 +121,23 @@ pub struct Choices {
     /// Os modelos deles ainda estão carregando, ou não deu para lê-los.
     pub subagent_loading: bool,
     pub subagent_failed: bool,
-    /// O bot da seção Teams em foco (em [`teams::BOTS`]) e os modelos do
-    /// provedor dele.
-    pub team_bot: usize,
-    pub team_models: Vec<ModelOption>,
-    /// Os modelos do bot ainda estão carregando, ou não deu para lê-los.
-    pub team_loading: bool,
-    pub team_failed: bool,
+    /// Os modelos de cada provedor que o chat ou um bot do Teams usa.
+    pub team_models: HashMap<String, TeamModels>,
     pub catalog: Option<Catalog>,
     pub context_window: u64,
     pub extensions: Vec<ExtensionOption>,
     pub skills: Vec<SkillInfo>,
     /// A versão nova do terra, quando há uma release mais nova que a atual.
     pub update: Option<String>,
+}
+
+/// Os modelos de um provedor para os bots do Teams.
+#[derive(Debug, Default, Clone)]
+pub struct TeamModels {
+    pub options: Vec<ModelOption>,
+    /// Ainda estão carregando, ou não deu para lê-los.
+    pub loading: bool,
+    pub failed: bool,
 }
 
 /// Uma skill instalada no agente: de onde vem (ex.: `Claude · plugin`) e o
@@ -171,6 +170,8 @@ pub enum Outcome {
     ExtensionsChanged,
     /// Pediu a página de provedor: a tela principal a abre, com as contas.
     OpenProviders,
+    /// Pediu a página do Agente.
+    OpenAgents,
     /// Pediu para usar a conta e, com `login`, entrar nela.
     UseAccount {
         provider: String,
@@ -191,7 +192,7 @@ pub enum Outcome {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum Section {
     #[default]
-    Agent,
+    General,
     Extensions,
 }
 
@@ -204,16 +205,16 @@ pub struct ConfigView {
     extension: usize,
     /// A skill em foco.
     skill: usize,
-    /// O bot da seção Teams em foco (em [`teams::BOTS`]).
-    team_bot: usize,
     /// O menu do `/model` dos sub agentes, quando aberto.
     model_menu: Option<ModelMenu>,
     /// Como terminou o último pedido de configurar as extensões.
     notice: Option<String>,
     /// A página de provedor, quando aberta.
     page: Option<ProviderPage>,
-    /// Onde a linha Provedor foi desenhada, para o clique.
-    provider_row: Cell<Rect>,
+    /// A página do Agente, quando aberta.
+    agents: Option<AgentPage>,
+    /// Onde as linhas Provedor e Agente foram desenhadas, para o clique.
+    page_rows: Cell<[Rect; 2]>,
 }
 
 impl ConfigView {
@@ -221,17 +222,16 @@ impl ConfigView {
         if let Some(page) = &self.page {
             return page.help();
         }
+        if let Some(page) = &self.agents {
+            return page.help();
+        }
         if self.model_menu.is_some() {
             return HELP_MODEL;
         }
         match self.section {
-            Section::Agent => HELP,
+            Section::General => HELP,
             Section::Extensions => HELP_EXTENSIONS,
         }
-    }
-
-    pub fn team_bot(&self) -> usize {
-        self.team_bot
     }
 
     pub fn set_notice(&mut self, notice: String) {
@@ -240,6 +240,10 @@ impl ConfigView {
 
     pub fn open_page(&mut self, page: ProviderPage) {
         self.page = Some(page);
+    }
+
+    pub fn open_agents(&mut self, page: AgentPage) {
+        self.agents = Some(page);
     }
 
     #[cfg(test)]
@@ -251,7 +255,7 @@ impl ConfigView {
         self.page.as_mut()
     }
 
-    /// Um clique: na linha Provedor, abre a página; nela, é o `Enter` da
+    /// Um clique: na linha Provedor ou Agente, abre a página; nela, é o `Enter` da
     /// conta ou troca o valor da configuração.
     pub fn handle_mouse(
         &mut self,
@@ -265,11 +269,17 @@ impl ConfigView {
         if let Some(page) = &mut self.page {
             return page.click(mouse.column, mouse.row, settings, choices);
         }
+        if let Some(page) = &mut self.agents {
+            return page.click(mouse.column, mouse.row, settings, choices);
+        }
         let at = Position::new(mouse.column, mouse.row);
-        if self.model_menu.is_none() && self.provider_row.get().contains(at) {
-            self.section = Section::Agent;
-            self.focus = 0;
-            return Outcome::OpenProviders;
+        let row = self.page_rows.get().iter().position(|r| r.contains(at));
+        if self.model_menu.is_none()
+            && let Some(row) = row
+        {
+            self.section = Section::General;
+            self.focus = row;
+            return open_page(FIELDS[row]);
         }
         Outcome::Ignored
     }
@@ -285,6 +295,15 @@ impl ConfigView {
         if let Some(page) = &mut self.page {
             if key.code == KeyCode::Esc {
                 self.page = None;
+                return Outcome::Moved;
+            }
+            return page.handle_key(key, settings, choices);
+        }
+        if let Some(page) = &mut self.agents {
+            if key.code == KeyCode::Esc {
+                if !page.stop_editing() {
+                    self.agents = None;
+                }
                 return Outcome::Moved;
             }
             return page.handle_key(key, settings, choices);
@@ -311,8 +330,8 @@ impl ConfigView {
         }
         if key.code == KeyCode::BackTab {
             self.section = match self.section {
-                Section::Agent => Section::Extensions,
-                Section::Extensions => Section::Agent,
+                Section::General => Section::Extensions,
+                Section::Extensions => Section::General,
             };
             return Outcome::Moved;
         }
@@ -338,21 +357,12 @@ impl ConfigView {
             self.skill = cycle(self.skill.min(len - 1), len, step);
             return Outcome::Moved;
         }
-        if FIELDS[self.focus] == Field::TeamBot && changes {
-            let step = if matches!(key.code, KeyCode::Left | KeyCode::Char('h')) {
-                -1
-            } else {
-                1
-            };
-            self.team_bot = cycle(self.team_bot, teams::BOTS.len(), step);
-            return Outcome::Moved;
-        }
-        if FIELDS[self.focus] == Field::Provider && changes {
+        if matches!(FIELDS[self.focus], Field::Provider | Field::Agents) && changes {
             // Só o Enter (ou →) abre a página; o ← não faz nada.
             return if matches!(key.code, KeyCode::Left | KeyCode::Char('h')) {
                 Outcome::Moved
             } else {
-                Outcome::OpenProviders
+                open_page(FIELDS[self.focus])
             };
         }
         if FIELDS[self.focus] == Field::SubagentModel
@@ -432,11 +442,15 @@ impl ConfigView {
             page.draw(frame, area, settings, choices);
             return;
         }
-        let mut lines = vec![Line::styled(" Agente", theme::section_title())];
-        let agent_focus = self.section == Section::Agent;
+        if let Some(page) = &self.agents {
+            page.draw(frame, area, settings, choices);
+            return;
+        }
+        let mut lines = vec![Line::styled(" Geral", theme::section_title())];
+        let agent_focus = self.section == Section::General;
         let row = |i: usize, field: Field| {
             let mut value = value_label(field, settings, choices);
-            if field == Field::Provider {
+            if matches!(field, Field::Provider | Field::Agents) {
                 value.push_str(" (Enter abre)");
             }
             field_row(field_label(field), value, agent_focus && i == self.focus)
@@ -447,15 +461,13 @@ impl ConfigView {
         lines.extend(rows(0..CONTEXT_START));
         let context = rows(CONTEXT_START..USAGE_START);
         let usage = rows(USAGE_START..SUBAGENTS_START);
-        let subagents = rows(SUBAGENTS_START..TEAMS_START);
-        let team = rows(TEAMS_START..SKILLS_START);
+        let subagents = rows(SUBAGENTS_START..SKILLS_START);
         // A linha vai só até onde vai a seção, e não a tela inteira.
         let width = lines
             .iter()
             .chain(&context)
             .chain(&usage)
             .chain(&subagents)
-            .chain(&team)
             .map(Line::width)
             .max();
         lines.push(separator(width.unwrap_or(0)));
@@ -467,9 +479,6 @@ impl ConfigView {
         lines.push(separator(width.unwrap_or(0)));
         lines.push(Line::styled(" Sub agentes", theme::section_title()));
         lines.extend(subagents);
-        lines.push(separator(width.unwrap_or(0)));
-        lines.push(Line::styled(" Teams", theme::section_title()));
-        lines.extend(team);
 
         let skill_lines = self.skill_lines(
             &choices.skills,
@@ -482,7 +491,7 @@ impl ConfigView {
         let mut extension_lines = self.extension_lines(extensions, &choices.extensions);
         extension_lines.push(Line::default());
         extension_lines.extend(version_lines(choices.update.as_deref()));
-        // A seção Agente com o recuo (1) e a folga (2) do bloco.
+        // A seção Geral com o recuo (1) e a folga (2) do bloco.
         let agent_width = width.unwrap_or(0) as u16 + 3;
         let (agent_area, extensions_area) = if area.width >= agent_width + EXTENSIONS_MIN_WIDTH {
             let [left, right] =
@@ -500,13 +509,14 @@ impl ConfigView {
         // Em telas baixas, a seção rola até a configuração em foco (ex.: as
         // Skills, a última), que senão ficaria fora da tela.
         let scroll = agent_scroll(&lines, agent_area.height.saturating_sub(1));
-        // A linha Provedor é a segunda, depois do título da seção.
-        self.provider_row.set(match 1u16.checked_sub(scroll) {
-            Some(line) if line + 1 < agent_area.height => {
-                Rect::new(agent_area.x, agent_area.y + 1 + line, agent_area.width, 1)
-            }
-            _ => Rect::default(),
-        });
+        // As linhas Provedor e Agente vêm logo depois do título da seção.
+        self.page_rows
+            .set([1u16, 2].map(|line| match line.checked_sub(scroll) {
+                Some(line) if line + 1 < agent_area.height => {
+                    Rect::new(agent_area.x, agent_area.y + 1 + line, agent_area.width, 1)
+                }
+                _ => Rect::default(),
+            }));
         frame.render_widget(
             Paragraph::new(lines)
                 .scroll((scroll, 0))
@@ -685,6 +695,14 @@ fn version_lines(update: Option<&str>) -> Vec<Line<'static>> {
     lines
 }
 
+/// A página que a linha `field` abre.
+fn open_page(field: Field) -> Outcome {
+    match field {
+        Field::Agents => Outcome::OpenAgents,
+        _ => Outcome::OpenProviders,
+    }
+}
+
 fn field_label(field: Field) -> &'static str {
     match field {
         Field::Provider => "Provedor",
@@ -692,10 +710,8 @@ fn field_label(field: Field) -> &'static str {
         Field::Model => "Modelo",
         Field::SubagentProvider => "Provedor",
         Field::SubagentModel => "Modelo",
-        Field::TeamBot => "Bot",
-        Field::TeamActive => "Ativo",
-        Field::TeamProvider => "Provedor",
-        Field::TeamModel => "Modelo",
+        Field::Agents => "Agente",
+        Field::TeamChat => "Chat",
         Field::AutoAnswer => "Analista responde",
         Field::Interface => "Interface",
         Field::ContextDisplay => "Display",
@@ -772,38 +788,17 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
             choices.subagent_loading,
             choices.subagent_failed,
         ),
-        Field::TeamBot => teams::BOTS[choices.team_bot].name.to_string(),
-        Field::TeamActive => if team_bot(settings, choices).disabled {
-            "Não"
+        Field::TeamChat => if settings.team_chat {
+            "Teams"
         } else {
-            "Sim"
+            "Default"
         }
         .to_string(),
+        Field::Agents => format!("Chat: {}", value_label(Field::TeamChat, settings, choices)),
         Field::AutoAnswer => match settings.auto_answer_minutes() {
             0 => "Nunca".to_string(),
             m => format!("{m} min"),
         },
-        Field::TeamProvider => {
-            let bot = team_bot(settings, choices);
-            choices
-                .providers
-                .iter()
-                .find(|p| bot.provider.as_ref() == Some(&p.id))
-                .map_or_else(|| "Do chat".to_string(), |p| p.name.clone())
-        }
-        Field::TeamModel => {
-            let bot = team_bot(settings, choices);
-            let claude = bot.provider.as_ref().or(choices.provider.as_ref());
-            let default = teams::BOTS[choices.team_bot]
-                .model
-                .filter(|_| claude.is_some_and(|p| p == "claude"))
-                .map(str::to_string);
-            with_list_state(
-                model_label(&bot.model.or(default), &choices.team_models),
-                choices.team_loading,
-                choices.team_failed,
-            )
-        }
     }
 }
 
@@ -825,11 +820,6 @@ fn subagent_models(choices: &Choices) -> &[ModelOption] {
     } else {
         &choices.models
     }
-}
-
-/// O provedor e o modelo do bot da seção Teams em foco.
-fn team_bot(settings: &AgentSettings, choices: &Choices) -> TeamBot {
-    settings.team_bot(teams::BOTS[choices.team_bot].id)
 }
 
 /// O nome do modelo escolhido; `None` é o Padrão.
@@ -882,46 +872,15 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             }
             settings.subagent_provider = Some(next);
         }
-        Field::TeamProvider => {
-            // "Do chat" (None) e depois os provedores.
-            let options: Vec<Option<String>> = std::iter::once(None)
-                .chain(choices.providers.iter().map(|p| Some(p.id.clone())))
-                .collect();
-            let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings
-                .teams
-                .entry(id.to_string())
-                .or_insert_with(|| TeamBot::default_for(id));
-            let i = options.iter().position(|p| *p == bot.provider).unwrap_or(0);
-            bot.provider = options[cycle(i, options.len(), step)].clone();
-            // O modelo é um id do provedor anterior.
-            bot.model = None;
-        }
-        // Sem a lista, trocar só apagaria o modelo salvo.
-        Field::TeamModel if choices.team_loading => {}
-        Field::TeamModel => {
-            let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings
-                .teams
-                .entry(id.to_string())
-                .or_insert_with(|| TeamBot::default_for(id));
-            cycle_model(&mut bot.model, &choices.team_models, step);
-        }
-        Field::TeamActive => {
-            let id = teams::BOTS[choices.team_bot].id;
-            let bot = settings
-                .teams
-                .entry(id.to_string())
-                .or_insert_with(|| TeamBot::default_for(id));
-            bot.disabled = !bot.disabled;
-        }
         Field::AutoAnswer => {
             let all = AgentSettings::AUTO_ANSWER;
             let at = settings.auto_answer_minutes();
             let i = all.iter().position(|m| *m == at).unwrap_or(0);
             settings.auto_answer = Some(all[cycle(i, all.len(), step)]);
         }
-        Field::TeamBot => {}
+        Field::TeamChat => settings.team_chat = !settings.team_chat,
+        // Abre a página do Agente.
+        Field::Agents => {}
         Field::StartMode => {
             let all = StartMode::ALL;
             let i = all
@@ -995,7 +954,7 @@ fn shorten(text: &str, width: usize) -> String {
 }
 
 /// A linha que separa as seções, com `width` colunas.
-/// Quanto rolar a seção Agente, com `height` linhas, para caberem a linha em
+/// Quanto rolar a seção Geral, com `height` linhas, para caberem a linha em
 /// foco e as duas de detalhes embaixo dela (nas skills).
 fn agent_scroll(lines: &[Line], height: u16) -> u16 {
     let Some(focus) = lines.iter().position(|l| l.style == theme::focused()) else {
@@ -1056,10 +1015,7 @@ mod tests {
             subagent_models: Vec::new(),
             subagent_loading: false,
             subagent_failed: false,
-            team_bot: 0,
-            team_models: Vec::new(),
-            team_loading: false,
-            team_failed: false,
+            team_models: HashMap::new(),
             auth_failed: false,
             providers: vec![
                 ProviderOption {
@@ -1250,7 +1206,7 @@ mod tests {
             row(6)
         );
         assert!(row(7).ends_with("https://ext7"), "{}", row(7));
-        // Sem foco no Agente: o Provedor não tem o marcador.
+        // Sem foco no Geral: o Provedor não tem o marcador.
         assert!(row(2).starts_with("   Provedor"), "{}", row(2));
     }
 
@@ -1484,6 +1440,7 @@ mod tests {
             usage: Default::default(),
             teams: Default::default(),
             auto_answer: None,
+            team_chat: false,
         };
         let mut terminal = Terminal::new(TestBackend::new(60, 33)).unwrap();
         terminal
@@ -1500,89 +1457,31 @@ mod tests {
                 .trim_end()
                 .to_string()
         };
-        assert_eq!(row(1), "  Agente");
+        assert_eq!(row(1), "  Geral");
         assert_eq!(
             row(2),
             " ▌ Provedor          ‹ Claude · disponível (Enter abre) ›"
         );
         assert_eq!(buffer[(3, 2)].bg, theme::focused().bg.unwrap());
+        assert_eq!(row(3), "   Agente              Chat: Default (Enter abre)");
         // A linha que separa o Contexto vai até onde vai a seção.
-        assert!(row(3).starts_with("  ─"));
-        assert_eq!(row(4), "  Contexto");
-        assert_eq!(row(5), "   Display             Oculto");
-        assert_eq!(row(6), "   Auto compactação    Não");
-        assert_eq!(row(7), "   Limite de tokens    200K");
-        assert_eq!(row(8), "   Compactar em        75% · 150K tokens");
-        assert!(row(9).starts_with("  ─"));
-        assert_eq!(row(10), "  Consumo");
-        assert_eq!(row(11), "   Display             Oculto");
-        assert_eq!(row(12), "   Consumo geral       Visível");
+        assert!(row(4).starts_with("  ─"));
+        assert_eq!(row(5), "  Contexto");
+        assert_eq!(row(6), "   Display             Oculto");
+        assert_eq!(row(7), "   Auto compactação    Não");
+        assert_eq!(row(8), "   Limite de tokens    200K");
+        assert_eq!(row(9), "   Compactar em        75% · 150K tokens");
+        assert!(row(10).starts_with("  ─"));
+        assert_eq!(row(11), "  Consumo");
+        assert_eq!(row(12), "   Display             Oculto");
+        assert_eq!(row(13), "   Consumo geral       Visível");
         // Os Sub agentes, abaixo do Consumo, e as Skills, separadas.
-        assert!(row(13).starts_with("  ─"));
-        assert_eq!(row(14), "  Sub agentes");
-        assert_eq!(row(15), "   Provedor            Claude");
-        assert_eq!(row(16), "   Modelo              Padrão");
-        // O Teams, com o bot em foco e o provedor e o modelo dele.
-        assert!(row(17).starts_with("  ─"));
-        assert_eq!(row(18), "  Teams");
-        assert_eq!(row(19), "   Bot                 Diretor");
-        assert_eq!(row(20), "   Ativo               Sim");
-        assert_eq!(row(21), "   Provedor            Do chat");
-        assert_eq!(row(22), "   Modelo              sonnet");
-        assert_eq!(row(23), "   Analista responde   5 min");
-        assert_eq!(row(24), "");
-        assert_eq!(row(25), "  Skills");
-    }
-
-    #[test]
-    fn teams_section_chooses_the_provider_and_model_of_each_bot() {
-        let mut view = ConfigView {
-            focus: TEAMS_START,
-            ..ConfigView::default()
-        };
-        let mut settings = AgentSettings::default();
-        let mut press = |view: &mut ConfigView, code: KeyCode| {
-            let choices = Choices {
-                team_bot: view.team_bot(),
-                ..choices()
-            };
-            view.handle_key(
-                KeyEvent::new(code, KeyModifiers::NONE),
-                &mut settings,
-                &mut ExtensionSettings::default(),
-                &choices,
-            )
-        };
-        // → no Bot passa para o Analista; ↓ → Ativo desliga o bot; ↓ → escolhe o 1º provedor.
-        assert_eq!(press(&mut view, KeyCode::Right), Outcome::Moved);
-        press(&mut view, KeyCode::Down);
-        assert_eq!(press(&mut view, KeyCode::Right), Outcome::Changed);
-        press(&mut view, KeyCode::Down);
-        assert_eq!(press(&mut view, KeyCode::Right), Outcome::Changed);
-        press(&mut view, KeyCode::Down);
-        let models = Choices {
-            team_models: vec![ModelOption {
-                id: "opus".into(),
-                label: "Opus".into(),
-            }],
-            team_bot: view.team_bot(),
-            ..choices()
-        };
-        view.handle_key(
-            KeyEvent::new(KeyCode::Right, KeyModifiers::NONE),
-            &mut settings,
-            &mut ExtensionSettings::default(),
-            &models,
-        );
-        assert_eq!(
-            settings.teams["analista"],
-            TeamBot {
-                provider: Some("claude".into()),
-                model: Some("opus".into()),
-                disabled: true,
-            }
-        );
-        assert!(!settings.teams.contains_key("diretor"));
+        assert!(row(14).starts_with("  ─"));
+        assert_eq!(row(15), "  Sub agentes");
+        assert_eq!(row(16), "   Provedor            Claude");
+        assert_eq!(row(17), "   Modelo              Padrão");
+        assert_eq!(row(18), "");
+        assert_eq!(row(19), "  Skills");
     }
 
     #[test]
@@ -1602,7 +1501,7 @@ mod tests {
         assert_eq!(view.focus, SKILLS_START, "a última fica");
         assert_eq!(FIELDS[view.focus], Field::Skills);
         assert_eq!(press(&mut view, KeyCode::Up), Outcome::Moved);
-        assert_eq!(FIELDS[view.focus], Field::AutoAnswer);
+        assert_eq!(FIELDS[view.focus], Field::SubagentModel);
     }
 
     #[test]
@@ -1655,7 +1554,7 @@ mod tests {
             ..choices()
         };
         let screen = |view: &ConfigView| -> Vec<String> {
-            let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
+            let mut terminal = Terminal::new(TestBackend::new(120, 16)).unwrap();
             terminal
                 .draw(|frame| {
                     view.draw(
@@ -1668,14 +1567,14 @@ mod tests {
                 })
                 .unwrap();
             let buffer = terminal.backend().buffer();
-            (0..20)
+            (0..16)
                 .map(|y| (0..120).map(|x| buffer[(x, y)].symbol()).collect())
                 .collect()
         };
 
         let top = screen(&ConfigView::default());
         assert!(
-            top[1].starts_with("  Agente"),
+            top[1].starts_with("  Geral"),
             "com o foco em cima, não rola"
         );
         assert!(!top.iter().any(|row| row.contains("docs")));
@@ -1686,10 +1585,9 @@ mod tests {
         });
         assert!(bottom.iter().any(|row| row.contains("‹ docs · 1/1 ›")));
         assert!(bottom.iter().any(|row| row.contains("Escreve docs")));
-        // O cabeçalho da seção Agente rolou para fora (o valor da Interface,
-        // "Agente Terraforme", continua tendo a palavra).
+        // O cabeçalho da seção Geral rolou para fora.
         assert!(
-            !bottom.iter().any(|row| row.trim_end() == "  Agente"),
+            !bottom.iter().any(|row| row.contains("  Geral")),
             "{bottom:?}"
         );
     }

@@ -257,6 +257,19 @@ fn sends_through_adapter_and_continues_the_session() {
 }
 
 #[test]
+fn com_o_time_no_chat_a_mensagem_nao_vai_ao_agente() {
+    let (mut chat, sent) = fake_chat(true, vec![done(1)]);
+    chat.set_team(true);
+    chat.remote_input("oi");
+    assert_eq!(chat.take_relayed().as_deref(), Some("oi"));
+    assert!(sent.borrow().is_empty());
+    // Os comandos continuam do chat.
+    chat.remote_input("/clear");
+    assert!(chat.take_relayed().is_none());
+    assert!(chat.take_cleared());
+}
+
+#[test]
 fn settings_choose_start_mode_and_model() {
     let settings = AgentSettings {
         provider: None,
@@ -271,6 +284,7 @@ fn settings_choose_start_mode_and_model() {
         usage: Default::default(),
         teams: Default::default(),
         auto_answer: None,
+        team_chat: false,
     };
     let (mut chat, sent) = fake_chat_with(true, vec![done(1)], &settings);
     assert_eq!(chat.permission_mode, PermissionMode::Plan);

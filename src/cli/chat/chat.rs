@@ -183,6 +183,11 @@ pub struct Chat {
     /// O chat Geral da aba Teams: o Enter não fala com o agente, guarda a
     /// mensagem em [`Chat::take_relayed`] para ir aos bots.
     relay: bool,
+    /// O chat principal falando com o time (o Chat "Teams" da Config): como o
+    /// `relay`, mas os comandos com `/` continuam do chat.
+    team: bool,
+    /// O `/clear` com o time no chat: a conversa dele também recomeça.
+    cleared: bool,
     relayed: Option<String>,
     /// A resposta acabou no limite de uso: quando mandar o `continue`
     /// (segundos Unix). Uma mensagem do usuário antes disso cancela.
@@ -258,6 +263,8 @@ impl Default for Chat {
             viewer_mode: None,
             role_prompt: None,
             relay: false,
+            team: false,
+            cleared: false,
             relayed: None,
             resume_at: None,
             cancelled: false,
@@ -806,7 +813,18 @@ impl Chat {
         self.relay = true;
     }
 
-    /// A mensagem enviada no chat Geral, para ir aos bots.
+    /// As mensagens deste chat vão ao time, e não ao agente.
+    pub fn set_team(&mut self, on: bool) {
+        self.team = on;
+    }
+
+    /// O chat foi limpo com o time nele desde a última chamada.
+    pub fn take_cleared(&mut self) -> bool {
+        std::mem::take(&mut self.cleared)
+    }
+
+    /// A mensagem enviada no chat Geral (ou no principal, com o time nele),
+    /// para ir aos bots.
     pub fn take_relayed(&mut self) -> Option<String> {
         self.relayed.take()
     }
