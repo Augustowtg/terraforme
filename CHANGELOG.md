@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.114] - 2027-01-01
+
+### Alterado
+
+- Fim da migração para a nova estrutura de pastas, sem mudança para quem usa: as telas que restavam em `src/tui` foram para `src/cli`, uma pasta por tela, e o contrato e os adapters dos provedores foram de `src/agent` para `src/engine/agent` (#290).
+
 ## [0.14.113] - 2027-01-01
 
 ### Alterado

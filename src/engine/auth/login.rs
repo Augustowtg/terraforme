@@ -3,7 +3,7 @@
 //! Cada provedor tem a sua [`LoginStrategy`]: quais contas existem, como
 //! entrar de novo numa delas e como adicionar outra. O `/login`, o
 //! `/new-login` e a Config (Conta, Nova conta e Várias contas) usam só este
-//! contrato, pelo [`ChatAdapter`](crate::agent::ChatAdapter), então um provedor novo
+//! contrato, pelo [`ChatAdapter`](crate::engine::agent::ChatAdapter), então um provedor novo
 //! ganha todos eles ao implementar a estratégia dele.
 
 use std::fs;
@@ -11,7 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::agent::AccountOption;
+use crate::engine::agent::AccountOption;
 
 /// Como um provedor entra nas contas dele.
 pub trait LoginStrategy {

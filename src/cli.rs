@@ -1,13 +1,35 @@
 //! Definição dos argumentos (clap) e execução dos comandos.
 
+#[path = "cli/app/app.rs"]
+mod app;
 #[path = "cli/chat/chat.rs"]
 pub mod chat;
 #[path = "cli/config/config.rs"]
 pub mod config;
+#[path = "cli/docs/docs.rs"]
+mod docs;
+#[path = "cli/extensions/extensions.rs"]
+mod extensions;
+#[path = "cli/login/login.rs"]
+mod login;
+#[path = "cli/orchestrator/orchestrator.rs"]
+mod orchestrator;
+#[path = "cli/app/screen.rs"]
+mod screen;
 #[path = "cli/teams/teams.rs"]
 pub mod teams;
+#[path = "cli/terminal/term.rs"]
+mod term;
+#[path = "cli/terminal/terminals.rs"]
+pub mod terminals;
+#[path = "cli/update/update.rs"]
+mod update;
 #[path = "cli/usage/usage.rs"]
 pub mod usage;
+#[path = "cli/widgets/widgets.rs"]
+pub mod widgets;
+#[path = "cli/workspace/workspace.rs"]
+mod workspace;
 
 use std::env;
 use std::fs;
@@ -19,10 +41,8 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::db::{self, Db, SaveOutcome};
 use crate::hub;
-use crate::orchestrator;
 use crate::settings;
 use crate::theme;
-use crate::tui;
 
 #[derive(Parser)]
 #[command(
@@ -230,15 +250,15 @@ pub fn run() -> Result<()> {
         Command::Term(command) => term(command)?,
         Command::Remote(args) => crate::remote::serve(&args.bind, args.port)?,
         Command::Handoff(HandoffCommand::New { agent }) => {
-            let (from, _) = orchestrator::sender();
+            let (from, _) = crate::orchestrator::sender();
             let home = hub::endpoint::Endpoint::current()?.home;
-            let path = orchestrator::send::new_handoff(&agent, &from, &home)
+            let path = crate::orchestrator::send::new_handoff(&agent, &from, &home)
                 .map_err(anyhow::Error::msg)?;
             println!("{}", path.display());
         }
         Command::Hub => hub::daemon::run()?,
         Command::AgyPermissionHook(args) => {
-            use crate::agent::adapters::antigravity::permission;
+            use crate::engine::agent::adapters::antigravity::permission;
             permission::hook(&args.channel, args.accept_edits);
         }
         Command::SudoAskpass { channel } => std::process::exit(crate::sudo::askpass(&channel)),
@@ -276,7 +296,7 @@ fn open_app() -> Result<()> {
         warn(err);
         env::temp_dir().join(".terraforme")
     });
-    let files = tui::ConfigFiles {
+    let files = app::ConfigFiles {
         workspace: settings::config_file(&root, &name),
         history: settings::history_file(&root, &name),
         global: settings::global_file(&root),
@@ -284,7 +304,7 @@ fn open_app() -> Result<()> {
     if let Err(err) = files.create() {
         warn(err);
     }
-    tui::run_app(db, dir, name, files, warnings)
+    screen::run_app(db, dir, name, files, warnings)
 }
 
 /// O `terra status`: os terminais abertos, por workspace. Sem o
@@ -323,7 +343,7 @@ fn status(as_json: bool) -> Result<()> {
 /// O `terra term`: só de dentro de um agente do terra, nos terminais da
 /// janela dele.
 fn term(command: TermCommand) -> Result<()> {
-    let window = env::var(orchestrator::WINDOW_ENV)
+    let window = env::var(crate::orchestrator::WINDOW_ENV)
         .context("o `terra term` só funciona de dentro de um agente do terra")?;
     let (op, name, text) = match command {
         TermCommand::Open => ("open", String::new(), String::new()),
@@ -347,13 +367,13 @@ fn term(command: TermCommand) -> Result<()> {
 /// O `terra send`: confere, grava a nota e manda pelo hub. Uma linha de
 /// saída, porque ela entra no contexto do agente que mandou.
 fn send(args: SendArgs) -> Result<()> {
-    use orchestrator::config::Config;
+    use crate::orchestrator::config::Config;
     let endpoint = hub::endpoint::Endpoint::current()?;
     let config = Config::load(&Config::path(&endpoint.home))
         .map_err(|err| anyhow::anyhow!("orchestrator.toml: {err}"))?;
     let wait = args.wait;
     let Some(batch) = &args.batch else {
-        let args = orchestrator::send::Args {
+        let args = crate::orchestrator::send::Args {
             to: args.agent.unwrap_or_default(),
             text: (!args.text.is_empty()).then(|| args.text.join(" ")),
             refs: args.refs,
@@ -374,10 +394,10 @@ fn send(args: SendArgs) -> Result<()> {
     } else {
         std::fs::read_to_string(batch).with_context(|| batch.display().to_string())?
     };
-    let items = orchestrator::send::batch(&text).map_err(anyhow::Error::msg)?;
+    let items = crate::orchestrator::send::batch(&text).map_err(anyhow::Error::msg)?;
     let mut failed = 0;
     for (to, text) in items {
-        let args = orchestrator::send::Args {
+        let args = crate::orchestrator::send::Args {
             to,
             text: Some(text),
             tag: args.tag.clone(),
@@ -401,7 +421,7 @@ fn send(args: SendArgs) -> Result<()> {
 /// resultado; o comando falha junto com ela.
 fn wait_run(home: &Path, id: &str) -> Result<()> {
     loop {
-        if let Some((ok, text)) = orchestrator::send::run_result(home, id) {
+        if let Some((ok, text)) = crate::orchestrator::send::run_result(home, id) {
             println!("{text}");
             if !ok {
                 std::process::exit(1);
@@ -414,20 +434,26 @@ fn wait_run(home: &Path, id: &str) -> Result<()> {
 
 /// Manda uma mensagem e devolve a linha de resposta e o id dela.
 fn send_one(
-    args: &orchestrator::send::Args,
-    config: &orchestrator::config::Config,
+    args: &crate::orchestrator::send::Args,
+    config: &crate::orchestrator::config::Config,
     endpoint: &hub::endpoint::Endpoint,
 ) -> Result<(String, String)> {
-    use orchestrator::message::State;
-    let (from, hops) = orchestrator::sender();
-    let message =
-        orchestrator::send::prepare(args, &from, hops, config, &endpoint.home, &current_dir()?)
-            .map_err(|reject| anyhow::anyhow!("recusada: {}", reject.text))?;
+    use crate::orchestrator::message::State;
+    let (from, hops) = crate::orchestrator::sender();
+    let message = crate::orchestrator::send::prepare(
+        args,
+        &from,
+        hops,
+        config,
+        &endpoint.home,
+        &current_dir()?,
+    )
+    .map_err(|reject| anyhow::anyhow!("recusada: {}", reject.text))?;
     let reply = hub::client::send_message(endpoint, true, &message.to_json())
         .context("não foi possível falar com o orquestrador")?;
     match reply["state"].as_str().and_then(State::parse) {
         Some(state) if reply["t"] == "sent" => Ok((
-            orchestrator::send::sent_line(&message, state),
+            crate::orchestrator::send::sent_line(&message, state),
             message.id.clone(),
         )),
         _ => anyhow::bail!(
@@ -440,7 +466,7 @@ fn send_one(
 /// O `terra done`: o resumo da execução do `TERRA_RUN`. A execução termina
 /// quando o `claude` sai; o resumo fica no registro dela.
 fn done(summary: &str) -> Result<()> {
-    let Ok(run) = env::var(orchestrator::RUN_ENV) else {
+    let Ok(run) = env::var(crate::orchestrator::RUN_ENV) else {
         anyhow::bail!("o terra done só funciona dentro de uma execução do orquestrador");
     };
     let endpoint = hub::endpoint::Endpoint::current()?;
@@ -532,7 +558,7 @@ fn list_workspaces(as_json: bool) -> Result<()> {
 
 fn open_workspace(cwd_file: Option<&Path>) -> Result<()> {
     let db = Db::open_default()?;
-    let Some(path) = tui::run_workspace(&db)? else {
+    let Some(path) = workspace::run_workspace(&db)? else {
         return Ok(());
     };
     match cwd_file {

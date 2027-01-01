@@ -9,9 +9,9 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use crate::agent::CommandInfo;
+use crate::cli::widgets::popup;
+use crate::engine::agent::CommandInfo;
 use crate::theme::{self, Variant};
-use crate::tui::widgets::popup;
 
 /// Comandos que já têm interface no terra.
 const INTERFACES: &[&str] = &[

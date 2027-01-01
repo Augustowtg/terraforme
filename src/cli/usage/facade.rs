@@ -12,8 +12,8 @@ mod opencode_usage;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
-use crate::agent::guard::catch;
-use crate::agent::{ChatAdapter, TokenReport, Usage};
+use crate::engine::agent::guard::catch;
+use crate::engine::agent::{ChatAdapter, TokenReport, Usage};
 
 /// O que chega quando o carregamento, em segundo plano, termina.
 type Loading<T> = Receiver<Result<T, String>>;

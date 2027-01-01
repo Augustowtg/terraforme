@@ -14,7 +14,7 @@ use ratatui::{Terminal, backend::TestBackend};
 
 use super::draw::{HELP_MODEL, HELP_NORMAL, HELP_PERMISSION};
 use super::*;
-use crate::agent::{Interactive, LoginFlow, ReportedMode, Request};
+use crate::engine::agent::{Interactive, LoginFlow, ReportedMode, Request};
 use crate::theme::{self, Variant};
 
 /// O que o chat pediu ao provedor: texto, modo, sessão e modelo.
@@ -1677,7 +1677,10 @@ fn a_message_from_another_agent_waits_in_the_inbox_and_never_reaches_the_agent()
 fn a_run_tab_shows_the_provider_the_model_and_the_mode_it_reported() {
     let mut chat = Chat {
         read_only: true,
-        viewer_provider: Some(("Claude", crate::agent::adapters::claude::display_model)),
+        viewer_provider: Some((
+            "Claude",
+            crate::engine::agent::adapters::claude::display_model,
+        )),
         ..Chat::default()
     };
     chat.apply(AgentEvent::Init {
@@ -2016,7 +2019,7 @@ fn btw_answers_in_the_terra_from_a_copy_of_the_session() {
 
 #[test]
 fn the_limit_schedules_continue_for_five_minutes_after_the_reset() {
-    let reset = crate::agent::limit::now() + 3600;
+    let reset = crate::engine::agent::limit::now() + 3600;
     let reply = vec![
         AgentEvent::Done {
             is_error: true,

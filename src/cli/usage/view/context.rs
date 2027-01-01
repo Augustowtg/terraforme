@@ -10,8 +10,8 @@
 use ratatui::text::{Line, Span};
 
 use super::{LABEL_WIDTH, indent};
-use crate::agent::ProviderSkill;
 use crate::cli::chat::compact_count;
+use crate::engine::agent::ProviderSkill;
 use crate::theme;
 
 /// Skills por página.

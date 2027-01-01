@@ -118,7 +118,7 @@ impl Chat {
     /// [`AGENT_ENV`] (o `terra send` de dentro dele manda com esse nome) e o
     /// `sudo` que pede a senha no chat.
     pub(super) fn agent_extensions(&self) -> Cow<'_, Contribution> {
-        let window = crate::tui::terminals::window_env();
+        let window = crate::cli::terminals::window_env();
         if self.agent_name.is_none() && self.sudo.is_none() && window.is_none() {
             return Cow::Borrowed(&self.extensions);
         }

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::agent::AccountOption;
+use crate::engine::agent::AccountOption;
 
 /// Nome das pastas de conta: `.claude` ou `.claude-<algo>`.
 const PREFIX: &str = ".claude";

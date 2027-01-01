@@ -40,9 +40,11 @@ mod context;
 mod models;
 
 use super::{account_ids, facade};
-use crate::agent::{ChatAdapter, DailyTokens, ModelTokens, TokenReport, Usage, UsageWindow};
 use crate::cli::chat::compact_count;
 use crate::db::Db;
+use crate::engine::agent::{
+    ChatAdapter, DailyTokens, ModelTokens, TokenReport, Usage, UsageWindow,
+};
 use crate::theme::{self, Variant};
 use context::SkillCost;
 
@@ -211,7 +213,7 @@ impl UsageView {
         // até o novo chegar.
         let current = adapter.map(|a| a.id().to_string());
         let mut old = std::mem::take(&mut self.others);
-        self.others = crate::agent::guard::catch(crate::agent::adapters::all)
+        self.others = crate::engine::agent::guard::catch(crate::engine::agent::adapters::all)
             .unwrap_or_default()
             .into_iter()
             .filter(|a| a.is_available())
@@ -1225,7 +1227,7 @@ mod tests {
     fn draw_tab(view: &UsageView, cols: u16, rows: u16) -> Vec<String> {
         use ratatui::{Terminal, backend::TestBackend};
 
-        let adapter = crate::agent::adapters::claude::ClaudeAdapter::detect();
+        let adapter = crate::engine::agent::adapters::claude::ClaudeAdapter::detect();
         let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
         terminal
             .draw(|frame| view.draw(frame, frame.area(), Some(&adapter), "Claude"))

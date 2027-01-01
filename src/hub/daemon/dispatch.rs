@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::{Hub, State};
-use crate::agent::adapters::{antigravity, claude, opencode};
-use crate::agent::{kill_tree, own_group};
+use crate::engine::agent::adapters::{antigravity, claude, opencode};
+use crate::engine::agent::{kill_tree, own_group};
 use crate::hub::protocol::{Health, new_id, now};
 use crate::orchestrator::config::{Config, RunMode};
 use crate::orchestrator::message::{self, Message, Reject, State as MessageState};

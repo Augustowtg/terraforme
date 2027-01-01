@@ -1,8 +1,8 @@
 //! O login do Claude: `claude auth login` na pasta de cada conta.
 
 use super::claude_accounts as accounts;
-use crate::agent::adapters::claude::{ClaudeAdapter, command, default_json};
-use crate::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
+use crate::engine::agent::adapters::claude::{ClaudeAdapter, command, default_json};
+use crate::engine::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
 
 pub struct ClaudeLogin<'a>(pub &'a ClaudeAdapter);
 

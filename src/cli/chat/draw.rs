@@ -10,13 +10,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Gauge, Paragraph};
 
 use super::{Chat, HEIGHT, SPINNER, compact_count};
-use crate::agent::{self, PermissionMode};
 use crate::cli::chat::chat_input::extensions::{self, mode_variant};
 use crate::cli::chat::chat_input::{self as input, InputMode};
 use crate::cli::usage::view as usage;
+use crate::cli::widgets::badge;
+use crate::engine::agent::{self, PermissionMode};
 use crate::platform::host::Host;
 use crate::theme::{self, Variant};
-use crate::tui::widgets::badge;
 
 pub(super) const HELP_NORMAL: &str =
     "i escrever · Shift+Tab modo · PgUp/PgDn rolar · Tab trocar aba · Esc ir para Sair";

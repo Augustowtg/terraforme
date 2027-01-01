@@ -9,8 +9,8 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
+use crate::cli::widgets::popup;
 use crate::theme::{self, Variant};
-use crate::tui::widgets::popup;
 
 /// Um padrão: o nome (o que se escreve depois do `&`), a descrição da lista e
 /// a instrução que vai para o agente.

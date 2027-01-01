@@ -1,4 +1,3 @@
-mod agent;
 mod cli;
 mod db;
 mod engine;
@@ -11,7 +10,6 @@ mod remote;
 mod settings;
 mod sudo;
 mod theme;
-mod tui;
 mod upgrade;
 
 use std::io::{IsTerminal, stderr};

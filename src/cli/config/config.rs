@@ -28,8 +28,8 @@ use ratatui::widgets::{Block, Padding, Paragraph};
 use super::chat::compact_count;
 use super::chat::model_menu::{self, ModelMenu};
 use super::teams;
-use crate::agent::adapters::ProviderOption;
-use crate::agent::{AccountOption, Catalog, ModelInfo, ModelOption};
+use crate::engine::agent::adapters::ProviderOption;
+use crate::engine::agent::{AccountOption, Catalog, ModelInfo, ModelOption};
 use crate::extension::Status;
 use crate::settings::{
     AgentSettings, ContextSettings, DOCS_TAB, ExtensionMode, ExtensionSettings, Interface,
@@ -1043,7 +1043,7 @@ fn field_row(label: &str, value: String, focused: bool) -> Line<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::PermissionMode;
+    use crate::engine::agent::PermissionMode;
     use crossterm::event::KeyModifiers;
     use ratatui::{Terminal, backend::TestBackend};
 

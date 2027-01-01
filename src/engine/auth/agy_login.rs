@@ -11,8 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::agent::adapters::antigravity::{self, catalog};
-use crate::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
+use crate::engine::agent::adapters::antigravity::{self, catalog};
+use crate::engine::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
 
 /// Nome das pastas de conta: `.gemini-conta-<n>`.
 const PREFIX: &str = ".gemini";

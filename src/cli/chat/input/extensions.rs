@@ -4,7 +4,7 @@
 
 use ratatui::text::{Line, Span};
 
-use crate::agent::PermissionMode;
+use crate::engine::agent::PermissionMode;
 use crate::theme::{self, Variant};
 
 // TODO: "Aguardando" vai indicar um pedido de aprovação no modo Manual.

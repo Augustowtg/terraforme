@@ -65,7 +65,7 @@ pub enum RunMode {
 }
 
 /// Os provedores que o hub sabe lançar (os ids de
-/// [`crate::agent::adapters::options`]); o primeiro é o padrão.
+/// [`crate::engine::agent::adapters::options`]); o primeiro é o padrão.
 pub const PROVIDERS: [&str; 3] = ["claude", "antigravity", "opencode"];
 
 /// O valor do `tempo_limite_min` sem limite.

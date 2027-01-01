@@ -30,7 +30,7 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 
-use crate::agent::{DailyTokens, ModelTokens, TokenReport};
+use crate::engine::agent::{DailyTokens, ModelTokens, TokenReport};
 
 const FILE: &str = "antigravity-usage.jsonl";
 

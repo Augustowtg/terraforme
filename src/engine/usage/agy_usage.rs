@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::agent::adapters::antigravity::catalog::slash;
-use crate::agent::{Usage, UsageWindow};
+use crate::engine::agent::adapters::antigravity::catalog::slash;
+use crate::engine::agent::{Usage, UsageWindow};
 use crate::engine::auth::agy_login::Agy;
 
 /// Por quanto tempo uma resposta do `/usage` vale: a aba Consumo e a barra

@@ -50,7 +50,7 @@ As mensagens entre agentes ficam em `src/orchestrator/`:
 | `src/orchestrator/message.rs` | A `Message`, as regras (saltos, palavras, nota) e o `message.json` |
 | `src/orchestrator/send.rs` | O `terra send` e o `terra handoff new`, do lado de quem manda |
 | `src/orchestrator/run.rs` | A execução: o `run.json`, os argumentos do `claude`, o prompt, o resultado e o orçamento do dia |
-| `src/agent/adapters/claude/follow.rs` | A aba de execução: segue o `output.jsonl` como uma sessão do chat |
+| `src/engine/agent/adapters/claude/follow.rs` | A aba de execução: segue o `output.jsonl` como uma sessão do chat |
 | `src/cli/chat/inbox.rs` | O chat como agente manual: o `/agente`, a caixa e o `/mensagens` |
 
 ## Papéis
@@ -476,7 +476,7 @@ tem `"kind":"execucao"` e o `"run"`. Com `segundo_plano`, nenhuma aba abre.
 
 ## 9. Terminais da aba Terminal (v0.14.81)
 
-A aba **Terminal** do `terra cli` guarda shells do usuário (`src/tui/terminals.rs`). O agente do chat lê e escreve neles pelo `terra term`, sem confirmação:
+A aba **Terminal** do `terra cli` guarda shells do usuário (`src/cli/terminal/terminals.rs`). O agente do chat lê e escreve neles pelo `terra term`, sem confirmação:
 
 | Comando | O que faz |
 | --- | --- |
