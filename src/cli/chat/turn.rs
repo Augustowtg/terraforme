@@ -43,7 +43,7 @@ impl Chat {
         if prompt.is_empty() || self.run.is_some() {
             return;
         }
-        if self.relay {
+        if self.relay || (self.team && !prompt.starts_with('/')) {
             self.remember_sent(&prompt);
             self.input.clear();
             self.history.push(Entry::User(prompt.clone()));

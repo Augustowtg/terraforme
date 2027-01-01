@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Focus, SaveChoice, Tab};
 use crate::cli::config;
+use crate::cli::teams::is_stop_all;
 use crate::platform::host::Host;
 use crate::settings::{AgentSettings, ExtensionSettings};
 
@@ -54,6 +55,10 @@ impl App {
                 self.open_providers();
                 true
             }
+            config::Outcome::OpenAgents => {
+                self.open_agents();
+                true
+            }
             config::Outcome::UseAccount {
                 provider,
                 account,
@@ -91,6 +96,10 @@ impl App {
         }
         // Na Interface "Original do provedor", o Enter da aba Chat entra no
         // terminal (abrindo a interface, se ela não está rodando).
+        if self.shows_team() && is_stop_all(&key) {
+            self.teams.stop_all();
+            return false;
+        }
         if self.tab == Tab::Chat && self.focus == Focus::Tabs && self.uses_provider() {
             if key.code == KeyCode::Enter {
                 if self.term.is_some() {

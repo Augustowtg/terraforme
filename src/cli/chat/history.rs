@@ -42,6 +42,11 @@ const ZERO_WIDTH_JOINER: char = '\u{200d}';
 pub enum Entry {
     User(String),
     Assistant(String),
+    /// A resposta de um bot do time, na caixa com o nome dele.
+    Bot {
+        name: String,
+        text: String,
+    },
     Tool {
         name: String,
         detail: String,
@@ -617,7 +622,13 @@ impl History {
             if let Entry::Assistant(text) = entry {
                 let inner = (width as usize).max(5) - 4;
                 let body = markdown::layout(text.trim(), inner as u16, Some(i));
-                rows.extend(framed(body, width, theme::border(), Some(i)));
+                rows.extend(framed(body, width, theme::border(), None, Some(i)));
+                continue;
+            }
+            if let Entry::Bot { name, text } = entry {
+                let inner = (width as usize).max(5) - 4;
+                let body = markdown::layout(text.trim(), inner as u16, Some(i));
+                rows.extend(framed(body, width, theme::border(), Some(name), Some(i)));
                 continue;
             }
             if let Entry::User(text) = entry {
@@ -646,12 +657,18 @@ fn user_box(text: &str, width: u16, entry: Option<usize>) -> Vec<Row> {
             )
         })
         .collect();
-    framed(body, width, theme::user_border(), entry)
+    framed(body, width, theme::user_border(), None, entry)
 }
 
 /// `body`, já quebrado em `width - 4` colunas, numa caixa de borda
-/// arredondada na largura toda.
-fn framed(body: Vec<Row>, width: u16, border: Style, entry: Option<usize>) -> Vec<Row> {
+/// arredondada na largura toda, com `title` na borda de cima.
+fn framed(
+    body: Vec<Row>,
+    width: u16,
+    border: Style,
+    title: Option<&str>,
+    entry: Option<usize>,
+) -> Vec<Row> {
     // Borda + espaço de cada lado.
     let outer = (width as usize).max(5);
     let inner = outer - 4;
@@ -664,7 +681,16 @@ fn framed(body: Vec<Row>, width: u16, border: Style, entry: Option<usize>) -> Ve
         wrapped: false,
         entry,
     };
-    let mut rows = vec![edge('╭', '╮')];
+    let mut top = edge('╭', '╮');
+    if let Some(title) = title {
+        let title = glyphs(&format!(" {title} "), theme::section_title(), false);
+        // Sobra a borda de cada lado (`╭─` e `╮`).
+        if title.len() + 3 <= top.glyphs.len() {
+            let end = 2 + title.len();
+            top.glyphs.splice(2..end, title);
+        }
+    }
+    let mut rows = vec![top];
     for row in body {
         let used = measure(&row.glyphs);
         let mut gs = glyphs("│ ", border, false);
@@ -699,7 +725,7 @@ fn logical_lines(entry: &Entry) -> Vec<(Vec<Glyph>, Vec<Glyph>)> {
             let body = Style::new().fg(Color::White).add_modifier(Modifier::BOLD);
             prefixed(text, "› ", prefix, body)
         }
-        Entry::Assistant(text) => prefixed(
+        Entry::Assistant(text) | Entry::Bot { text, .. } => prefixed(
             text.trim(),
             "⏺ ",
             theme::variant(Variant::Accent),
@@ -886,6 +912,21 @@ mod tests {
             history.push(Entry::Info(format!("linha {i}")));
         }
         history
+    }
+
+    #[test]
+    fn each_bot_answers_in_its_own_box() {
+        let mut history = History::default();
+        for name in ["Diretor", "QA"] {
+            history.push(Entry::Bot {
+                name: name.into(),
+                text: "feito".into(),
+            });
+        }
+        let lines = text_of(&screen(&history, 30, 9));
+        assert!(lines[1].starts_with("  ╭─ Diretor ─"), "{lines:?}");
+        assert!(lines[2].contains("feito"), "{lines:?}");
+        assert!(lines[5].starts_with("  ╭─ QA ─"), "{lines:?}");
     }
 
     #[test]

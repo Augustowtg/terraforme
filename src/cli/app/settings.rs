@@ -1,11 +1,12 @@
 //! Configurações do workspace vistas pela tela principal: extensões, valores da
 //! aba Config e o modelo padrão escolhido no chat.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
 use super::App;
-use super::team_models::{self, Models};
+use super::team_models;
 use crate::cli::config;
 use crate::engine::agent::AccountOption;
 use crate::orchestrator::config::Config;
@@ -75,12 +76,12 @@ impl App {
         }
     }
 
-    /// O provedor do bot da seção Teams em foco; `None` é o do chat.
-    pub(super) fn team_provider(&self) -> Option<&str> {
+    /// Os provedores dos bots do Teams que não são o do chat.
+    pub(super) fn team_providers(&self) -> impl Iterator<Item = &str> {
         self.settings
             .teams
-            .get(crate::cli::teams::BOTS[self.config_view.team_bot()].id)
-            .and_then(|b| b.provider.as_deref())
+            .values()
+            .filter_map(|bot| bot.provider.as_deref())
             .filter(|id| Some(*id) != self.chat.provider_id())
     }
 
@@ -100,27 +101,24 @@ impl App {
             .subagent_provider()
             .map(|id| self.team_models.models(id))
             .unwrap_or_default();
-        // Os modelos do provedor do bot da seção Teams em foco.
-        let team = match self.team_provider() {
-            Some(id) => self.team_models.models(id),
-            None => Models {
-                options: self
-                    .chat
-                    .adapter()
-                    .map(|a| team_models::options(a, self.chat.catalog()))
-                    .unwrap_or_default(),
-                ..Models::default()
-            },
-        };
+        // Os modelos do provedor do chat e dos provedores dos bots do Teams.
+        let mut team: HashMap<String, config::TeamModels> = self
+            .team_providers()
+            .map(|id| (id.to_string(), self.team_models.models(id)))
+            .collect();
+        if let Some(adapter) = self.chat.adapter() {
+            let models = config::TeamModels {
+                options: team_models::options(adapter, self.chat.catalog()),
+                ..config::TeamModels::default()
+            };
+            team.insert(adapter.id().to_string(), models);
+        }
         config::Choices {
             subagent_other: self.subagent_provider().is_some(),
             subagent_models: subagent.options,
             subagent_loading: subagent.loading,
             subagent_failed: subagent.failed,
-            team_bot: self.config_view.team_bot(),
-            team_models: team.options,
-            team_loading: team.loading,
-            team_failed: team.failed,
+            team_models: team,
             providers: self.providers.clone(),
             provider: self.chat.provider_id().map(str::to_string),
             auth_failed: self.chat.auth_failed(),
@@ -194,6 +192,7 @@ impl App {
             tab.chat.apply_settings(&self.settings, Some(previous));
         }
         self.teams.apply_settings(&self.settings, previous);
+        self.chat.set_team(self.settings.team_chat);
         // Outra conta (ou provedor): as extensões passam a ser as dela.
         if self.settings.account != previous.account
             || self.chat.provider_id() != provider.as_deref()
@@ -239,6 +238,12 @@ impl App {
         let mut page = config::ProviderPage::new(provider_accounts());
         page.check(check_accounts(page.groups()));
         self.config_view.open_page(page);
+    }
+
+    /// Abre a página do Agente, com as contas que os bots podem usar.
+    pub(super) fn open_agents(&mut self) {
+        self.config_view
+            .open_agents(config::AgentPage::new(provider_accounts()));
     }
 
     /// Depois de um login, relê as contas e os status da página aberta.

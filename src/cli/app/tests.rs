@@ -118,7 +118,8 @@ fn config_tab_changes_settings_and_tab_still_switches() {
         press(&mut app, KeyCode::Tab);
     }
     assert_eq!(press(&mut app, KeyCode::Tab), Tab::Config);
-    // ↓ passa do Provedor para o Display do Contexto.
+    // ↓ passa do Provedor e do Agente para o Display do Contexto.
+    assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Down));
     assert!(!key(&mut app, KeyCode::Right));
     assert!(app.settings.context.visible);
@@ -156,6 +157,7 @@ fn config_changes_are_saved_in_the_workspace_file() {
         ..App::default()
     };
     app.tab = Tab::Config;
+    key(&mut app, KeyCode::Down); // Agente
     key(&mut app, KeyCode::Down); // Display do Contexto
     key(&mut app, KeyCode::Right);
     let saved = AgentSettings::load_file(&config).expect("config.json gravado");
@@ -728,6 +730,21 @@ fn terminal_tab_opens_a_terminal_in_the_list() {
     assert!(!app.captures_keys());
     app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
     assert_eq!(app.terminals.names(), ["1", "2"]);
+}
+
+#[test]
+fn teams_no_chat_mostra_os_agentes_ao_lado_do_historico() {
+    let mut app = App::default();
+    let screen = |app: &App| -> String {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        buffer.content().iter().map(|c| c.symbol()).collect()
+    };
+    assert!(!screen(&app).contains(" Agentes "));
+    app.settings.team_chat = true;
+    assert!(screen(&app).contains(" Agentes "));
 }
 
 #[test]

@@ -16,7 +16,8 @@
 //!     "interface": "terraforme",
 //!     "context": { "display": "hidden", "auto_compact": false, "limit": 200000, "compact_at": 75 },
 //!     "usage": { "display": "hidden", "total_display": "visible" },
-//!     "teams": { "dev": { "provider": "claude", "model": "opus" } }
+//!     "teams": { "dev": { "provider": "claude", "account": ".claude-trabalho", "model": "opus", "simultaneous": 2 } },
+//!     "team_chat": false
 //!   }
 //! }
 //! ```
@@ -261,19 +262,40 @@ pub struct AgentSettings {
     /// Em quantos minutos o Analista responde uma pergunta parada (0:
     /// desligado); `None` é o padrão ([`AgentSettings::AUTO_ANSWER_DEFAULT`]).
     pub auto_answer: Option<u8>,
+    /// A mensagem do chat principal vai ao time da aba Teams, e não ao agente.
+    pub team_chat: bool,
 }
 
-/// O provedor e o modelo de um bot da aba Teams; `None` é o do chat (no
-/// modelo, o padrão do bot, se ele tem um e o provedor é o Claude).
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+/// O provedor, a conta e o modelo de um bot da aba Teams; `None` é o do chat
+/// (no modelo, o padrão do bot, se ele tem um e o provedor é o Claude).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamBot {
     pub provider: Option<String>,
+    /// Um id das contas do provedor; vazio é a conta Default dele, mesmo com
+    /// o chat em outra. Com outro provedor, `None` também é a Default.
+    pub account: Option<String>,
     pub model: Option<String>,
     /// O bot desativado não trabalha nem recebe mensagens.
     pub disabled: bool,
+    /// Quantas instâncias do bot podem trabalhar ao mesmo tempo.
+    pub simultaneous: u8,
+}
+
+impl Default for TeamBot {
+    fn default() -> Self {
+        Self {
+            provider: None,
+            account: None,
+            model: None,
+            disabled: false,
+            simultaneous: 1,
+        }
+    }
 }
 
 impl TeamBot {
+    pub const SIMULTANEOUS_MAX: u8 = 10;
+
     /// O de um bot sem escolha salva: desativado se o bot começa assim.
     pub fn default_for(id: &str) -> Self {
         Self {
@@ -321,6 +343,9 @@ impl AgentSettings {
             settings.effort = None;
             settings.model = None;
             settings.subagent_model = None;
+        }
+        if let Some(account) = bot.account {
+            settings.account = Some(account).filter(|a| !a.is_empty());
         }
         if bot.model.is_some() {
             settings.model = bot.model;
@@ -377,8 +402,12 @@ impl AgentSettings {
                     let text = |key: &str| bot[key].as_str().map(str::to_string);
                     let bot = TeamBot {
                         provider: text("provider"),
+                        account: text("account"),
                         model: text("model"),
                         disabled: bot["disabled"].as_bool().unwrap_or(false),
+                        simultaneous: bot["simultaneous"]
+                            .as_u64()
+                            .map_or(1, |n| n.clamp(1, TeamBot::SIMULTANEOUS_MAX.into()) as u8),
                     };
                     (id.clone(), bot)
                 })
@@ -387,6 +416,7 @@ impl AgentSettings {
                 .as_u64()
                 .and_then(|m| u8::try_from(m).ok())
                 .filter(|m| Self::AUTO_ANSWER.contains(m)),
+            team_chat: agent["team_chat"] == true,
         })
     }
 
@@ -404,13 +434,21 @@ impl AgentSettings {
                 "subagent_provider": self.subagent_provider,
                 "interface": self.interface.key(),
                 "auto_answer_minutes": self.auto_answer,
+                "team_chat": self.team_chat,
                 "context": self.context.to_json(),
                 "usage": self.usage.to_json(),
                 "teams": self
                     .teams
                     .iter()
                     .map(|(id, bot)| {
-                        (id.clone(), json!({ "provider": bot.provider, "model": bot.model, "disabled": bot.disabled }))
+                        let bot = json!({
+                            "provider": bot.provider,
+                            "account": bot.account,
+                            "model": bot.model,
+                            "disabled": bot.disabled,
+                            "simultaneous": bot.simultaneous,
+                        });
+                        (id.clone(), bot)
                     })
                     .collect::<serde_json::Map<_, _>>(),
             });
@@ -645,11 +683,14 @@ mod tests {
                 "dev".to_string(),
                 TeamBot {
                     provider: Some("claude".into()),
+                    account: Some(".claude-b".into()),
                     model: Some("opus".into()),
                     disabled: true,
+                    simultaneous: 3,
                 },
             )]),
             auto_answer: Some(10),
+            team_chat: true,
         };
         settings.save_file(&path).unwrap();
         assert_eq!(AgentSettings::load_file(&path), Some(settings.clone()));
@@ -821,6 +862,24 @@ mod tests {
         );
         fs::write(&path, "não é json").unwrap();
         assert_eq!(AgentSettings::load_file(&path), None);
+    }
+
+    #[test]
+    fn bot_do_teams_usa_a_conta_dele_ou_a_do_chat() {
+        let mut chat = AgentSettings {
+            account: Some(".claude-a".into()),
+            ..AgentSettings::default()
+        };
+        let account = |chat: &AgentSettings| chat.for_team_bot("qa").account;
+        assert_eq!(account(&chat).as_deref(), Some(".claude-a"));
+        for (chosen, used) in [(".claude-b", Some(".claude-b")), ("", None)] {
+            let bot = TeamBot {
+                account: Some(chosen.into()),
+                ..TeamBot::default()
+            };
+            chat.teams.insert("qa".into(), bot);
+            assert_eq!(account(&chat).as_deref(), used);
+        }
     }
 
     #[test]

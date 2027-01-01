@@ -92,6 +92,7 @@ fn message(entry: &Entry) -> Message<'_> {
     let (role, tool, content) = match entry {
         Entry::User(text) => ("user", None, text),
         Entry::Assistant(text) => ("assistant", None, text),
+        Entry::Bot { name, text } => ("assistant", Some(name.as_str()), text),
         Entry::Tool { name, detail } => ("tool", Some(name.as_str()), detail),
         Entry::ToolResult {
             is_error: false,
