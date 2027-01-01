@@ -1,7 +1,7 @@
 //! Teclado, colagem e mouse da tela principal: quem recebe cada tecla, conforme
 //! o foco e a aba ativa.
 
-use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 
 use super::{App, Focus, SaveChoice, Tab};
 use crate::cli::config;
@@ -100,6 +100,9 @@ impl App {
             self.teams.stop_all();
             return false;
         }
+        if self.focus == Focus::Tabs && self.handle_tabs_key(key) {
+            return false;
+        }
         if self.tab == Tab::Chat && self.focus == Focus::Tabs && self.uses_provider() {
             if key.code == KeyCode::Enter {
                 if self.term.is_some() {
@@ -150,11 +153,7 @@ impl App {
         }
         match (self.focus, key.code) {
             (Focus::Tabs, KeyCode::Tab) => {
-                self.tab = self.tab.next(self.update_view.available());
-                if self.tab == Tab::Config {
-                    self.chat.refresh_catalog();
-                    self.team_models.refresh();
-                }
+                self.open_tab(self.tab.next(self.update_view.available()))
             }
             (Focus::Tabs, KeyCode::Esc) => self.focus = Focus::Quit,
             (Focus::Quit, KeyCode::Enter) => self.focus = Focus::Confirm(true),
@@ -207,27 +206,83 @@ impl App {
         }
     }
 
-    /// Na barra de chats, `Alt+N` abre um chat novo, `Alt+←/→` troca de chat
-    /// e `Alt+W` fecha o chat aberto. Retorna `true` se a tecla foi usada.
+    fn open_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        if tab == Tab::Config {
+            self.chat.refresh_catalog();
+            self.team_models.refresh();
+        }
+    }
+
+    /// Na barra de abas, `Shift+1, 2, 3...` abre a aba desse lugar e
+    /// `Shift+←/→`, a do lado. Retorna `true` se a tecla foi usada.
+    fn handle_tabs_key(&mut self, key: KeyEvent) -> bool {
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            || self.keeps_shift(&key)
+        {
+            return false;
+        }
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let update = self.update_view.available();
+        let tab = match key.code {
+            KeyCode::Left if shift => Some(self.tab.step(-1, update)),
+            KeyCode::Right if shift => Some(self.tab.step(1, update)),
+            KeyCode::Char(c) => shift_digit(c, shift).and_then(|n| {
+                Tab::ALL
+                    .into_iter()
+                    .filter(|tab| tab.visible(update))
+                    .nth(n - 1)
+            }),
+            _ => None,
+        };
+        let Some(tab) = tab else {
+            return false;
+        };
+        self.open_tab(tab);
+        true
+    }
+
+    /// Um campo da aba fica com a tecla: nele, o `Shift` digita ou seleciona.
+    fn keeps_shift(&self, key: &KeyEvent) -> bool {
+        match self.tab {
+            Tab::Chat => !self.uses_provider() && self.current_chat().keeps_shift(key),
+            Tab::Teams => self.teams.current().keeps_shift(key),
+            Tab::Config => self.config_view.is_editing(),
+            _ => false,
+        }
+    }
+
+    /// Na barra de chats, `Ctrl+0` abre o Principal, `Ctrl+1, 2, 3...` os
+    /// outros e `Ctrl+←/→` o do lado; `Alt+N` abre um chat novo e `Alt+W`
+    /// fecha o aberto. Retorna `true` se a tecla foi usada.
     fn handle_chats_key(&mut self, key: KeyEvent) -> bool {
-        if !key.modifiers.contains(crossterm::event::KeyModifiers::ALT) {
+        let total = self.chats.len() + 1;
+        if key.modifiers == KeyModifiers::CONTROL && total > 1 {
+            match key.code {
+                KeyCode::Left => self.active_chat = (self.active_chat + total - 1) % total,
+                KeyCode::Right => self.active_chat = (self.active_chat + 1) % total,
+                KeyCode::Char(c) => match c.to_digit(10).map(|n| n as usize) {
+                    Some(n) if n < total => self.active_chat = n,
+                    _ => return false,
+                },
+                _ => return false,
+            }
+            return true;
+        }
+        if !key.modifiers.contains(KeyModifiers::ALT) {
             return false;
         }
         if let KeyCode::Char('n' | 'N') = key.code {
             self.new_chat();
             return true;
         }
-        if self.chats.is_empty() {
-            return false;
+        if matches!(key.code, KeyCode::Char('w' | 'W')) && self.active_chat > 0 {
+            self.close_chat();
+            return true;
         }
-        let total = self.chats.len() + 1;
-        match key.code {
-            KeyCode::Left => self.active_chat = (self.active_chat + total - 1) % total,
-            KeyCode::Right => self.active_chat = (self.active_chat + 1) % total,
-            KeyCode::Char('w' | 'W') => self.close_chat(),
-            _ => return false,
-        }
-        true
+        false
     }
 
     /// Mouse: no input da aba Chat (posicionar o cursor e selecionar), nos
@@ -253,5 +308,21 @@ impl App {
             }
             Tab::Atualizacao => {}
         }
+    }
+}
+
+/// O número de um `Shift+número`: o terminal manda o símbolo dele, que muda
+/// com o teclado (o `Shift+2` é `@` no ABNT2 e no americano, `"` no
+/// português), ou o próprio número com o `Shift`.
+fn shift_digit(c: char, shift: bool) -> Option<usize> {
+    match c {
+        '!' => Some(1),
+        '@' | '"' => Some(2),
+        '#' | '£' => Some(3),
+        '$' => Some(4),
+        '%' => Some(5),
+        '^' | '¨' => Some(6),
+        '1'..='9' if shift => c.to_digit(10).map(|n| n as usize),
+        _ => None,
     }
 }

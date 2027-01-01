@@ -30,7 +30,8 @@ use super::{
 use crate::settings::{AgentSettings, TeamBot};
 use crate::theme;
 
-const HELP: &str = "↑/↓ escolher · ←/→ coluna ou alterar · Enter modificar · Tab aba · Esc voltar";
+const HELP: &str =
+    "↑/↓ escolher · ←/→ coluna ou alterar · Enter modificar · Shift+←/→ aba · Esc voltar";
 const HELP_EDIT: &str = "←/→ trocar o valor · Enter/Esc terminar";
 const HELP_NUMBER: &str = "Enter salvar · Esc cancelar";
 /// As configurações acima da tabela.
@@ -97,6 +98,10 @@ impl AgentPage {
         } else {
             HELP
         }
+    }
+
+    pub fn is_editing(&self) -> bool {
+        self.editing || self.executions.editing()
     }
 
     /// Termina a modificação em andamento; `false` se não havia uma.

@@ -49,8 +49,8 @@ use crate::theme::{self, Variant};
 use context::SkillCost;
 
 pub const HELP: &str =
-    "clique num dia: horas · c com/sem cache · r atualizar · Tab trocar aba · Esc ir para Sair";
-const HELP_DAY: &str = "Esc voltar aos dias · c com/sem cache · r atualizar · Tab trocar aba";
+    "clique num dia: horas · c com/sem cache · r atualizar · Shift+←/→ aba · Esc ir para Sair";
+const HELP_DAY: &str = "Esc voltar aos dias · c com/sem cache · r atualizar · Shift+←/→ aba";
 /// Depois disso, o consumo mostrado é recarregado.
 const STALE: Duration = Duration::from_secs(60);
 /// Largura máxima da barra de progresso.

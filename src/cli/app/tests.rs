@@ -500,22 +500,61 @@ fn new_chats_show_up_below_the_nav_bar() {
     terminal.draw(|frame| app.draw(frame)).unwrap();
     let buffer = terminal.backend().buffer();
     let row = |y: u16| (0..60).map(|x| buffer[(x, y)].symbol()).collect::<String>();
-    assert!(row(4).starts_with("│  Principal   Chat 2 "), "{}", row(4));
+    assert!(row(4).starts_with("│  Principal   Chat 1 "), "{}", row(4));
     // Com Alt+N, o chat novo fica ativo; o Principal não.
     assert_eq!(buffer[(17, 4)].bg, theme::tab_active().bg.unwrap());
     assert_ne!(buffer[(3, 4)].bg, theme::tab_active().bg.unwrap());
 
     let alt = |code| KeyEvent::new(code, KeyModifiers::ALT);
-    // Alt+N deixa o chat novo ativo; Alt+→ dá a volta ao Principal.
-    app.handle_key(alt(KeyCode::Right));
+    let ctrl = |code| KeyEvent::new(code, KeyModifiers::CONTROL);
+    // Alt+N deixa o chat novo ativo; Ctrl+→ dá a volta ao Principal.
+    app.handle_key(ctrl(KeyCode::Right));
     assert_eq!(app.active_chat, 0);
-    app.handle_key(alt(KeyCode::Left));
+    app.handle_key(ctrl(KeyCode::Left));
+    assert_eq!(app.active_chat, 1);
+    app.handle_key(ctrl(KeyCode::Char('0')));
+    assert_eq!(app.active_chat, 0);
+    app.handle_key(ctrl(KeyCode::Char('1')));
     assert_eq!(app.active_chat, 1);
     app.handle_key(alt(KeyCode::Char('w')));
     assert_eq!(app.chats.len(), 0, "o chat novo fecha");
     assert_eq!(app.active_chat, 0);
     app.handle_key(alt(KeyCode::Char('w')));
     assert_eq!(app.chats.len(), 0, "o chat do terra não fecha");
+}
+
+#[test]
+fn shift_troca_de_aba_menos_escrevendo() {
+    let mut app = App::default();
+    let shift = |app: &mut App, code| {
+        app.handle_key(KeyEvent::new(code, KeyModifiers::SHIFT));
+        app.tab
+    };
+    assert_eq!(shift(&mut app, KeyCode::Right), Tab::Teams);
+    assert_eq!(shift(&mut app, KeyCode::Left), Tab::Chat);
+    assert_eq!(shift(&mut app, KeyCode::Char('#')), Tab::Terminal);
+    assert_eq!(shift(&mut app, KeyCode::Char('!')), Tab::Chat);
+    // Escrevendo, o Shift+1 é o `!` e a seta seleciona o texto.
+    press(&mut app, KeyCode::Char('i'));
+    assert_eq!(shift(&mut app, KeyCode::Char('!')), Tab::Chat);
+    assert_eq!(shift(&mut app, KeyCode::Left), Tab::Chat);
+    assert!(app.copy_ambient_selection());
+}
+
+#[test]
+fn rodape_do_chat_so_mostra_o_que_da_para_fazer() {
+    let mut app = App::default();
+    assert!(!app.chat_help().contains("Ctrl+←/→"));
+    press(&mut app, KeyCode::Char('i'));
+    let help = app.chat_help();
+    assert!(!help.contains("nova linha") && !help.contains("Enter enviar"));
+    assert!(help.contains("Shift+←/→ aba"));
+    press(&mut app, KeyCode::Char('x'));
+    let help = app.chat_help();
+    assert!(help.contains("nova linha") && help.contains("Enter enviar"));
+    assert!(!help.contains("Shift+←/→ aba"));
+    app.new_chat();
+    assert!(app.chat_help().contains("Ctrl+←/→ chat"));
 }
 
 #[test]
@@ -526,10 +565,10 @@ fn alt_n_opens_a_new_chat_in_the_same_terra() {
     app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
     assert_eq!(app.chats.len(), 1);
     assert_eq!(app.active_chat, 1);
-    assert_eq!(app.chats[0].title, "Chat 2");
+    assert_eq!(app.chats[0].title, "Chat 1");
     app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
     assert_eq!(app.active_chat, 2);
-    assert_eq!(app.chats[1].title, "Chat 3");
+    assert_eq!(app.chats[1].title, "Chat 2");
 }
 
 #[test]

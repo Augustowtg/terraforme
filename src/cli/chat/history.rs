@@ -332,6 +332,10 @@ impl History {
     }
 
     /// A barra só aparece logo depois de rolar, e só se a conversa não cabe.
+    pub fn can_scroll(&self) -> bool {
+        self.max_scroll.get() > 0
+    }
+
     fn scrollbar_visible(&self) -> bool {
         self.max_scroll.get() > 0
             && self

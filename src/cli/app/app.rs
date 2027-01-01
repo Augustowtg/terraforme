@@ -6,7 +6,8 @@
 //! Cada terra conta ao daemon orquestrador (o [`hub`]) o que está fazendo a
 //! cada tick. Chats além do principal se abrem
 //! com `Alt+N`: aparecem numa barra de chats embaixo da barra de abas, no
-//! mesmo tema, e `Alt+←/→` troca de chat.
+//! mesmo tema. O `Shift` navega nas abas, o `Ctrl` nos chats e o `Alt` nas
+//! listas laterais (Teams e Terminal), com o número ou as setas.
 
 mod auto_answer;
 mod draw;
@@ -79,11 +80,17 @@ impl Tab {
     /// Próxima aba, voltando para a primeira depois da última. A aba
     /// Atualização só entra com versão nova (`update`).
     fn next(self, update: bool) -> Tab {
-        let next = Self::ALL[(self as usize + 1) % Self::ALL.len()];
-        if !next.visible(update) {
-            return next.next(update);
-        }
-        next
+        self.step(1, update)
+    }
+
+    /// A aba ao lado (`step` 1 ou -1), dando a volta.
+    fn step(self, step: isize, update: bool) -> Tab {
+        let tabs: Vec<Tab> = Self::ALL
+            .into_iter()
+            .filter(|tab| *tab == self || tab.visible(update))
+            .collect();
+        let at = tabs.iter().position(|tab| *tab == self).unwrap_or(0);
+        tabs[(at as isize + step).rem_euclid(tabs.len() as isize) as usize]
     }
 
     fn visible(self, update: bool) -> bool {
@@ -331,7 +338,8 @@ impl App {
         if let Some(file) = &self.history {
             chat.set_history_file(file.clone());
         }
-        let title = format!("Chat {}", self.chats.len() + 2);
+        // O número é o do `Ctrl+1, 2, 3...` que leva a ele.
+        let title = format!("Chat {}", self.chats.len() + 1);
         self.chats.push(ChatTab {
             id: hub::protocol::new_id(),
             run: None,
@@ -349,6 +357,12 @@ impl App {
             tab.chat.save_history();
             self.closed_tokens += tab.chat.tokens_used();
             self.active_chat -= 1;
+            // Os chats seguintes mudaram de lugar: o número acompanha.
+            for (i, tab) in self.chats.iter_mut().enumerate() {
+                if tab.run.is_none() {
+                    tab.title = format!("Chat {}", i + 1);
+                }
+            }
         }
     }
 

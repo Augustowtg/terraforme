@@ -43,9 +43,9 @@ pub use agents::AgentPage;
 pub use providers::{Checked, ProviderAccounts, ProviderPage};
 
 const HELP: &str =
-    "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab extensões · Tab trocar aba · Esc ir para Sair";
+    "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab extensões · Shift+←/→ aba · Esc ir para Sair";
 const HELP_MODEL: &str = "↑/↓ escolher · Enter selecionar · Esc fechar";
-const HELP_EXTENSIONS: &str = "↑/↓ escolher · Espaço ativar/usar sempre/desativar · c configurar as marcadas · ←/→ página · Shift+Tab geral · Tab trocar aba · Esc ir para Sair";
+const HELP_EXTENSIONS: &str = "↑/↓ escolher · Espaço ativar/usar sempre/desativar · c configurar as marcadas · ←/→ página · Shift+Tab geral · Shift+←/→ aba · Esc ir para Sair";
 /// Largura da coluna dos nomes das configurações.
 const LABEL_WIDTH: usize = 18;
 /// Extensões em cada página.
@@ -227,6 +227,11 @@ impl ConfigView {
             Section::General => HELP,
             Section::Extensions => HELP_EXTENSIONS,
         }
+    }
+
+    /// Um menu ou um valor em edição fica com as teclas.
+    pub fn is_editing(&self) -> bool {
+        self.model_menu.is_some() || self.agents.as_ref().is_some_and(AgentPage::is_editing)
     }
 
     pub fn set_notice(&mut self, notice: String) {
