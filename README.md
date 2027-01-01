@@ -347,9 +347,13 @@ Os paths são canonicalizados antes de serem salvos: ficam absolutos, sem `..` e
 ## Desenvolvimento
 
 ```bash
+cargo check              # só valida tipos e borrow checker: o mais rápido enquanto edita
 cargo run -- workspace   # roda sem instalar
 cargo test               # testes da camada de banco
+cargo build --timings    # relatório de quanto cada crate demora, em target/cargo-timings/
 ```
+
+Para reaproveitar as dependências já compiladas entre projetos e depois de um `cargo clean`, instale o [sccache](https://github.com/mozilla/sccache) e defina a variável de ambiente `RUSTC_WRAPPER=sccache`.
 
 O código é organizado por funcionalidade: cada módulo tem uma responsabilidade, os testes de unidade ficam junto do código (`#[cfg(test)]`), e módulos com muitos testes os separam num `tests.rs` próprio.
 
