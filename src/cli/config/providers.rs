@@ -23,9 +23,9 @@ use crate::engine::agent::{AccountOption, AccountState, AccountStatus};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
 
-const HELP_ACCOUNTS: &str = "↑/↓ escolher · Enter usar/entrar · v várias contas · → configurações · Tab trocar aba · Esc voltar";
+const HELP_ACCOUNTS: &str = "↑/↓ escolher · Enter usar/entrar · v várias contas · → configurações · Shift+←/→ aba · Esc voltar";
 const HELP_SETTINGS: &str =
-    "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab contas · Tab trocar aba · Esc voltar";
+    "↑/↓ escolher · ←/→ ou Enter alterar · Shift+Tab contas · Shift+←/→ aba · Esc voltar";
 /// As configurações da direita.
 const SETTINGS: [Field; 4] = [
     Field::Provider,

@@ -1,6 +1,6 @@
 //! Aba Teams: à esquerda, o chat Geral e os bots, cada um com a sua função
 //! (o prompt dele); à direita, a conversa com o selecionado e o input
-//! embaixo. `Alt+↑/↓` trocam de chat e `Alt+S` para todos os bots.
+//! embaixo. `Alt+↑/↓` e `Alt+0, 1, 2...` trocam de chat e `Alt+S` para todos os bots.
 //!
 //! Todos os bots ficam online, mas só o Diretor recebe a mensagem do Geral:
 //! ele decide quem trabalha, com linhas `@Nome: tarefa` na resposta, e os
@@ -33,7 +33,8 @@ use crate::orchestrator::run::{self, Run, RunState};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
 
-pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
+const HELP: &str = "Alt+↑/↓ trocar chat";
+const HELP_STOP: &str = "Alt+S parar todos";
 /// O nome do chat que fala com todos os bots.
 const GERAL: &str = "Geral";
 /// Largura da barra lateral.
@@ -1063,11 +1064,22 @@ impl TeamsView {
 
     /// As teclas do que está na tela, para o rodapé.
     pub fn help(&self) -> String {
-        format!("{} · {HELP}", self.current().help())
+        let chat = self.current();
+        let help = chat.help();
+        if chat.is_modal() {
+            return help.into_owned();
+        }
+        let mut parts = vec![help.as_ref(), HELP];
+        if !self.working().is_empty() || !self.inbox.is_empty() {
+            parts.push(HELP_STOP);
+        }
+        parts.retain(|p| !p.is_empty());
+        parts.join(" · ")
     }
 
-    /// `Alt+↑/↓` trocam de chat e `Alt+S` para todos; o resto vai para o
-    /// chat na tela. Retorna se a tecla foi usada.
+    /// `Alt+↑/↓` trocam de chat, `Alt+0` abre o Geral, `Alt+1, 2, 3...` os
+    /// bots na ordem da lista e `Alt+S` para todos; o resto vai para o chat
+    /// na tela. Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         if is_stop_all(&key) {
             self.stop_all();
@@ -1082,6 +1094,14 @@ impl TeamsView {
                 KeyCode::Down => {
                     self.step(true);
                     return true;
+                }
+                // O AltGr chega como Ctrl+Alt no Windows, e digita.
+                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    let chat = c.to_digit(10).map(|n| n as usize);
+                    if let Some(chat) = chat.and_then(|n| self.listed().get(n).copied()) {
+                        self.select(chat, None);
+                        return true;
+                    }
                 }
                 _ => {}
             }
@@ -1268,14 +1288,15 @@ impl TeamsView {
                 lines
             })
             .collect();
-        if lines.is_empty() {
-            lines.push(Line::styled("Nenhum trabalhando.", theme::muted()));
-        }
-        let block = Block::bordered()
+        let mut block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(theme::border())
-            .title(" Agentes ")
-            .title_bottom(Line::styled(" Alt+S parar todos ", theme::muted()));
+            .title(" Agentes ");
+        if lines.is_empty() {
+            lines.push(Line::styled("Nenhum trabalhando.", theme::muted()));
+        } else {
+            block = block.title_bottom(Line::styled(format!(" {HELP_STOP} "), theme::muted()));
+        }
         frame.render_widget(Paragraph::new(lines).block(block), area);
     }
 
@@ -1701,6 +1722,11 @@ mod tests {
         // O Alt+↓ do Diretor pula o desativado.
         view.selected = 1;
         view.handle_key(alt(KeyCode::Down));
+        assert_eq!(view.selected, 3);
+        // O Alt+número segue a lista: 0 é o Geral e o 2, o segundo bot dela.
+        view.handle_key(alt(KeyCode::Char('0')));
+        assert_eq!(view.selected, 0);
+        view.handle_key(alt(KeyCode::Char('2')));
         assert_eq!(view.selected, 3);
     }
 

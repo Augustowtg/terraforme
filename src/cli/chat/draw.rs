@@ -18,21 +18,17 @@ use crate::engine::agent::{self, PermissionMode};
 use crate::platform::host::Host;
 use crate::theme::{self, Variant};
 
-pub(super) const HELP_NORMAL: &str =
-    "i escrever · Shift+Tab modo · PgUp/PgDn rolar · Tab trocar aba · Esc ir para Sair";
-// Terminal de uma execução: o Esc muda entre a aba Chat e a Teams, e fica de fora.
-const HELP_VIEWER: &str = "PgUp/PgDn rolar · Tab trocar aba";
+pub(super) const HELP_NORMAL: &str = "i escrever · Shift+Tab modo · Esc ir para Sair";
 const HELP_INTERRUPT: &str = "Enter/s interromper · Esc/n continuar";
-const HELP_RUNNING: &str = "Esc interromper · i escrever · Shift+Tab modo · PgUp/PgDn rolar";
+const HELP_RUNNING: &str = "Esc interromper · i escrever · Shift+Tab modo";
+const HELP_SCROLL: &str = "PgUp/PgDn rolar";
 // O Shift+Enter só pula linha nos terminais com o protocolo do kitty e no
 // Windows; no GNOME Terminal e no Ptyxis ele chega igual ao Enter. O Alt+Enter
 // vale nos outros, menos no Windows, onde liga a tela cheia.
-fn help_insert() -> String {
-    format!(
-        "Enter enviar · {} nova linha · Esc parar · @ arquivo · / comando",
-        Host::current().newline()
-    )
+fn help_newline() -> String {
+    format!("{} nova linha", Host::current().newline())
 }
+const HELP_INSERT: &str = "Esc parar · @ arquivo · / comando";
 const HELP_PICKER: &str = "↑/↓ escolher · Tab/Enter inserir · Esc fechar · digite para filtrar";
 pub(super) const HELP_MODEL: &str =
     "↑/↓ escolher · ←/→ esforço · Enter selecionar · Esc voltar/fechar";
@@ -64,11 +60,45 @@ impl Chat {
             _ if self.prompts.is_open() => HELP_PERMISSION,
             _ if self.input.command_picker_open() => HELP_COMMANDS,
             _ if self.input.picker_open() => HELP_PICKER,
-            _ if self.read_only => HELP_VIEWER,
-            InputMode::Normal if self.run.is_some() => HELP_RUNNING,
-            InputMode::Normal => HELP_NORMAL,
-            InputMode::Insert => return Cow::Owned(help_insert()),
+            mode => return Cow::Owned(self.help_input(mode)),
         })
+    }
+
+    /// As teclas do input e do histórico, só as que fazem algo agora.
+    fn help_input(&self, mode: InputMode) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        match mode {
+            // Terminal de uma execução: o Esc muda entre a aba Chat e a Teams,
+            // e fica de fora.
+            _ if self.read_only => {}
+            InputMode::Normal if self.run.is_some() => parts.push(HELP_RUNNING.into()),
+            InputMode::Normal => parts.push(HELP_NORMAL.into()),
+            InputMode::Insert => {
+                let text = self.input.text();
+                // Com o agente respondendo, só a pergunta lateral é enviada.
+                let sends = self.run.is_none() || text.starts_with("/btw ");
+                if sends && !text.trim().is_empty() {
+                    parts.push("Enter enviar".into());
+                }
+                if !text.is_empty() {
+                    parts.push(help_newline());
+                }
+                parts.push(HELP_INSERT.into());
+            }
+        }
+        if self.history.can_scroll() {
+            parts.push(HELP_SCROLL.into());
+        }
+        parts.join(" · ")
+    }
+
+    /// Um menu, uma lista, um pedido ou uma confirmação está aberto e fica
+    /// com as teclas.
+    pub fn is_modal(&self) -> bool {
+        self.confirm_interrupt
+            || self.model_menu.is_some()
+            || self.prompts.is_open()
+            || self.input.picker_open()
     }
 
     /// Histórico da conversa (acima do painel).

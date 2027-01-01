@@ -4,6 +4,20 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.121] - 2027-01-01
+
+### Adicionado
+
+- `Shift+1, 2, 3...` e `Shift+←`/`→` trocam de aba. Escrevendo, `Shift+número` digita o símbolo e, com texto no input, `Shift+←`/`→` seleciona (#304).
+- `Ctrl+0` abre o chat Principal e `Ctrl+1, 2, 3...`, os outros (#304).
+- `Alt+1, 2, 3...` escolhe o bot na aba Teams (`Alt+0` é o Geral) e o terminal na aba Terminal (#304).
+
+### Alterado
+
+- `Ctrl+←`/`→` troca de chat na aba Chat, no lugar do `Alt+←`/`→` (#304).
+- O rodapé do Chat, do Teams e do Terminal só mostra as teclas que fazem algo naquele momento: com o input vazio, por exemplo, enviar e pular linha não aparecem (#304).
+- Os chats do `Alt+N` são numerados a partir do **Chat 1**, o mesmo número do `Ctrl`, e renumerados quando um fecha (#304).
+
 ## [0.14.120] - 2027-01-01
 
 ### Removido

@@ -154,6 +154,10 @@ impl InputBox {
         self.mode
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.buffer.is_empty()
+    }
+
     /// O texto para enviar: cada menção vira `@caminho` (ou `/skill`, ou a
     /// instrução do padrão).
     pub fn text(&self) -> String {

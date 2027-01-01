@@ -15,7 +15,7 @@ use ratatui::widgets::{Block, Padding, Paragraph, Wrap};
 use crate::theme;
 use crate::upgrade::{self, Update};
 
-pub const HELP: &str = "Enter instalar · ↑/↓ rolar · Tab trocar aba · Esc ir para Sair";
+pub const HELP: &str = "Enter instalar · ↑/↓ rolar · Shift+←/→ aba · Esc ir para Sair";
 
 /// O que a thread da verificação manda: a versão nova (ou nenhuma) e, se
 /// houver, como terminou a instalação em segundo plano.

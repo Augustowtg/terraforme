@@ -101,7 +101,9 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 | Tecla | Ação |
 | --- | --- |
-| `Tab` | Troca de aba (Chat, Teams, Terminal, Atualização — só com versão nova —, Consumo e Configurações) |
+| `Shift+1`, `2`, `3`... / `Shift+←` / `Shift+→` | Trocam de aba (Chat, Teams, Terminal, Atualização — só com versão nova —, Consumo e Configurações); o `Tab` também passa à próxima. Escrevendo, `Shift+número` digita o símbolo (`!`, `@`...) e, com texto no input, `Shift+←`/`→` seleciona |
+| `Ctrl+0`, `1`, `2`... / `Ctrl+←` / `Ctrl+→` (aba Chat) | Trocam de chat: `0` é o Principal e os números, os do `Alt+N`. Alguns terminais ficam com o `Ctrl+número` (ex.: o `Ctrl+0` no Windows Terminal); neles, use as setas |
+| `Alt+N` / `Alt+W` (aba Chat) | Abre um chat novo / fecha o chat aberto (o Principal não fecha) |
 | `i` / `a` (aba Chat) | Entra no modo INSERT da caixa de mensagem |
 | `Enter` (escrevendo) | Envia a mensagem ao Claude |
 | `↑` / `↓` (escrevendo) | Mostram as mensagens já enviadas (as 10 últimas guardadas no workspace, de execuções anteriores, e as desta execução), da mais nova para a mais antiga. Com o texto em várias linhas, primeiro andam entre as linhas. Depois da mais nova, o `↓` volta ao que estava sendo escrito |
@@ -119,11 +121,11 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `Esc` no modo INSERT | Volta ao modo NORMAL |
 | Mouse no input (aba Chat) | Clique posiciona o cursor; arrastar seleciona o texto (digitar substitui a seleção) |
 | `Shift+Tab` (aba Chat) | Alterna o modo de permissão: Agente → Yolo → Manual → Accept Edits → Plan Mode. Fora do padrão (Agente), aparece o badge `Modo: ...`; o de consumo aparece depois do primeiro token. No canto direito da mesma linha, embaixo do status, a **barra de contexto** mostra o tamanho do contexto da sessão (ex.: `45K / 150K (30%)`): verde, laranja a partir da metade do ponto de compactar e vermelho a partir de 75% dele; no ponto, ela mostra **Compacte a conversa**. A barra vem oculta: para vê-la, troque o Display na seção Contexto da aba Configurações. À esquerda dela, a **barra de consumo** mostra quanto resta da sessão de 5 horas do provedor e quando ela zera (ex.: `58% · reseta 15:00`): verde, laranja de 50% para baixo, vermelha de 25% para baixo e cinza ao chegar em 0%. Ela vem oculta; para vê-la, troque o Display na seção Consumo da aba Configurações. Ela é atualizada quando uma resposta do agente termina e fica salva no `terra.sqlite`; ao abrir o terra, vale a última |
-| `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
+| `Alt+↑` / `Alt+↓` / `Alt+0`, `1`, `2`... (aba Teams) | Trocam de chat: `0` é o Geral e os números, os bots na ordem da lista |
 | `Alt+S` (aba Teams, e no Chat com o Teams) | Para todos os bots |
 | `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai (`Alt+Q` no terminal do VS Code, que fica com o `Ctrl+Q`) |
 | `Alt+N` (aba Terminal) | Abre um terminal novo |
-| `Alt+↑` / `Alt+↓` (aba Terminal) | Trocam de terminal |
+| `Alt+↑` / `Alt+↓` / `Alt+1`, `2`, `3`... (aba Terminal) | Trocam de terminal |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` tenta de novo a instalação se ela falhou; `↑`/`↓` rolam as notas |
 | `Shift+Tab` (aba Configurações) | Alterna entre a seção Geral e a seção Extensões |
 | `Espaço` (aba Configurações, Extensões) | Passa a extensão em foco de inativa para ativa nesta conta, usar sempre e inativa de novo; `←`/`→` trocam de página |

@@ -16,8 +16,10 @@ use super::term::Term;
 use crate::platform::host::Host;
 use crate::theme;
 
-pub const HELP: &str = "Enter entrar no terminal · Alt+N novo terminal · Alt+↑/↓ trocar terminal · roda do mouse ou \
-     Shift+PgUp/PgDn rolar · Tab trocar aba";
+const HELP: &str = "Enter entrar no terminal · Alt+N novo terminal";
+const HELP_EMPTY: &str = "Enter/Alt+N novo terminal";
+const HELP_SWITCH: &str = "Alt+↑/↓ trocar terminal";
+const HELP_TABS: &str = "Shift+←/→ aba · Esc ir para Sair";
 /// As linhas que a roda do mouse rola por vez.
 const WHEEL_LINES: isize = 3;
 const SIDEBAR_WIDTH: u16 = 22;
@@ -61,6 +63,15 @@ pub struct Terminals {
 impl Terminals {
     pub fn focused(&self) -> bool {
         self.focus && !self.list.is_empty()
+    }
+
+    /// As teclas de fora do terminal, para o rodapé.
+    pub fn help(&self) -> String {
+        match self.list.len() {
+            0 => format!("{HELP_EMPTY} · {HELP_TABS}"),
+            1 => format!("{HELP} · {HELP_TABS}"),
+            _ => format!("{HELP} · {HELP_SWITCH} · {HELP_TABS}"),
+        }
     }
 
     pub fn names(&self) -> Vec<&str> {
@@ -162,7 +173,8 @@ impl Terminals {
     }
 
     /// Fora do terminal: `Enter` entra (abrindo um, se não há), digitar
-    /// uma letra entra com ela, `Alt+N` abre outro e `Alt+↑/↓` trocam.
+    /// uma letra entra com ela, `Alt+N` abre outro, `Alt+↑/↓`
+    /// trocam e `Alt+1, 2, 3...` abre o terminal com esse número.
     /// Retorna se a tecla foi usada.
     pub fn handle_key(&mut self, key: KeyEvent, dir: Option<&Path>) -> bool {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
@@ -180,6 +192,13 @@ impl Terminals {
                 self.send_key(key);
             }
             KeyCode::Char('n' | 'N') if alt => _ = self.open(dir, true),
+            KeyCode::Char(c) if alt && !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                let number = c.to_string();
+                match self.list.iter().position(|(name, _)| *name == number) {
+                    Some(i) => self.selected = i,
+                    None => return false,
+                }
+            }
             KeyCode::Up if alt => self.selected = (self.selected + total - 1) % total,
             KeyCode::Down if alt => self.selected = (self.selected + 1) % total,
             _ => return false,

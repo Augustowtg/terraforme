@@ -9,7 +9,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
 use super::{App, Focus, MAIN_CHAT_TITLE, SaveChoice, Tab};
-use crate::cli::terminals;
 use crate::cli::update;
 use crate::platform::host::Host;
 use crate::theme;
@@ -20,11 +19,12 @@ const TAB_GAP: &str = " ";
 /// histórico para ele aparecer.
 const TEAM_WIDTH: u16 = 34;
 const TEAM_CHAT_MIN_WIDTH: u16 = 44;
-const HELP: &str = "Tab trocar aba · Esc ir para Sair";
 const HELP_QUIT: &str = "Enter sair · Tab/Esc voltar às abas";
-const HELP_PROVIDER: &str = "Enter entrar no terminal · Tab trocar aba · Esc ir para Sair";
-const HELP_CHATS: &str = "Alt+N novo chat · Alt+←/→ trocar chat · Alt+W fechar chat";
+const HELP_PROVIDER: &str = "Enter entrar no terminal · Shift+←/→ aba · Esc ir para Sair";
+const HELP_TABS: &str = "Shift+←/→ aba";
+const HELP_CHATS: &str = "Ctrl+←/→ chat";
 const HELP_NEW_CHAT: &str = "Alt+N novo chat";
+const HELP_CLOSE_CHAT: &str = "Alt+W fechar chat";
 const HELP_CONFIRM: &str = "←/→ escolher · Enter confirmar · Esc cancelar";
 const CONFIRM_TITLE: &str = " Sair ";
 pub(super) const CONFIRM_TEXT: &str = "Deseja sair do terraforme?";
@@ -45,21 +45,28 @@ impl App {
         self.draw_content(frame, content);
         let help: Cow<'static, str> = match self.focus {
             Focus::Tabs if self.captures_keys() => {
-                format!("{} voltar às abas", Host::current().leave_term()).into()
+                let leave = Host::current().leave_term();
+                match self.tab {
+                    Tab::Terminal => {
+                        format!("{leave} voltar às abas · Shift+PgUp/PgDn rolar").into()
+                    }
+                    _ => format!("{leave} voltar às abas").into(),
+                }
             }
             Focus::Tabs if self.tab == Tab::Chat && self.uses_provider() => HELP_PROVIDER.into(),
-            Focus::Tabs if self.tab == Tab::Chat && !self.chats.is_empty() => {
-                format!("{} · {HELP_CHATS}", self.current_chat().help()).into()
-            }
-            Focus::Tabs if self.tab == Tab::Chat => {
-                format!("{} · {HELP_NEW_CHAT}", self.current_chat().help()).into()
-            }
-            Focus::Tabs if self.tab == Tab::Teams => self.teams.help().into(),
-            Focus::Tabs if self.tab == Tab::Terminal => terminals::HELP.into(),
-            Focus::Tabs if self.tab == Tab::Config => self.config_view.help().into(),
-            Focus::Tabs if self.tab == Tab::Consumo => self.usage.help().into(),
-            Focus::Tabs if self.tab == Tab::Atualizacao => update::HELP.into(),
-            Focus::Tabs => HELP.into(),
+            Focus::Tabs => match self.tab {
+                Tab::Chat => self.chat_help().into(),
+                Tab::Teams => {
+                    let chat = self.teams.current();
+                    let tabs =
+                        (!chat.is_modal() && !chat.selects_with_shift()).then_some(HELP_TABS);
+                    join_help([self.teams.help().as_str()].into_iter().chain(tabs)).into()
+                }
+                Tab::Terminal => self.terminals.help().into(),
+                Tab::Config => self.config_view.help().into(),
+                Tab::Consumo => self.usage.help().into(),
+                Tab::Atualizacao => update::HELP.into(),
+            },
             Focus::Quit => HELP_QUIT.into(),
             Focus::Confirm(_) | Focus::SaveAsk(_) => HELP_CONFIRM.into(),
         };
@@ -72,6 +79,25 @@ impl App {
             Focus::SaveAsk(choice) => draw_save_ask(frame, area, choice),
             _ => {}
         }
+    }
+
+    /// O rodapé da aba Chat: as teclas do chat e as das barras de abas e de
+    /// chats, só as que fazem algo agora.
+    pub(super) fn chat_help(&self) -> String {
+        let chat = self.current_chat();
+        let help = chat.help();
+        // Um menu, uma lista ou um pedido aberto: só as teclas dele.
+        if chat.is_modal() {
+            return help.into_owned();
+        }
+        let hints = [
+            (!chat.selects_with_shift(), HELP_TABS),
+            (!self.chats.is_empty(), HELP_CHATS),
+            (true, HELP_NEW_CHAT),
+            (self.active_chat > 0, HELP_CLOSE_CHAT),
+        ];
+        let hints = hints.into_iter().filter(|(on, _)| *on).map(|(_, h)| h);
+        join_help([help.as_ref()].into_iter().chain(hints))
     }
 
     fn draw_nav(&self, frame: &mut Frame, area: Rect) {
@@ -256,6 +282,12 @@ impl App {
             area,
         );
     }
+}
+
+/// As dicas do rodapé numa linha, sem as vazias.
+fn join_help<'a>(parts: impl Iterator<Item = &'a str>) -> String {
+    let parts: Vec<&str> = parts.filter(|p| !p.is_empty()).collect();
+    parts.join(" · ")
 }
 
 /// Barra de abas, conteúdo da aba e rodapé.

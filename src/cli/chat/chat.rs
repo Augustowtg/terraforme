@@ -551,6 +551,27 @@ impl Chat {
             })
     }
 
+    /// O `Shift+←/→` seleciona o texto que está sendo escrito, em vez de
+    /// trocar de aba.
+    pub fn selects_with_shift(&self) -> bool {
+        self.input.mode() == InputMode::Insert && !self.input.is_empty()
+    }
+
+    /// A tecla com `Shift` é do chat, e não da barra de abas: um símbolo
+    /// (`!`, `@`...) que está sendo escrito ou a seleção do texto.
+    pub fn keeps_shift(&self, key: &KeyEvent) -> bool {
+        if self.model_menu.is_some() || self.prompts.is_password() {
+            return true;
+        }
+        if self.confirm_interrupt || self.prompts.is_open() {
+            return false;
+        }
+        match key.code {
+            KeyCode::Char(_) => self.input.mode() == InputMode::Insert,
+            _ => self.selects_with_shift(),
+        }
+    }
+
     /// Trata uma tecla. Retorna `true` se ela foi consumida pelo painel; as
     /// outras (Tab, Esc no modo NORMAL...) ficam para a tela principal.
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
