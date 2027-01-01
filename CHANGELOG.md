@@ -4,6 +4,13 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.119] - 2027-01-01
+
+### Alterado
+
+- A seção **Sub agentes** (Provedor e Modelo) saiu da Geral das Configurações e agora fica na página do **Agente**, entre Agente e Teams (#300).
+- Na tabela **Teams**, um `Enter` (ou um clique) na coluna **Ativo** alterna entre Sim e Não e já salva, sem abrir a modificação (#300).
+
 ## [0.14.118] - 2027-01-01
 
 ### Adicionado

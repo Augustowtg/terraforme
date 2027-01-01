@@ -1,16 +1,14 @@
 //! Aba Config: as configurações do terra, em seções (como as seções Recentes
 //! e Salvos do navegador de workspaces). Há a seção Geral, com as linhas que
 //! abrem as páginas do Provedor e do Agente, e, separadas por uma linha, a do
-//! Contexto, a do Consumo, a dos Sub agentes (o provedor e o modelo deles, com
-//! os modelos do provedor escolhido na hora) e a seção Skills (as skills instaladas no agente); à direita
-//! (embaixo, em telas estreitas), a seção Extensões.
+//! Contexto, a do Consumo e a seção Skills (as skills instaladas no agente);
+//! à direita (embaixo, em telas estreitas), a seção Extensões.
 //!
 //! `↑`/`↓` escolhem a configuração e `←`/`→` ou `Enter` trocam o valor (nas
-//! skills, passam de uma para outra, com os detalhes embaixo; nos Sub
-//! agentes, o `Enter` abre o menu do `/model`; no Provedor, o `Enter` ou um
-//! clique abrem a página de provedor, em [`providers`], com as contas, o
+//! skills, passam de uma para outra, com os detalhes embaixo; no Provedor, o
+//! `Enter` ou um clique abrem a página de provedor, em [`providers`], com as contas, o
 //! modo, o modelo e a interface; no Agente, a do agente, em [`agents`], com o
-//! chat e os bots do Teams); a tela principal salva e aplica a
+//! chat, os sub agentes e os bots do Teams); a tela principal salva e aplica a
 //! mudança. `Shift+Tab` alterna entre o Geral e as Extensões. Nas
 //! Extensões, a lista é paginada (como a dos modelos do `/model`, mas com
 //! páginas): `↑`/`↓` escolhem, `←`/`→` trocam de página, `Espaço` (ou
@@ -81,7 +79,7 @@ enum Field {
     Skills,
 }
 
-const FIELDS: [Field; 11] = [
+const FIELDS: [Field; 9] = [
     Field::Provider,
     Field::Agents,
     Field::ContextDisplay,
@@ -90,18 +88,14 @@ const FIELDS: [Field; 11] = [
     Field::CompactAt,
     Field::UsageDisplay,
     Field::TotalUsageDisplay,
-    Field::SubagentProvider,
-    Field::SubagentModel,
     Field::Skills,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
 const CONTEXT_START: usize = 2;
 /// Onde começa a seção Consumo em [`FIELDS`].
 const USAGE_START: usize = 6;
-/// Onde começa a seção Sub agentes em [`FIELDS`].
-const SUBAGENTS_START: usize = 8;
 /// Onde começa a seção Skills em [`FIELDS`].
-const SKILLS_START: usize = 10;
+const SKILLS_START: usize = 8;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), modelos (e o catálogo, para o menu do `/model`), e
@@ -222,11 +216,11 @@ impl ConfigView {
         if let Some(page) = &self.page {
             return page.help();
         }
-        if let Some(page) = &self.agents {
-            return page.help();
-        }
         if self.model_menu.is_some() {
             return HELP_MODEL;
+        }
+        if let Some(page) = &self.agents {
+            return page.help();
         }
         match self.section {
             Section::General => HELP,
@@ -269,14 +263,16 @@ impl ConfigView {
         if let Some(page) = &mut self.page {
             return page.click(mouse.column, mouse.row, settings, choices);
         }
+        // O menu aberto cobre a página do Agente.
+        if self.model_menu.is_some() {
+            return Outcome::Ignored;
+        }
         if let Some(page) = &mut self.agents {
             return page.click(mouse.column, mouse.row, settings, choices);
         }
         let at = Position::new(mouse.column, mouse.row);
         let row = self.page_rows.get().iter().position(|r| r.contains(at));
-        if self.model_menu.is_none()
-            && let Some(row) = row
-        {
+        if let Some(row) = row {
             self.section = Section::General;
             self.focus = row;
             return open_page(FIELDS[row]);
@@ -295,15 +291,6 @@ impl ConfigView {
         if let Some(page) = &mut self.page {
             if key.code == KeyCode::Esc {
                 self.page = None;
-                return Outcome::Moved;
-            }
-            return page.handle_key(key, settings, choices);
-        }
-        if let Some(page) = &mut self.agents {
-            if key.code == KeyCode::Esc {
-                if !page.stop_editing() {
-                    self.agents = None;
-                }
                 return Outcome::Moved;
             }
             return page.handle_key(key, settings, choices);
@@ -327,6 +314,22 @@ impl ConfigView {
                     Outcome::Changed
                 }
             };
+        }
+        if let Some(page) = &mut self.agents {
+            if key.code == KeyCode::Esc {
+                if !page.stop_editing() {
+                    self.agents = None;
+                }
+                return Outcome::Moved;
+            }
+            if page.on_subagent_model() && key.code == KeyCode::Enter && !choices.subagent_other {
+                let catalog = choices.catalog.as_ref();
+                let mut menu = ModelMenu::subagents(settings.subagent_model.clone(), catalog);
+                menu.sync(catalog);
+                self.model_menu = Some(menu);
+                return Outcome::Moved;
+            }
+            return page.handle_key(key, settings, choices);
         }
         if key.code == KeyCode::BackTab {
             self.section = match self.section {
@@ -364,16 +367,6 @@ impl ConfigView {
             } else {
                 open_page(FIELDS[self.focus])
             };
-        }
-        if FIELDS[self.focus] == Field::SubagentModel
-            && key.code == KeyCode::Enter
-            && !choices.subagent_other
-        {
-            let mut menu =
-                ModelMenu::subagents(settings.subagent_model.clone(), choices.catalog.as_ref());
-            menu.sync(choices.catalog.as_ref());
-            self.model_menu = Some(menu);
-            return Outcome::Moved;
         }
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => self.focus = self.focus.saturating_sub(1),
@@ -444,6 +437,7 @@ impl ConfigView {
         }
         if let Some(page) = &self.agents {
             page.draw(frame, area, settings, choices);
+            self.draw_model_menu(frame, area, choices);
             return;
         }
         let mut lines = vec![Line::styled(" Geral", theme::section_title())];
@@ -460,14 +454,12 @@ impl ConfigView {
         };
         lines.extend(rows(0..CONTEXT_START));
         let context = rows(CONTEXT_START..USAGE_START);
-        let usage = rows(USAGE_START..SUBAGENTS_START);
-        let subagents = rows(SUBAGENTS_START..SKILLS_START);
+        let usage = rows(USAGE_START..SKILLS_START);
         // A linha vai só até onde vai a seção, e não a tela inteira.
         let width = lines
             .iter()
             .chain(&context)
             .chain(&usage)
-            .chain(&subagents)
             .map(Line::width)
             .max();
         lines.push(separator(width.unwrap_or(0)));
@@ -476,9 +468,6 @@ impl ConfigView {
         lines.push(separator(width.unwrap_or(0)));
         lines.push(Line::styled(" Consumo", theme::section_title()));
         lines.extend(usage);
-        lines.push(separator(width.unwrap_or(0)));
-        lines.push(Line::styled(" Sub agentes", theme::section_title()));
-        lines.extend(subagents);
 
         let skill_lines = self.skill_lines(
             &choices.skills,
@@ -527,6 +516,10 @@ impl ConfigView {
             Paragraph::new(extension_lines).block(Block::new().padding(Padding::new(1, 2, 1, 0))),
             extensions_area,
         );
+    }
+
+    /// O menu do `/model` dos sub agentes, por cima da página do Agente.
+    fn draw_model_menu(&self, frame: &mut Frame, area: Rect, choices: &Choices) {
         if let Some(menu) = &self.model_menu {
             // Como o do chat, mas acima do pé da aba.
             let bottom = Rect {
@@ -1371,6 +1364,7 @@ mod tests {
             ..choices()
         };
         let mut view = ConfigView::default();
+        view.open_agents(AgentPage::default());
         let mut settings = AgentSettings::default();
         let press = |view: &mut ConfigView, settings: &mut AgentSettings, code| {
             view.handle_key(
@@ -1380,15 +1374,29 @@ mod tests {
                 &choices,
             )
         };
-        for _ in 0..SUBAGENTS_START + 1 {
+        while !view.agents.as_ref().unwrap().on_subagent_model() {
             press(&mut view, &mut settings, KeyCode::Down);
         }
-        assert_eq!(FIELDS[view.focus], Field::SubagentModel);
         assert_eq!(
             press(&mut view, &mut settings, KeyCode::Enter),
             Outcome::Moved
         );
         assert_eq!(view.help(), HELP_MODEL, "o menu do /model abriu");
+        let mut terminal = Terminal::new(TestBackend::new(110, 24)).unwrap();
+        terminal
+            .draw(|frame| {
+                let extensions = ExtensionSettings::default();
+                view.draw(frame, frame.area(), &settings, &extensions, &choices)
+            })
+            .unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(screen.contains("HAIKU"), "o menu fica por cima da página");
         // Default, opus, haiku: o Tab fica com o menu.
         assert_eq!(
             press(&mut view, &mut settings, KeyCode::Tab),
@@ -1475,13 +1483,9 @@ mod tests {
         assert_eq!(row(11), "  Consumo");
         assert_eq!(row(12), "   Display             Oculto");
         assert_eq!(row(13), "   Consumo geral       Visível");
-        // Os Sub agentes, abaixo do Consumo, e as Skills, separadas.
-        assert!(row(14).starts_with("  ─"));
-        assert_eq!(row(15), "  Sub agentes");
-        assert_eq!(row(16), "   Provedor            Claude");
-        assert_eq!(row(17), "   Modelo              Padrão");
-        assert_eq!(row(18), "");
-        assert_eq!(row(19), "  Skills");
+        // As Skills, separadas; os Sub agentes estão na página do Agente.
+        assert_eq!(row(14), "");
+        assert_eq!(row(15), "  Skills");
     }
 
     #[test]
@@ -1501,7 +1505,7 @@ mod tests {
         assert_eq!(view.focus, SKILLS_START, "a última fica");
         assert_eq!(FIELDS[view.focus], Field::Skills);
         assert_eq!(press(&mut view, KeyCode::Up), Outcome::Moved);
-        assert_eq!(FIELDS[view.focus], Field::SubagentModel);
+        assert_eq!(FIELDS[view.focus], Field::TotalUsageDisplay);
     }
 
     #[test]
