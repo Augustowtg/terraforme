@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::catalog;
+use crate::agent::adapters::antigravity::{self, catalog};
 use crate::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
 
 /// Nome das pastas de conta: `.gemini-conta-<n>`.
@@ -31,7 +31,7 @@ pub struct Agy {
 
 impl Agy {
     pub fn command(&self) -> Command {
-        let mut cmd = super::command(&self.bin);
+        let mut cmd = antigravity::command(&self.bin);
         self.select_account(&mut cmd);
         cmd
     }
@@ -130,7 +130,7 @@ impl LoginStrategy for AntigravityLogin<'_> {
 
     fn new_login(&self) -> Option<LoginCommand> {
         let bin = self.bin?.to_path_buf();
-        let dir = crate::agent::login::new_account_dir(self.home?, PREFIX, TOKEN).ok()?;
+        let dir = super::login::new_account_dir(self.home?, PREFIX, TOKEN).ok()?;
         Some(
             Agy {
                 bin,

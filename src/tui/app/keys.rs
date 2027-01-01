@@ -4,8 +4,8 @@
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 use super::{App, Focus, SaveChoice, Tab};
+use crate::cli::config;
 use crate::platform::host::Host;
-use crate::tui::config;
 
 impl App {
     /// Na aba Config, as setas mudam as configurações; cada mudança é salva

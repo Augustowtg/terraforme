@@ -2,9 +2,9 @@
 //! o que recebe de volta, como as execuções despachadas.
 
 use super::{App, ChatTab, MAIN_CHAT_TITLE};
+use crate::cli::chat::Chat;
 use crate::hub;
 use crate::hub::client::Event;
-use crate::tui::chat::Chat;
 
 impl App {
     /// O que este terra está fazendo, para o hub: algum chat rodando, o que
@@ -183,7 +183,7 @@ pub(crate) fn run_viewer(run: &crate::orchestrator::run::Run, output: &std::path
     }
     use crate::agent::adapters::{antigravity, claude, opencode};
     // A saída de cada provedor tem o leitor dele.
-    let (session, provider): (_, crate::tui::chat::ViewerProvider) = if run.is_antigravity() {
+    let (session, provider): (_, crate::cli::chat::ViewerProvider) = if run.is_antigravity() {
         (
             antigravity::follow(output),
             (antigravity::NAME, str::to_string),

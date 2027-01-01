@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::parse_mode;
+use crate::agent::adapters::claude::parse_mode;
 use crate::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode, limit};
 
 /// Tamanho máximo do detalhe de uma ferramenta ou resultado na tela.
@@ -476,7 +476,7 @@ fn reported_mode(value: &Value) -> ReportedMode {
     }
 }
 
-pub(super) fn text(value: &Value) -> String {
+pub(crate) fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_string()
 }
 

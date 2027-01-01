@@ -22,7 +22,6 @@
 //!   que o terra não implementa vão para o agente.
 
 mod catalog;
-mod stream;
 
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -31,11 +30,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
-use self::stream::StreamParser;
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, Interactive, LoginStrategy, PermissionMode, Request, Session,
     explain_failure, kill_tree, launch, own_group,
 };
+use crate::engine::cli::opencode_message::StreamParser;
 use crate::extension::Contribution;
 
 const NOT_FOUND: &str = "OpenCode CLI não encontrado no PATH. Instale em https://opencode.ai";

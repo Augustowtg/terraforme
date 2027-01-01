@@ -11,8 +11,8 @@ use ratatui::text::{Line, Span};
 
 use super::{LABEL_WIDTH, indent};
 use crate::agent::ProviderSkill;
+use crate::cli::chat::compact_count;
 use crate::theme;
-use crate::tui::compact_count;
 
 /// Skills por página.
 pub(super) const PER_PAGE: usize = 3;

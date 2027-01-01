@@ -382,16 +382,34 @@ src/
 │       └── graphify.rs   # Graphify: hooks de busca e leitura e o graphify-out
 ├── agent.rs              # o agente por trás do chat (só o contrato)
 │   ├── adapter.rs        # ChatAdapter, Session e Request: o contrato
-│   ├── event.rs          # AgentEvent: o que volta de uma resposta
 │   ├── mode.rs           # PermissionMode
 │   └── adapters.rs       # registro dos provedores (routes)
 │       └── claude.rs     # ClaudeAdapter: o Claude CLI no contrato
-│           ├── accounts.rs # contas do Claude (pastas ~/.claude*)
-│           ├── catalog.rs  # comandos e modelos (pedido initialize)
-│           └── stream.rs # parser do stream-json
+│           └── catalog.rs  # comandos e modelos (pedido initialize)
 ├── platform.rs           # integração com o sistema
 │   ├── clipboard.rs      # área de transferência (wl-copy, xclip, xsel ou OSC 52)
 │   └── keyboard.rs       # Caps Lock (LED no Linux, API no Windows)
+├── engine.rs             # busca e guarda dados, sem desenhar nada
+│   ├── auth/             # contas, login e token: login.rs (contrato), claude_*.rs, agy_login.rs
+│   ├── cli/              # o que o CLI de cada provedor escreve: message.rs (evento comum), <provedor>_message.rs
+│   └── usage/            # limites da conta e tokens por dia de cada provedor
+├── cli/                  # os comandos e as abas
+│   ├── chat/
+│   │   ├── chat.rs       # aba Chat: liga o adapter, histórico, input e badges
+│   │   ├── chat_input.rs # caixa de input: edição, cursor, seleção, Insert
+│   │   ├── input/        # comandos com /, menções com @, padrões e status
+│   │   ├── history.rs    # histórico: quebra de linha, rolagem, seleção
+│   │   ├── history/      # markdown, código e diagramas
+│   │   ├── slash.rs      # comandos de /, login, limpeza e compactação
+│   │   ├── model.rs      # catálogo, menu do /model e rótulos
+│   │   ├── model_menu.rs # interface do /model: modelo e esforço
+│   │   ├── turn.rs       # envio, permissões, eventos do agente e auto compactação
+│   │   ├── permission.rs # pedidos de permissão do agente: Permitir ou Negar
+│   │   ├── draw.rs       # histórico, painel de entrada, badges e barras
+│   │   └── tests.rs      # testes do Chat (com um adapter de mentira)
+│   ├── config/config.rs  # aba Configurações: seções Agente, Consumo, Sub agentes, Teams, Skills, Extensões e Terraforme
+│   ├── teams/teams.rs    # aba Teams: bots e chat Geral
+│   └── usage/            # `terra usage` e aba Consumo
 └── tui.rs                # loop da tela principal e do terminal
     ├── app.rs            # tela principal: abas, Sair e confirmação
     │   ├── keys.rs       # teclado, colagem e mouse
@@ -401,27 +419,11 @@ src/
     │   ├── provider.rs   # login, interface original, atualização e terminal
     │   └── tests.rs
     ├── workspace.rs      # navegador de workspaces
-    ├── config.rs         # aba Configurações: seções Agente, Consumo, Sub agentes, Teams, Skills, Extensões e Terraforme
     ├── orchestrator.rs   # aba Orquestrador: despachos, sessões, configuração e custos de hoje
     ├── extensions.rs     # aba Extensões: relatório de cada extensão
-    ├── teams.rs          # aba Teams: bots e chat Geral
     ├── docs.rs           # aba Docs: lista de docs/ e visualizador de .md
     ├── update.rs         # aba Atualização: aviso de versão nova
-    ├── widgets.rs → widgets/badge.rs, widgets/popup.rs
-    └── chat.rs           # aba Chat: liga o adapter, histórico, input e badges
-        ├── slash.rs      # comandos de /, login, limpeza e compactação
-        ├── model.rs      # catálogo, menu do /model e rótulos
-        ├── turn.rs       # envio, permissões, eventos do agente e auto compactação
-        ├── draw.rs       # histórico, painel de entrada, badges e barras
-        ├── mode.rs       # como status e modo aparecem
-        ├── input.rs      # caixa de input: edição, cursor, seleção, Insert
-        │   └── tests.rs
-        ├── mention.rs    # menções de arquivo com @: lista, filtro e badge
-        ├── commands.rs   # comandos com /: lista do agente e interfaces do terra
-        ├── model_menu.rs # interface do /model: modelo e esforço
-        ├── permission.rs # pedidos de permissão do agente: Permitir ou Negar
-        ├── history.rs    # histórico: quebra de linha, rolagem, seleção
-        └── tests.rs      # testes do Chat (com um adapter de mentira)
+    └── widgets.rs → widgets/badge.rs, widgets/popup.rs
 ```
 
 | Módulo | Responsabilidade |
@@ -433,9 +435,12 @@ src/
 | `src/agent/` | Agente do chat: eventos e integração com o Claude CLI |
 | `src/extension/` | Extensões do agente: o contrato (Strategy), o Registry e as extensões |
 | `src/platform/` | Área de transferência e estado do teclado |
+| `src/cli/chat/`, `src/cli/config/`, `src/cli/teams/` | As abas Chat (com a caixa de texto e o histórico), Configurações e Teams |
 | `src/cli/usage/` | O `terra usage` e a aba Consumo, com uma fachada por provedor em `facade/` |
+| `src/engine/auth/` | Contas, login e token de cada provedor |
+| `src/engine/cli/` | Traduz o que o CLI de cada provedor escreve para os eventos do chat |
 | `src/engine/usage/` | Busca o consumo de cada provedor: limites da conta e tokens por dia |
-| `src/tui/` | Telas ratatui: tela principal, chat, teams, atualização, extensões, configurações, orquestrador e workspaces |
+| `src/tui/` | Telas ratatui: tela principal, atualização, extensões, docs, orquestrador e workspaces |
 | `src/theme.rs` | Cores do Catppuccin; troque `FLAVOR` para mudar de variante |
 
 ### Adicionar um provedor (route) ao chat
@@ -446,11 +451,11 @@ O chat usa o padrão **Adapter**: ele só conhece o trait `ChatAdapter` (`src/ag
    - `name()`: o nome no botão do título (ex.: `"Claude"`);
    - `is_available()`: se o provedor está instalado ou configurado (sem ele, o chat fica Desconectado com o `unavailable_hint()`);
    - `start(Request)`: começa uma resposta e devolve uma `Session`, cujo `poll()` entrega os `AgentEvent`s até `Done` ou `Failed`. No `PermissionMode::Yolo`, aprove tudo o que o agente pedir; nos outros modos, mande cada pedido de permissão como `AgentEvent::PermissionRequest` e aplique a resposta que o chat der em `Session::respond`;
-   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/agent/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a Config também usa).
+   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/engine/auth/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a Config também usa).
 2. Declare o módulo e inclua-o na lista de `all()` em `src/agent/adapters.rs`.
 3. Para ele aparecer na aba Consumo, busque os dados em `src/engine/usage/`, crie a fachada `src/cli/usage/facade/<provedor>_usage.rs` e inclua-a em `load_usage()` e `load_daily()` de `src/cli/usage/facade.rs`.
 
-Nada mais na interface muda: o histórico, os modos e a sincronia do modo funcionam com qualquer adapter. O `src/tui/chat/tests.rs` tem um `FakeAdapter` que serve de exemplo mínimo.
+Nada mais na interface muda: o histórico, os modos e a sincronia do modo funcionam com qualquer adapter. O `src/cli/chat/tests.rs` tem um `FakeAdapter` que serve de exemplo mínimo.
 | `install.sh` / `install.ps1` | Instalação direto do GitHub (`curl ... \| bash` e `irm ... \| iex`); o `terra upgrade` roda os mesmos. Rodado de um clone, o `install.ps1` chama o `install-win.sh` dele |
 | `install-powershell.ps1` | Põe o `terra` no `PATH` do usuário e nos perfis do PowerShell (chamado pelo `install-win.sh`) |
 | `.github/workflows/release.yml` | Compila o `terra` para Linux e Windows a cada tag e anexa os binários à release |

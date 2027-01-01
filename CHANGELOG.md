@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.113] - 2027-01-01
+
+### Alterado
+
+- O chat, a Config, o Teams, o login e as mensagens dos provedores foram para a nova estrutura de pastas, sem mudança para quem usa: `src/cli/chat` (com a caixa de texto e o histórico), `src/cli/config`, `src/cli/teams`, `src/engine/auth` e `src/engine/cli` (#286).
+
 ## [0.14.112] - 2027-01-01
 
 ### Corrigido

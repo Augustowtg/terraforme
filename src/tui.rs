@@ -1,24 +1,17 @@
 //! Interfaces ratatui: tela principal com abas (`terra cli`) e navegador de
 //! workspaces (`terra workspace`).
 
-mod app;
+pub(crate) mod app;
 mod auto_answer;
-mod chat;
-mod config;
 mod docs;
 mod extensions;
-mod history;
-mod input;
 mod login;
 mod orchestrator;
-pub(crate) mod teams;
 mod term;
-mod terminals;
+pub(crate) mod terminals;
 mod update;
-mod widgets;
+pub(crate) mod widgets;
 mod workspace;
-
-pub(crate) use chat::compact_count;
 
 use std::collections::VecDeque;
 use std::io::stdout;
@@ -41,6 +34,7 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::{DefaultTerminal, Terminal};
 
 use crate::agent::LoginCommand;
+use crate::cli::chat;
 use crate::db::Db;
 
 pub use workspace::run_workspace;

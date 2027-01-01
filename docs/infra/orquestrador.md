@@ -51,7 +51,7 @@ As mensagens entre agentes ficam em `src/orchestrator/`:
 | `src/orchestrator/send.rs` | O `terra send` e o `terra handoff new`, do lado de quem manda |
 | `src/orchestrator/run.rs` | A execução: o `run.json`, os argumentos do `claude`, o prompt, o resultado e o orçamento do dia |
 | `src/agent/adapters/claude/follow.rs` | A aba de execução: segue o `output.jsonl` como uma sessão do chat |
-| `src/tui/chat/inbox.rs` | O chat como agente manual: o `/agente`, a caixa e o `/mensagens` |
+| `src/cli/chat/inbox.rs` | O chat como agente manual: o `/agente`, a caixa e o `/mensagens` |
 
 ## Papéis
 

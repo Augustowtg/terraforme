@@ -6,12 +6,12 @@ use std::process::Command;
 use super::Chat;
 use super::model_menu::ModelMenu;
 use crate::agent::{CommandRoute, Interactive, LoginCommand};
-use crate::tui::history::{Entry, History};
-use crate::tui::input::extensions::AgentStatus;
+use crate::cli::chat::chat_input::extensions::AgentStatus;
+use crate::cli::chat::history::{Entry, History};
 
 impl Chat {
     /// Executa um comando da `/`. A função de cada um é uma interface do
-    /// terra (veja [`commands`](crate::tui::input::commands)); os que ainda não têm avisam no histórico.
+    /// terra (veja [`commands`](crate::cli::chat::chat_input::commands)); os que ainda não têm avisam no histórico.
     pub(super) fn run_command(&mut self, name: &str) {
         match name {
             "clear" => self.clear_conversation(),

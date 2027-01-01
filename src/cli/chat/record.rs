@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
+use crate::cli::chat::history::Entry;
 use crate::db::history::{ChatHistory, Conversation, Message};
-use crate::tui::history::Entry;
 
 pub(super) struct Recorder {
     file: PathBuf,

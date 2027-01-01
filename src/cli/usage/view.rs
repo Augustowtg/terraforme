@@ -41,9 +41,9 @@ mod models;
 
 use super::{account_ids, facade};
 use crate::agent::{ChatAdapter, DailyTokens, ModelTokens, TokenReport, Usage, UsageWindow};
+use crate::cli::chat::compact_count;
 use crate::db::Db;
 use crate::theme::{self, Variant};
-use crate::tui::compact_count;
 use context::SkillCost;
 
 pub const HELP: &str =

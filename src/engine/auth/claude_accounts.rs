@@ -123,7 +123,7 @@ pub fn config_dir(home: &Path, id: &str) -> Option<PathBuf> {
 /// `.claude-conta-N` livre. Uma pasta dessas sem credenciais (de um
 /// `/new-login` que não terminou) não é conta e é usada de novo.
 pub fn create_new(home: &Path) -> std::io::Result<PathBuf> {
-    crate::agent::login::new_account_dir(home, PREFIX, CREDENTIALS)
+    super::login::new_account_dir(home, PREFIX, CREDENTIALS)
 }
 
 /// As duas pastas são a mesma (com links e `..` resolvidos, quando existem).

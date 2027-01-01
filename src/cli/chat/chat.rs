@@ -8,15 +8,17 @@
 //! como o provedor, o modelo e o status do agente) e o componente
 //! [`history`] (conversa).
 
+pub mod chat_input;
 mod draw;
+pub mod history;
 mod inbox;
 mod model;
-pub(super) mod model_menu;
+pub(crate) mod model_menu;
 mod permission;
 mod record;
 mod slash;
 #[cfg(test)]
-pub(super) mod tests;
+pub(crate) mod tests;
 mod turn;
 
 use std::path::PathBuf;
@@ -25,13 +27,12 @@ use std::sync::mpsc::Receiver;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
+use self::chat_input::extensions::AgentStatus;
+use self::chat_input::{self as input, InputBox, InputMode, Outcome};
+use self::history::{Entry, History};
 use self::model_menu::ModelMenu;
 use self::permission::Prompts;
 use self::record::Recorder;
-use super::history::{Entry, History};
-use super::input::extensions::AgentStatus;
-use super::input::{self, InputBox, InputMode, Outcome};
-use super::widgets::badge;
 use crate::agent::{
     self, AgentEvent, Catalog, ChatAdapter, LoginCommand, PermissionMode, Question, Session,
     UsageWindow,
@@ -40,10 +41,11 @@ use crate::db::history::Conversation;
 use crate::extension::Contribution;
 use crate::platform::{clipboard, opener};
 use crate::settings::{AgentSettings, ContextSettings, StartMode, UsageSettings};
+use crate::tui::widgets::badge;
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 /// Acima disso (em caracteres), um texto colado vira um badge no input.
-pub use super::input::PASTE_LIMIT;
+pub use self::chat_input::PASTE_LIMIT;
 
 /// Altura do painel: atividade, caixa de input e badges.
 pub const HEIGHT: u16 = 1 + input::HEIGHT + badge::HEIGHT;
@@ -112,7 +114,7 @@ pub struct Chat {
     requested_mode: Option<PermissionMode>,
     /// Modo em que o agente disse estar (no `init`) na última resposta.
     agent_mode: Option<PermissionMode>,
-    pub(super) history: History,
+    pub(crate) history: History,
     /// Grava a conversa no histórico do workspace (`None` nas abas de uma
     /// execução despachada e nos testes).
     recorder: Option<Recorder>,
@@ -938,7 +940,7 @@ pub(crate) fn compact_count(n: u64) -> String {
 /// Ctrl+Shift+C, o copiar dos terminais. Só chega aqui nos terminais que o
 /// repassam (kitty, WezTerm, Windows Terminal...); no GNOME Terminal e no
 /// Ptyxis ele é do próprio terminal.
-pub(super) fn is_copy_key(key: &KeyEvent) -> bool {
+pub(crate) fn is_copy_key(key: &KeyEvent) -> bool {
     matches!(key.code, KeyCode::Char('c' | 'C'))
         && key
             .modifiers

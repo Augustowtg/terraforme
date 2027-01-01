@@ -1,5 +1,11 @@
 //! Definição dos argumentos (clap) e execução dos comandos.
 
+#[path = "cli/chat/chat.rs"]
+pub mod chat;
+#[path = "cli/config/config.rs"]
+pub mod config;
+#[path = "cli/teams/teams.rs"]
+pub mod teams;
 #[path = "cli/usage/usage.rs"]
 pub mod usage;
 

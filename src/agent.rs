@@ -7,19 +7,17 @@
 
 mod adapter;
 pub mod adapters;
-mod event;
 mod follow;
 pub mod guard;
 pub mod limit;
-mod login;
 mod mode;
 
+pub use crate::engine::auth::login::{LoginCommand, LoginFlow, LoginStrategy};
+pub use crate::engine::cli::message::{AgentEvent, CHARS_PER_TOKEN, Question, ReportedMode};
 pub use adapter::{
     AccountOption, Catalog, ChatAdapter, CommandInfo, CommandRoute, DailyTokens, Interactive,
     ModelInfo, ModelOption, ModelTokens, ProviderSkill, Request, Session, TokenReport, Usage,
     UsageWindow, explain_failure, kill_tree, launch, own_group,
 };
-pub use event::{AgentEvent, CHARS_PER_TOKEN, Question, ReportedMode};
 pub use follow::follow;
-pub use login::{LoginCommand, LoginFlow, LoginStrategy};
 pub use mode::PermissionMode;
