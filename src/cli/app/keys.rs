@@ -6,6 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use super::{App, Focus, SaveChoice, Tab};
 use crate::cli::config;
 use crate::platform::host::Host;
+use crate::settings::{AgentSettings, ExtensionSettings};
 
 impl App {
     /// Na aba Config, as setas mudam as configurações; cada mudança é salva
@@ -14,18 +15,29 @@ impl App {
         let choices = self.choices();
         let previous = self.settings.clone();
         let previous_extensions = self.extensions.clone();
-        match self
-            .config_view
-            .handle_key(key, &mut self.settings, &mut self.extensions, &choices)
-        {
+        let outcome =
+            self.config_view
+                .handle_key(key, &mut self.settings, &mut self.extensions, &choices);
+        self.apply_config(outcome, &previous, &previous_extensions)
+    }
+
+    /// Faz o que a Config pediu. Retorna `true` se a tecla (ou o clique) foi
+    /// usada.
+    fn apply_config(
+        &mut self,
+        outcome: config::Outcome,
+        previous: &AgentSettings,
+        previous_extensions: &ExtensionSettings,
+    ) -> bool {
+        match outcome {
             config::Outcome::Ignored => false,
             config::Outcome::Moved => true,
             config::Outcome::Changed => {
-                self.save_settings(&previous);
+                self.save_settings(previous);
                 true
             }
             config::Outcome::ExtensionsChanged => {
-                self.save_extensions(&previous_extensions);
+                self.save_extensions(previous_extensions);
                 self.apply_extensions();
                 true
             }
@@ -38,13 +50,25 @@ impl App {
                 }
                 true
             }
-            config::Outcome::AddAccount => {
-                // O login roda fora da tela, como o do `/new-login`.
-                self.chat.start_new_login();
+            config::Outcome::OpenProviders => {
+                self.open_providers();
                 true
             }
-            config::Outcome::AddAccounts => {
-                self.chat.start_new_logins();
+            config::Outcome::UseAccount {
+                provider,
+                account,
+                login,
+            } => {
+                self.use_account(provider, account, login);
+                true
+            }
+            config::Outcome::AddAccount { provider, many } => {
+                // O login roda fora da tela, como o do `/new-login`.
+                if many {
+                    self.chat.start_new_logins_in(Some(&provider));
+                } else {
+                    self.chat.start_new_login_in(Some(&provider));
+                }
                 true
             }
         }
@@ -98,16 +122,7 @@ impl App {
                 return false;
             }
         }
-        if self.tab == Tab::Docs && self.focus == Focus::Tabs && self.docs.handle_key(key) {
-            return false;
-        }
         if self.tab == Tab::Config && self.focus == Focus::Tabs && self.handle_config_key(key) {
-            return false;
-        }
-        if self.tab == Tab::Extensoes
-            && self.focus == Focus::Tabs
-            && self.extensions_view.handle_key(key, &self.registry)
-        {
             return false;
         }
         if self.tab == Tab::Orquestrador
@@ -132,7 +147,7 @@ impl App {
         }
         match (self.focus, key.code) {
             (Focus::Tabs, KeyCode::Tab) => {
-                self.tab = self.tab.next(self.update_view.available(), self.docs_on());
+                self.tab = self.tab.next(self.update_view.available());
                 if self.tab == Tab::Config {
                     self.chat.refresh_catalog();
                     self.team_models.refresh();
@@ -187,9 +202,6 @@ impl App {
         if self.tab == Tab::Teams && self.focus == Focus::Tabs {
             self.teams.current_mut().handle_paste(text);
         }
-        if self.tab == Tab::Docs && self.focus == Focus::Tabs {
-            self.docs.paste(text);
-        }
     }
 
     /// Na barra de chats, `Alt+N` abre um chat novo, `Alt+←/→` troca de chat
@@ -215,9 +227,8 @@ impl App {
         true
     }
 
-    /// Mouse: no input da aba Chat (posicionar o cursor e selecionar), na
-    /// página da aba Docs (selecionar) e nos
-    /// botões do gráfico da aba Consumo.
+    /// Mouse: no input da aba Chat (posicionar o cursor e selecionar), nos
+    /// botões do gráfico da aba Consumo e nas linhas da Config.
     pub fn handle_mouse(&mut self, mouse: MouseEvent) {
         if self.focus != Focus::Tabs {
             return;
@@ -227,9 +238,17 @@ impl App {
             Tab::Chat => self.current_chat_mut().handle_mouse(mouse),
             Tab::Teams => self.teams.handle_mouse(mouse),
             Tab::Consumo => self.usage.handle_mouse(mouse),
-            Tab::Docs => self.docs.handle_mouse(mouse),
             Tab::Terminal => self.terminals.handle_mouse(mouse),
-            Tab::Extensoes | Tab::Config | Tab::Orquestrador | Tab::Atualizacao => {}
+            Tab::Config => {
+                let choices = self.choices();
+                let previous = self.settings.clone();
+                let outcome = self
+                    .config_view
+                    .handle_mouse(mouse, &mut self.settings, &choices);
+                let extensions = self.extensions.clone();
+                self.apply_config(outcome, &previous, &extensions);
+            }
+            Tab::Orquestrador | Tab::Atualizacao => {}
         }
     }
 }

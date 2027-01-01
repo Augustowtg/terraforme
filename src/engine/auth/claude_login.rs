@@ -1,8 +1,11 @@
 //! O login do Claude: `claude auth login` na pasta de cada conta.
 
 use super::claude_accounts as accounts;
+use super::claude_token;
 use crate::engine::agent::adapters::claude::{ClaudeAdapter, command, default_json};
-use crate::engine::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
+use crate::engine::agent::{
+    AccountOption, AccountState, AccountStatus, LoginCommand, LoginFlow, LoginStrategy,
+};
 
 pub struct ClaudeLogin<'a>(pub &'a ClaudeAdapter);
 
@@ -13,6 +16,27 @@ impl LoginStrategy for ClaudeLogin<'_> {
             return Vec::new();
         };
         accounts::discover(home, &default_json(home), self.0.default_dir().as_deref())
+    }
+
+    /// Pelas credenciais da pasta: sem elas, desconectada; vencidas e sem
+    /// como renovar, precisa entrar de novo.
+    fn status(&self, account: Option<&str>) -> AccountStatus {
+        let dir = self
+            .0
+            .account_dir(account)
+            .ok()
+            .and_then(|dir| dir.or_else(|| self.0.default_dir()));
+        let Some(dir) = dir else {
+            return AccountState::Disconnected.into();
+        };
+        match claude_token::read(&dir) {
+            Ok(c) if c.expires_within(0) && !c.refreshable => AccountState::NeedsLogin.into(),
+            Ok(_) => AccountState::Ok.into(),
+            Err(_) if dir.join(claude_token::CREDENTIALS).is_file() => {
+                AccountState::NeedsLogin.into()
+            }
+            Err(_) => AccountState::Disconnected.into(),
+        }
     }
 
     /// `claude auth login` na pasta da conta, com o e-mail dela já

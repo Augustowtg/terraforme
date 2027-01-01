@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::engine::agent::adapters::antigravity::{self, catalog};
-use crate::engine::agent::{AccountOption, LoginCommand, LoginFlow, LoginStrategy};
+use crate::engine::agent::{
+    AccountOption, AccountState, AccountStatus, LoginCommand, LoginFlow, LoginStrategy,
+};
 
 /// Nome das pastas de conta: `.gemini-conta-<n>`.
 const PREFIX: &str = ".gemini";
@@ -117,6 +119,35 @@ impl LoginStrategy for AntigravityLogin<'_> {
                 id: Some(id),
             }))
             .collect()
+    }
+
+    /// Pelo `agy login --status`, que também informa o e-mail. Uma conta
+    /// adicionada que não responde com o login precisa entrar de novo; a
+    /// Default, sem ele, está desconectada.
+    fn status(&self, account: Option<&str>) -> AccountStatus {
+        let dir = match account {
+            Some(id) => match self.home.and_then(|home| account_dir(home, id)) {
+                Some(dir) => Some(dir),
+                None => return AccountState::Disconnected.into(),
+            },
+            None => None,
+        };
+        let Some(bin) = self.bin else {
+            return AccountState::Disconnected.into();
+        };
+        let agy = Agy {
+            bin: bin.to_path_buf(),
+            dir,
+        };
+        let status = catalog::run(&agy, &["login", "--status"]);
+        match status.as_deref().ok().and_then(parse_email) {
+            Some(email) => AccountStatus {
+                state: AccountState::Ok,
+                email: Some(email.to_string()),
+            },
+            None if account.is_some() => AccountState::NeedsLogin.into(),
+            None => AccountState::Disconnected.into(),
+        }
     }
 
     fn login(&self, account: Option<&str>) -> Option<LoginCommand> {

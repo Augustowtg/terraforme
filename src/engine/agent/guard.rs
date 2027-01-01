@@ -16,8 +16,8 @@ use std::sync::mpsc::Receiver;
 use std::thread::{self, ThreadId};
 
 use super::{
-    AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginCommand,
-    ModelOption, PermissionMode, ProviderSkill, Request, Session,
+    AccountOption, AccountState, AccountStatus, AgentEvent, Catalog, ChatAdapter, CommandRoute,
+    Interactive, LoginCommand, ModelOption, PermissionMode, ProviderSkill, Request, Session,
 };
 
 thread_local! {
@@ -134,6 +134,11 @@ impl ChatAdapter for Guarded {
 
     fn accounts(&self) -> Vec<AccountOption> {
         catch(|| self.inner.accounts()).unwrap_or_default()
+    }
+
+    fn account_status(&self, account: Option<&str>) -> AccountStatus {
+        catch(|| self.inner.account_status(account))
+            .unwrap_or_else(|_| AccountState::Disconnected.into())
     }
 
     fn normalize_account(&self, account: Option<String>) -> Option<String> {

@@ -1,9 +1,13 @@
 //! Configurações do workspace vistas pela tela principal: extensões, valores da
 //! aba Config e o modelo padrão escolhido no chat.
 
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
 use super::App;
 use super::team_models::{self, Models};
 use crate::cli::config;
+use crate::engine::agent::AccountOption;
 use crate::orchestrator::config::Config;
 use crate::orchestrator::edit::Editor;
 use crate::settings::{AgentSettings, ExtensionSettings};
@@ -119,11 +123,7 @@ impl App {
             team_failed: team.failed,
             providers: self.providers.clone(),
             provider: self.chat.provider_id().map(str::to_string),
-            accounts: self
-                .chat
-                .adapter()
-                .map(|a| a.accounts())
-                .unwrap_or_default(),
+            auth_failed: self.chat.auth_failed(),
             models: self.chat.model_options(),
             catalog: self.chat.catalog().cloned(),
             context_window: self.chat.context_window(),
@@ -234,6 +234,42 @@ impl App {
         }
     }
 
+    /// Abre a página de provedor e verifica as contas em segundo plano.
+    pub(super) fn open_providers(&mut self) {
+        let mut page = config::ProviderPage::new(provider_accounts());
+        page.check(check_accounts(page.groups()));
+        self.config_view.open_page(page);
+    }
+
+    /// Depois de um login, relê as contas e os status da página aberta.
+    pub(super) fn reload_providers(&mut self, notice: String) {
+        if let Some(page) = self.config_view.page_mut() {
+            page.reload(provider_accounts());
+            page.check(check_accounts(page.groups()));
+            page.set_notice(notice);
+        }
+    }
+
+    /// Passa o chat para a conta escolhida na página de provedor e, com
+    /// `login`, entra nela.
+    pub(super) fn use_account(&mut self, provider: String, account: Option<String>, login: bool) {
+        let previous = self.settings.clone();
+        if self.chat.provider_id() != Some(provider.as_str()) {
+            // O modelo e o esforço são ids do provedor anterior.
+            self.settings.model = None;
+            self.settings.effort = None;
+            self.settings.subagent_model = None;
+            self.settings.provider = Some(provider);
+        }
+        self.settings.account = account;
+        if self.settings != previous {
+            self.save_settings(&previous);
+        }
+        if login {
+            self.chat.start_login();
+        }
+    }
+
     /// O `/model` escolheu um novo modelo padrão: vai para as configurações.
     pub(super) fn take_default_model(&mut self) {
         if let Some((model, effort)) = self.chat.take_default_choice() {
@@ -243,4 +279,46 @@ impl App {
             self.save_settings(&previous);
         }
     }
+}
+
+/// Cada provedor com as contas dele; sem contas, só a Default.
+fn provider_accounts() -> Vec<config::ProviderAccounts> {
+    crate::engine::agent::adapters::all()
+        .iter()
+        .map(|adapter| {
+            let installed = adapter.is_available();
+            let mut accounts = adapter.accounts();
+            let adds = installed && !accounts.is_empty();
+            if accounts.is_empty() {
+                accounts.push(AccountOption {
+                    id: None,
+                    label: "Default".to_string(),
+                });
+            }
+            config::ProviderAccounts {
+                id: adapter.id().to_string(),
+                name: adapter.name().to_string(),
+                installed,
+                adds,
+                accounts,
+            }
+        })
+        .collect()
+}
+
+/// Verifica o login de cada conta, uma thread por provedor: o `agy` demora e
+/// não segura os outros.
+fn check_accounts(groups: &[config::ProviderAccounts]) -> Receiver<config::Checked> {
+    let (tx, rx) = mpsc::channel();
+    for group in groups {
+        let (group, tx) = (group.clone(), tx.clone());
+        thread::spawn(move || {
+            let adapter = crate::engine::agent::adapters::select(Some(&group.id));
+            for account in group.accounts {
+                let status = adapter.account_status(account.id.as_deref());
+                let _ = tx.send((group.id.clone(), account.id, status));
+            }
+        });
+    }
+    rx
 }

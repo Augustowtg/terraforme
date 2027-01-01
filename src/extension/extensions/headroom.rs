@@ -110,7 +110,6 @@ mod tests {
             version: None,
         };
         assert_eq!(missing.status(), Status::Missing);
-        assert!(missing.load_report().is_none());
     }
 
     #[test]

@@ -146,7 +146,7 @@ setup_shells() {
   esac
 }
 
-# As extensões do agente (aba Extensões). O terra passa os hooks e o MCP
+# As extensões do agente (Extensões, na Config). O terra passa os hooks e o MCP
 # delas ao agente; o RTK só precisa do binário, e o ai-memory, do servidor
 # que o `ai-memory setup` instala como serviço do usuário. Os instaladores
 # delas põem os binários em ~/.local/bin, que entra no PATH deste script para

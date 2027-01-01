@@ -7,7 +7,7 @@ use super::Chat;
 use super::model_menu::ModelMenu;
 use crate::cli::chat::chat_input::extensions::AgentStatus;
 use crate::cli::chat::history::{Entry, History};
-use crate::engine::agent::{CommandRoute, Interactive, LoginCommand};
+use crate::engine::agent::{self, CommandRoute, Interactive, LoginCommand};
 
 impl Chat {
     /// Executa um comando da `/`. A função de cada um é uma interface do
@@ -122,7 +122,7 @@ impl Chat {
 
     /// O `/login`: pede à tela principal para rodar o login do provedor na
     /// conta escolhida (ele é interativo, fora da tela do terra).
-    fn start_login(&mut self) {
+    pub fn start_login(&mut self) {
         let login = self
             .available_adapter()
             .and_then(|adapter| adapter.login(self.account.as_deref()));
@@ -143,11 +143,23 @@ impl Chat {
     /// O `/new-login`: pede à tela principal para rodar o login do provedor
     /// numa conta nova, que depois aparece nas Configurações.
     pub fn start_new_login(&mut self) {
+        self.start_new_login_in(None);
+    }
+
+    /// Como o `/new-login`, no provedor `provider` (`None` é o do chat),
+    /// sem trocar o provedor do chat.
+    pub fn start_new_login_in(&mut self, provider: Option<&str>) {
         self.many_logins = false;
-        match self
-            .available_adapter()
-            .and_then(|adapter| adapter.new_login())
-        {
+        self.login_provider = provider
+            .filter(|id| Some(*id) != self.provider_id())
+            .map(str::to_string);
+        let command = match &self.login_provider {
+            Some(id) => agent::adapters::select(Some(id)).new_login(),
+            None => self
+                .available_adapter()
+                .and_then(|adapter| adapter.new_login()),
+        };
+        match command {
             Some(command) => {
                 self.pending_login = Some(command);
                 self.new_login = true;
@@ -158,10 +170,16 @@ impl Chat {
         }
     }
 
-    /// O Várias contas da Config: como o `/new-login`, mas depois de cada
+    /// O `v` (várias contas) da página de provedor: como o `/new-login`, mas depois de cada
     /// login a tela principal pergunta se há outra conta.
     pub fn start_new_logins(&mut self) {
-        self.start_new_login();
+        let provider = self.login_provider.clone();
+        self.start_new_logins_in(provider.as_deref());
+    }
+
+    /// O Várias contas no provedor `provider` (`None` é o do chat).
+    pub fn start_new_logins_in(&mut self, provider: Option<&str>) {
+        self.start_new_login_in(provider);
         self.many_logins = true;
     }
 
@@ -198,7 +216,7 @@ impl Chat {
         if std::mem::take(&mut self.new_login) {
             self.history.push(match result {
                 Ok(()) => Entry::Info(
-                    "Conta nova adicionada: escolha-a na Conta das Configurações para usar."
+                    "Conta nova adicionada: escolha-a em Provedor, nas Configurações, para usar."
                         .to_string(),
                 ),
                 Err(reason) => Entry::Error(format!("A conta nova não foi adicionada: {reason}")),
@@ -211,6 +229,7 @@ impl Chat {
             Ok(()) => {
                 self.history
                     .push(Entry::Info(format!("Login feito na conta {label}.")));
+                self.auth_failed = false;
                 self.load_catalog();
             }
             Err(reason) => self.history.push(Entry::Error(format!(
@@ -231,11 +250,17 @@ impl Chat {
                 .any(|word| lower.contains(word))
         });
         if auth {
+            self.auth_failed = true;
             let label = self.account_label();
             self.history.push(Entry::Info(format!(
                 "Use /login para entrar de novo na conta {label}."
             )));
         }
+    }
+
+    /// A última resposta falhou porque a conta precisa de um novo login.
+    pub fn auth_failed(&self) -> bool {
+        self.auth_failed
     }
 
     /// Encerra a sessão do agente e mantém a conversa na tela: a próxima

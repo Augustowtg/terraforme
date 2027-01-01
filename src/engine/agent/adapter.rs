@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use super::{AgentEvent, LoginCommand, LoginStrategy, PermissionMode};
+use super::{AccountState, AccountStatus, AgentEvent, LoginCommand, LoginStrategy, PermissionMode};
 use crate::extension::Contribution;
 
 /// Uma skill instalada no provedor, onde (ex.: `usuário`) e o arquivo dela.
@@ -277,6 +277,16 @@ pub trait ChatAdapter {
         self.login_strategy()
             .map(|login| login.accounts())
             .unwrap_or_default()
+    }
+
+    /// Como está o login da conta `account`; sem o provedor instalado, ela
+    /// fica desconectada. Pode demorar: chamar fora da thread da tela.
+    fn account_status(&self, account: Option<&str>) -> AccountStatus {
+        if !self.is_available() {
+            return AccountState::Disconnected.into();
+        }
+        self.login_strategy()
+            .map_or_else(|| AccountState::Ok.into(), |login| login.status(account))
     }
 
     /// A conta salva `account` como ela deve ficar: uma conta que é só

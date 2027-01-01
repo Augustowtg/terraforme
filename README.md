@@ -14,7 +14,7 @@ Os instaladores mostram o banner TERRAFORME, a versão, uma barra de progresso c
 
 Se o **terraforme antigo** (o de antes do terra, com o `terraforme-mcp` e o `terraforme-pet`) estiver na máquina, aparece o passo **Desinstalar o terraforme antigo**, com SIM ou NÃO (com `-y`, desinstala). Com SIM, o instalador encerra o daemon e o mascote (no Windows, também o `terraforme`), remove os binários e guarda a config e os dados dele com o sufixo `.antigo-<data>` (`~/.config/terraforme` e `~/.local/share/terraforme` no Linux; `%APPDATA%\terraforme` e `%LOCALAPPDATA%\terraforme` no Windows), em vez de apagar. O RTK, o ai-memory e o `~/.terraforme` do terra ficam. Sem o antigo, o passo nem aparece.
 
-Depois, o instalador pergunta se é para instalar as [extensões](#aba-extensões) (SIM ou NÃO, como na confirmação; com `-y`, instala as que faltam). Com SIM, aparece um menu no estilo da lista de extensões das Configurações (`[x] 1. RTK - descrição`), com as três marcadas: `↑`/`↓` escolhem, `Espaço` marca ou desmarca e `Enter` confirma. As que já estão instaladas (no `PATH`) aparecem com uma bola verde (`● 1. RTK - descrição (instalada)`), sem a caixa, e não entram na instalação; com todas instaladas, o instalador nem pergunta. Só então os passos das escolhidas entram na lista do instalador. Para cada uma:
+Depois, o instalador pergunta se é para instalar as [extensões](#extensões) (SIM ou NÃO, como na confirmação; com `-y`, instala as que faltam). Com SIM, aparece um menu no estilo da lista de extensões das Configurações (`[x] 1. RTK - descrição`), com as três marcadas: `↑`/`↓` escolhem, `Espaço` marca ou desmarca e `Enter` confirma. As que já estão instaladas (no `PATH`) aparecem com uma bola verde (`● 1. RTK - descrição (instalada)`), sem a caixa, e não entram na instalação; com todas instaladas, o instalador nem pergunta. Só então os passos das escolhidas entram na lista do instalador. Para cada uma:
 
 - instala o **RTK** com `cargo install --git https://github.com/rtk-ai/rtk rtk` (se o `rtk` ainda não estiver no `PATH`). O RTK não precisa de setup: o terra passa o hook dele ao agente;
 - instala o **ai-memory** pelo instalador oficial (`install.sh` no Linux, `install.ps1` pelo PowerShell no Windows), se ainda não estiver no `PATH`, e roda o `ai-memory setup --yes`: o servidor como serviço do usuário (ou ao fazer login, no Windows) e os hooks, o MCP e as skills nos agentes que ele detectar. Rodar de novo não muda nada.
@@ -82,7 +82,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | Comando | O que faz |
 | --- | --- |
 | `terra --version` | Mostra a versão |
-| `terra cli` | Abre a interface com as abas Chat, Teams, Terminal, Docs, Atualização (só com versão nova), Consumo, Extensões, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
+| `terra cli` | Abre a interface com as abas Chat, Teams, Terminal, Atualização (só com versão nova), Consumo, Orquestrador e Configurações e registra o diretório atual em **Recentes** |
 | `terra workspace` | Lista Recentes e Salvos; `Enter` entra no diretório escolhido |
 | `terra workspace --list` | Só imprime os salvos e os recentes, sem abrir a lista; `--json` para scripts |
 | `terra workspace --save` | Salva o diretório atual como workspace |
@@ -101,13 +101,13 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 
 | Tecla | Ação |
 | --- | --- |
-| `Tab` | Troca de aba (Chat, Teams, Terminal, Docs, Atualização — só com versão nova —, Consumo, Extensões, Orquestrador e Configurações) |
+| `Tab` | Troca de aba (Chat, Teams, Terminal, Atualização — só com versão nova —, Consumo, Orquestrador e Configurações) |
 | `i` / `a` (aba Chat) | Entra no modo INSERT da caixa de mensagem |
 | `Enter` (escrevendo) | Envia a mensagem ao Claude |
 | `↑` / `↓` (escrevendo) | Mostram as mensagens já enviadas (as 10 últimas guardadas no workspace, de execuções anteriores, e as desta execução), da mais nova para a mais antiga. Com o texto em várias linhas, primeiro andam entre as linhas. Depois da mais nova, o `↓` volta ao que estava sendo escrito |
 | `/` no começo do input | Abre a lista de comandos do agente (com descrição), filtrada pelo que vier depois da `/`. `Enter` executa; cada comando é uma interface do terra (hoje, `/clear`: conversa nova; `/compact`: o agente resume a conversa e libera o contexto; `/model`: modelo e esforço; `/login`: login na conta; `/new-login`: conta nova; `/usage`: aba Consumo). A lista tem todos os comandos do Claude: os embutidos, os do modo interativo (ex.: `/help`, `/status`, `/resume`) e as skills e plugins, e os que ainda não têm aparecem esmaecidos, com "padrão do router": escolhidos com `Enter`, eles vão para o agente e a resposta dele aparece no chat (ex.: o `/context` e o `/cost` do Claude); com `Tab`, completam o input (ex.: `/config `) para receber argumentos (ex.: `/config model=opus`). Os que só existem no modo interativo do Claude respondem que não estão disponíveis |
 | `/login` | Entra de novo na conta escolhida nas Configurações (token expirado ou revogado). O terra sai da tela e roda o `claude auth login` da conta, com o e-mail dela: o link aparece inteiro e clicável (e já copiado), e o código colado aparece ao digitar; `Enter` envia e `Enter` vazio cancela. No Antigravity, roda o `agy login` no terminal, e o `Ctrl+C` cancela. No fim, o terra volta |
-| `/new-login` | Adiciona uma conta nova ao provedor, sem mexer nas que já existem. No Claude, o terra cria a pasta `~/.claude-conta-N` e roda o `claude auth login` nela, com a mesma interface do `/login` (sem e-mail: a página de login pede a conta). No Antigravity, a pasta é a `~/.gemini-conta-N`, com o `agy login`; ela tem conversas, MCP, skills e configurações próprias. No fim, a conta aparece nas Configurações, para ser escolhida |
+| `/new-login` | Adiciona uma conta nova ao provedor, sem mexer nas que já existem. No Claude, o terra cria a pasta `~/.claude-conta-N` e roda o `claude auth login` nela, com a mesma interface do `/login` (sem e-mail: a página de login pede a conta). No Antigravity, a pasta é a `~/.gemini-conta-N`, com o `agy login`; ela tem conversas, MCP, skills e configurações próprias. No fim, a conta aparece na página do Provedor, nas Configurações, para ser escolhida |
 | `/usage` | Abre a aba **Consumo** (limites de uso, crédito extra e o gráfico por dia) |
 | `/model` | Escolhe o modelo e o esforço desta conversa (`↑`/`↓` modelo, `←`/`→` esforço, `Enter` escolhe). O item Default abre o menu do modelo padrão, que fica salvo |
 | `@` (escrevendo) | Abre a lista de arquivos e pastas do diretório, filtrada pelo que vier depois do `@` e atualizada em tempo real. `↑`/`↓` escolhem, `Tab`/`Enter` inserem o caminho como um badge cinza (`@/src/main.rs`), `Esc` fecha. Um caminho escrito à mão vira badge ao sair dele (espaço, `Esc`, seta ou clique); se ele não existe, o badge é de um arquivo a criar: `create:@docs/test`, ou `create(JavaScript):@docs/test/script.js` num arquivo de texto ou código. O `Backspace` logo depois de um badge o volta a texto (`@src/main.rs`), com a lista aberta, para editar o caminho |
@@ -119,16 +119,11 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `Esc` no modo INSERT | Volta ao modo NORMAL |
 | Mouse no input (aba Chat) | Clique posiciona o cursor; arrastar seleciona o texto (digitar substitui a seleção) |
 | `Shift+Tab` (aba Chat) | Alterna o modo de permissão: Agente → Yolo → Manual → Accept Edits → Plan Mode. Fora do padrão (Agente), aparece o badge `Modo: ...`; o de consumo aparece depois do primeiro token. No canto direito da mesma linha, embaixo do status, a **barra de contexto** mostra o tamanho do contexto da sessão (ex.: `45K / 150K (30%)`): verde, laranja a partir da metade do ponto de compactar e vermelho a partir de 75% dele; no ponto, ela mostra **Compacte a conversa**. A barra vem oculta: para vê-la, troque o Display na seção Contexto da aba Configurações. À esquerda dela, a **barra de consumo** mostra quanto resta da sessão de 5 horas do provedor e quando ela zera (ex.: `58% · reseta 15:00`): verde, laranja de 50% para baixo, vermelha de 25% para baixo e cinza ao chegar em 0%. Ela vem oculta; para vê-la, troque o Display na seção Consumo da aba Configurações. Ela é atualizada quando uma resposta do agente termina e fica salva no `terra.sqlite`; ao abrir o terra, vale a última |
-| `↑` / `↓` (aba Extensões) | Escolhem a extensão; `r` atualiza o relatório dela |
 | `Alt+↑` / `Alt+↓` (aba Teams) | Trocam de chat |
 | `Alt+S` (aba Teams) | Para todos os bots |
 | `Enter` (aba Terminal) | Entra no terminal selecionado (abre um, se não há nenhum); dentro dele, as teclas e o colar vão ao shell e o `Ctrl+Q` sai (`Alt+Q` no terminal do VS Code, que fica com o `Ctrl+Q`) |
 | `Alt+N` (aba Terminal) | Abre um terminal novo |
 | `Alt+↑` / `Alt+↓` (aba Terminal) | Trocam de terminal |
-| `↑` / `↓`, `Enter`, `←` / `Backspace`, `PgUp` / `PgDn` (aba Docs) | Escolhem o item da lista de `docs/`; `Enter` abre a pasta ou o `.md`; `←`/`Backspace` sobem uma pasta; `PgUp`/`PgDn` ou `Shift+Alt+↑/↓` rolam o documento |
-| `Ctrl+F` / `Ctrl+Shift+F` (aba Docs) | Procuram em todo o `docs/` pelo nome ou pelo texto dos `.md`; `↑`/`↓` abrem os achados e `Esc` fecha. Se o terminal não envia o `Ctrl+Shift+F`, aperte `Ctrl+F` de novo. No terminal do VS Code, que fica com essas teclas, use `Alt+F` / `Alt+Shift+F` |
-| `e` / `n` (aba Docs) | `e` edita o `.md` escolhido e `n` cria um `.md` na pasta aberta (digite o nome e `Enter`; `Esc` cancela), no editor do terminal: `$VISUAL`/`$EDITOR` ou, sem eles, `nano` (`notepad` no Windows) |
-| Mouse (aba Docs) | A roda rola o documento; arrastar seleciona e copia o texto (o `Ctrl+C` copia a seleção em vez de sair); clique duplo copia o documento inteiro |
 | `Enter`, `↑` / `↓` (aba Atualização) | `Enter` tenta de novo a instalação se ela falhou; `↑`/`↓` rolam as notas |
 | `Shift+Tab` (aba Configurações) | Alterna entre a seção Agente e a seção Extensões |
 | `Espaço` (aba Configurações, Extensões) | Passa a extensão em foco de inativa para ativa nesta conta, usar sempre e inativa de novo; `←`/`→` trocam de página |
@@ -140,7 +135,7 @@ Depois, abra um terminal novo (Git Bash, PowerShell ou CMD). Pelo `irm ... | iex
 | `←` / `→` | Alterna entre **Sim** (verde) e **Não** (vermelho) na confirmação |
 | `Enter` na confirmação | **Sim** sai; **Não** fecha a caixa |
 | Saindo de um workspace não salvo | Pergunta se salva: **Sim** (salva e sai), **Não** (sai) ou **Não (não perguntar novamente)** (sai e não pergunta mais neste workspace). `Esc` desiste de sair |
-| `Ctrl+C` | Sai direto, sem confirmação; com um trecho selecionado no Chat, no Teams ou na Docs, copia o trecho (onde o `Ctrl+Shift+C` é do terminal, como no VS Code e no GNOME Terminal) |
+| `Ctrl+C` | Sai direto, sem confirmação; com um trecho selecionado no Chat ou no Teams, copia o trecho (onde o `Ctrl+Shift+C` é do terminal, como no VS Code e no GNOME Terminal) |
 
 ### Aba Teams
 
@@ -149,10 +144,6 @@ Um time de bots que trabalha junto: Diretor, Analista, Segurança, Desenvolvedor
 ### Aba Terminal
 
 Ao lado da Teams: à esquerda a lista **Terminais** (`Terminal 1`, `Terminal 2`...) e à direita o selecionado. No `terra term`, o nome é só o número (`terra term read 1`). Cada um é o seu shell (`$SHELL`, ou `%COMSPEC%` no Windows), aberto no diretório do terra. O agente do chat também usa esses terminais pelo `terra term list|read|send`, **sem pedir confirmação**: o prompt dele só fala dos comandos quando há terminal aberto, e cada agente só alcança os terminais da própria janela (pelo hub). Um terminal cujo processo sai some da lista, e todos fecham junto com o terra.
-
-### Aba Docs
-
-Ao lado da Teams: à esquerda a lista de `docs/` (pastas com 📁 e arquivos `.md` com 📄) e à direita o `.md` aberto, em markdown. Liga e desliga no campo **Aba Docs** da seção **Teams** da aba Configurações (vem ligada).
 
 ### Aba Atualização
 
@@ -187,7 +178,7 @@ Embaixo do gráfico (ou do Contexto, em telas estreitas) ficam os totais do mesm
 
 No Claude, os limites são os mesmos do `/usage` do Claude Code (sessão de 5 h, semana e a semana de cada modelo que o plano limita à parte, como o Fable), lidos do endpoint de uso com o token da conta escolhida nas Configurações. Não chama o modelo nem gasta tokens; precisa do `curl` no `PATH`.
 
-### Aba Extensões
+### Extensões
 
 Extensões são aplicações secundárias que melhoram o agente do chat. Hoje:
 
@@ -199,7 +190,7 @@ Extensões são aplicações secundárias que melhoram o agente do chat. Hoje:
 
 Cada extensão precisa estar instalada e no `PATH` (o instalador oferece instalar as três); o terra em si não muda a configuração do Claude: ele só passa as extensões ativas para o agente, em cada mensagem (e para a Interface original do provedor).
 
-A aba lista as extensões (ativa, inativa ou não instalada) e mostra, da escolhida com `↑`/`↓`, a versão, o link e o relatório: no RTK, os tokens economizados (do `rtk gain`), com o gráfico dos tokens economizados por dia; no ai-memory, as páginas, sessões e observações guardadas, o tamanho do banco e o estado dos embeddings e do LLM (do `ai-memory status`); no Graphify, os nós, as arestas, as comunidades e os tokens da extração (do `graphify-out` do workspace). O relatório é carregado ao abrir a aba e atualizado a cada minuto com ela aberta; `r` atualiza na hora.
+São ativadas, desativadas e instaladas na seção **Extensões** da aba Configurações.
 
 ### Aba Configurações
 
@@ -223,10 +214,15 @@ As configurações ficam em `~/.terraforme/workspace/<nome do workspace>/config.
 
 | Configuração | Valores |
 | --- | --- |
-| Provedor | Qual agente o chat usa e se está disponível (só leitura) |
-| Conta | Default (a conta padrão do `claude`, que é a da `~/.claude`) ou uma das contas encontradas em `~/.claude-*`, como Pessoal e Trabalho, com o e-mail de cada uma. No Antigravity, a Default é a do `agy` (`~/.gemini`) e as outras são as `~/.gemini-conta-N` |
-| Nova conta | `Enter` faz o login numa conta nova, como o `/new-login`; depois, ela aparece na Conta |
-| Várias contas | `Enter` adiciona mais de uma conta: faz o login numa conta nova e, quando ele dá certo, pergunta se há outra (`Enter` continua, `n` termina). Um login cancelado ou com erro encerra, e as contas já adicionadas ficam |
+| Provedor | Qual agente o chat usa. `Enter` (ou um clique na linha) abre a **página do provedor**; `Esc` volta |
+
+Na página do provedor, à esquerda, ficam as contas de cada provedor com uma bola de status: **verde** (ok), **amarela** (precisa de login: as credenciais venceram sem como renovar, o `agy` não responde com o login, ou a última resposta do chat falhou por falta dele) ou **cinza** (desconectado: sem login ou com o provedor não instalado). No Claude, as contas são a Default (a do `claude`, que é a da `~/.claude`) e as encontradas em `~/.claude-*`, como Pessoal e Trabalho; no Antigravity, a Default é a do `agy` (`~/.gemini`) e as outras são as `~/.gemini-conta-N`. `Enter` (ou um clique) usa a conta no chat e, se ela não está verde, faz o login. **Adicionar nova conta** faz o login numa conta nova, como o `/new-login`; com `v`, adiciona várias: quando um login dá certo, o terra pergunta se há outra (`Enter` continua, `n` termina).
+
+À direita (embaixo, em telas estreitas), as configurações do provedor em uso, que `→` ou `Shift+Tab` alcançam:
+
+| Configuração | Valores |
+| --- | --- |
+| Provedor | O agente do chat e se está disponível |
 | Modo inicial | Do provedor (o `defaultMode` do Claude), Agente, Yolo, Manual, Accept Edits ou Plan |
 | Modelo | Padrão ou um modelo do provedor (Opus, Sonnet, Haiku), enviado com `--model` |
 | Interface | **Agente Terraforme** (o chat e o input do terra, o padrão) ou **Original do provedor**: a aba Chat roda o `claude` interativo no workspace, dentro da tela do terra (abaixo da barra de abas, com o rodapé), aberto ao iniciar e com `Enter`, com a conta, o modelo, o esforço e o modo inicial das Configurações (o Yolo vira `bypassPermissions`). As teclas vão para o `claude` (inclusive `Tab`, `Esc` e `Ctrl+C`); `Ctrl+Q` (`Alt+Q` no VS Code) volta às abas e `Enter` na aba Chat volta ao terminal. Trocar a Interface não fecha o `claude` se já foi enviada alguma mensagem: a sessão reaparece ao voltar |
@@ -246,13 +242,13 @@ Embaixo do Contexto, também separada por uma linha, fica a seção **Consumo**,
 | --- | --- |
 | Display | **Oculto** (o padrão) ou **Visível**: esconde ou mostra a barra de consumo (a sessão de 5 horas). Oculta, o terra não busca o consumo para ela |
 
-À direita da seção Agente (embaixo, em telas com pouca largura), a seção **Extensões** lista as extensões no estilo da lista de modelos do `/model` (`1. RTK - descrição`), com `[x]` nas ativas nesta conta e `[*]` nas de usar sempre, 5 por página (`‹ Página 1/1 ›`). `Shift+Tab` leva o foco do Agente para as Extensões e de volta; nelas, `↑`/`↓` escolhem, `←`/`→` trocam de página e `Espaço` (ou `Enter`) passa a extensão de inativa para **ativa nesta conta**, **usar sempre** e inativa de novo. Embaixo da lista ficam a versão, se está ativa e o link da extensão em foco. Uma extensão que não está instalada aparece como **indisponível** (`(indisponível)` na lista e `indisponível (não instalada)` embaixo) e não pode ser ativada. As extensões são da conta do agente (o provedor e a conta da seção Agente), valem em todos os workspaces e ficam no banco (`~/.terraforme/terra.sqlite`); as de usar sempre continuam ativas ao trocar de conta. Valem a partir da próxima mensagem. Na primeira vez de uma conta, ela começa com as que estavam em `extensions.enabled` no `config.json` do workspace (de antes da v0.8.28).
+À direita da seção Agente (embaixo, em telas com pouca largura), a seção **Extensões** lista as extensões no estilo da lista de modelos do `/model` (`1. RTK - descrição`), com `[x]` nas ativas nesta conta e `[*]` nas de usar sempre, 5 por página (`‹ Página 1/1 ›`). `Shift+Tab` leva o foco do Agente para as Extensões e de volta; nelas, `↑`/`↓` escolhem, `←`/`→` trocam de página e `Espaço` (ou `Enter`) passa a extensão de inativa para **ativa nesta conta**, **usar sempre** e inativa de novo. Embaixo da lista ficam a versão, se está ativa e o link da extensão em foco. Uma extensão que não está instalada aparece como **indisponível** (`(indisponível)` na lista e `indisponível (não instalada)` embaixo) e não pode ser ativada. As extensões são da conta do agente (o provedor e a conta em uso), valem em todos os workspaces e ficam no banco (`~/.terraforme/terra.sqlite`); as de usar sempre continuam ativas ao trocar de conta. Valem a partir da próxima mensagem. Na primeira vez de uma conta, ela começa com as que estavam em `extensions.enabled` no `config.json` do workspace (de antes da v0.8.28).
 
-A seção **Teams** escolhe, para cada bot (`←`/`→` no **Bot** trocam de bot), se ele está **Ativo**, o provedor e o modelo (os que o provedor informa; no Antigravity, cada nível de raciocínio é uma opção, e é preciso ter entrado na conta do `agy`); o campo **Aba Docs** liga ou desliga a aba Docs. Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
+A seção **Teams** escolhe, para cada bot (`←`/`→` no **Bot** trocam de bot), se ele está **Ativo**, o provedor e o modelo (os que o provedor informa; no Antigravity, cada nível de raciocínio é uma opção, e é preciso ter entrado na conta do `agy`). Embaixo das Extensões, a seção **Terraforme** mostra a **Versão**, a **Nova versão** (quando há uma, com a aba Atualização ou `terra upgrade`) e o **Executável**.
 
 ### Aba Orquestrador
 
-A aba **Orquestrador**, entre Extensões e Configurações, mostra o interruptor dos despachos, os terminais do terra abertos na máquina, separados por workspace, o `[global]` do `~/.terraforme/orchestrator.toml` e os custos de hoje.
+A aba **Orquestrador**, entre Consumo e Configurações, mostra o interruptor dos despachos, os terminais do terra abertos na máquina, separados por workspace, o `[global]` do `~/.terraforme/orchestrator.toml` e os custos de hoje.
 
 A lista vem do **daemon orquestrador** (o hub): um processo só por usuário que o primeiro `terra cli` inicia e que fecha sozinho quando o último fecha. Cada terminal conta a ele se está parado ou rodando, o que o agente está fazendo e quantos chats estão abertos (os além do principal são os sub agentes). Uma instância sem sinal por 6 s fica `stale`; uma que fechou fica `gone` por 30 s. O protocolo e o ciclo de vida estão em [`docs/infra/orquestrador.md`](docs/infra/orquestrador.md).
 
@@ -410,7 +406,7 @@ src/
     │   ├── permission.rs # pedidos de permissão do agente: Permitir ou Negar
     │   ├── draw.rs       # histórico, painel de entrada, badges e barras
     │   └── tests.rs      # testes do Chat (com um adapter de mentira)
-    ├── config/config.rs  # aba Configurações: seções Agente, Consumo, Sub agentes, Teams, Skills, Extensões e Terraforme
+    ├── config/           # aba Configurações: config.rs (as seções) e providers.rs (a página do provedor)
     ├── teams/teams.rs    # aba Teams: bots e chat Geral
     ├── usage/            # `terra usage` e aba Consumo
     ├── app/
@@ -426,8 +422,6 @@ src/
     ├── workspace/        # navegador de workspaces
     ├── orchestrator/     # aba Orquestrador: despachos, sessões, configuração e custos de hoje
     ├── terminal/         # aba Terminal: term.rs (um terminal) e terminals.rs (a aba)
-    ├── extensions/       # aba Extensões: relatório de cada extensão
-    ├── docs/             # aba Docs: lista de docs/ e visualizador de .md
     ├── update/           # aba Atualização: aviso de versão nova
     ├── login/            # o /login no terminal normal
     └── widgets/          # badge.rs e popup.rs
@@ -448,7 +442,7 @@ src/
 | `src/engine/cli/` | Traduz o que o CLI de cada provedor escreve para os eventos do chat |
 | `src/engine/usage/` | Busca o consumo de cada provedor: limites da conta e tokens por dia |
 | `src/cli/app/` | A tela principal: abas, teclado e mouse, desenho e o loop do terminal |
-| `src/cli/docs/`, `extensions/`, `orchestrator/`, `terminal/`, `update/`, `workspace/`, `login/`, `widgets/` | As outras telas e os widgets comuns |
+| `src/cli/orchestrator/`, `terminal/`, `update/`, `workspace/`, `login/`, `widgets/` | As outras telas e os widgets comuns |
 | `src/theme.rs` | Cores do Catppuccin; troque `FLAVOR` para mudar de variante |
 
 ### Adicionar um provedor (route) ao chat
@@ -459,7 +453,7 @@ O chat usa o padrão **Adapter**: ele só conhece o trait `ChatAdapter` (`src/en
    - `name()`: o nome no botão do título (ex.: `"Claude"`);
    - `is_available()`: se o provedor está instalado ou configurado (sem ele, o chat fica Desconectado com o `unavailable_hint()`);
    - `start(Request)`: começa uma resposta e devolve uma `Session`, cujo `poll()` entrega os `AgentEvent`s até `Done` ou `Failed`. No `PermissionMode::Yolo`, aprove tudo o que o agente pedir; nos outros modos, mande cada pedido de permissão como `AgentEvent::PermissionRequest` e aplique a resposta que o chat der em `Session::respond`;
-   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/engine/auth/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a Config também usa).
+   - opcionais: `configured_mode()` (modo inicial vindo da configuração do provedor), `model_label()` (nome amigável do modelo), `login_strategy()` (contas e login: uma `LoginStrategy`, de `src/engine/auth/login.rs`, com as contas, o comando do `/login` e o do `/new-login`, que a página do provedor também usa, com o `status()` de cada conta).
 2. Declare o módulo e inclua-o na lista de `all()` em `src/engine/agent/adapters.rs`.
 3. Para ele aparecer na aba Consumo, busque os dados em `src/engine/usage/`, crie a fachada `src/cli/usage/facade/<provedor>_usage.rs` e inclua-a em `load_usage()` e `load_daily()` de `src/cli/usage/facade.rs`.
 

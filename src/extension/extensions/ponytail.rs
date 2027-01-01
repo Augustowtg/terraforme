@@ -8,7 +8,7 @@
 //! em que o Claude Code não espelha o `SKILL.md` em `~/.claude/skills`, só
 //! guarda o plugin habilitado em `~/.claude/settings.json` e o caminho dele
 //! em `~/.claude/plugins/installed_plugins.json`. De um jeito ou de outro, o
-//! agente já lê a skill sozinho; aqui ela só aparece na aba Extensões, para o
+//! agente já lê a skill sozinho; aqui ela só aparece nas Extensões da Config, para o
 //! usuário ver se está instalada, e não há hook, MCP ou lançador para
 //! acrescentar ao agente.
 //!
@@ -149,7 +149,6 @@ mod tests {
             opencode: None,
         };
         assert_eq!(missing.status(), Status::Missing);
-        assert!(missing.load_report().is_none());
     }
 
     #[test]

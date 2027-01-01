@@ -53,6 +53,8 @@ pub struct Credentials {
     pub plan: Option<String>,
     /// Quando o token vence, em ms desde 1970; `None` se não vence.
     pub expires_at: Option<u64>,
+    /// Tem o refresh token: vencido, o terra ainda renova.
+    pub refreshable: bool,
 }
 
 impl Credentials {
@@ -299,6 +301,9 @@ pub fn read(config_dir: &Path) -> Result<Credentials, String> {
         token: token.to_string(),
         plan: oauth["subscriptionType"].as_str().map(capitalize),
         expires_at: oauth["expiresAt"].as_u64(),
+        refreshable: oauth["refreshToken"]
+            .as_str()
+            .is_some_and(|t| !t.is_empty()),
     })
 }
 

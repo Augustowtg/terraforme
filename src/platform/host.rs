@@ -56,23 +56,6 @@ impl Host {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         q && ((ctrl && !alt) || (self == Host::VsCode && alt && !ctrl))
     }
-
-    /// As teclas da busca da aba Docs: pelo nome e pelo texto.
-    pub fn find(self) -> (&'static str, &'static str) {
-        match self {
-            Host::VsCode => ("Alt+F", "Alt+Shift+F"),
-            Host::Windows | Host::Unix => ("Ctrl+F", "Ctrl+Shift+F"),
-        }
-    }
-
-    /// `Some(shift)` se a tecla abre a busca da aba Docs.
-    pub fn is_find(self, key: &KeyEvent) -> Option<bool> {
-        let f = matches!(key.code, KeyCode::Char('f' | 'F'));
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let alt = key.modifiers.contains(KeyModifiers::ALT);
-        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        (f && ((ctrl && !alt) || (self == Host::VsCode && alt && !ctrl))).then_some(shift)
-    }
 }
 
 #[cfg(test)]
@@ -98,19 +81,11 @@ mod tests {
     }
 
     #[test]
-    fn in_vscode_alt_q_leaves_the_terminal_and_alt_f_finds() {
+    fn in_vscode_alt_q_leaves_the_terminal() {
         let alt = KeyModifiers::ALT;
         assert_eq!(Host::VsCode.leave_term(), "Alt+Q");
         assert!(Host::VsCode.is_leave_term(&key('q', alt)));
         assert!(!Host::Unix.is_leave_term(&key('q', alt)));
         assert!(Host::Unix.is_leave_term(&key('q', KeyModifiers::CONTROL)));
-
-        assert_eq!(Host::VsCode.find(), ("Alt+F", "Alt+Shift+F"));
-        assert_eq!(Host::VsCode.is_find(&key('f', alt)), Some(false));
-        assert_eq!(
-            Host::VsCode.is_find(&key('F', alt | KeyModifiers::SHIFT)),
-            Some(true)
-        );
-        assert_eq!(Host::Unix.is_find(&key('f', alt)), None);
     }
 }

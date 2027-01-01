@@ -81,8 +81,12 @@ pub struct Chat {
     pending_login: Option<LoginCommand>,
     /// O login pendente (ou em curso) é o de uma conta nova (`/new-login`).
     new_login: bool,
-    /// O login da conta nova é um dos de Várias contas, da Config.
+    /// O login da conta nova é um dos de várias contas, da página de provedor.
     many_logins: bool,
+    /// O provedor do login da conta nova, quando não é o do chat.
+    login_provider: Option<String>,
+    /// A última resposta falhou por falta de login (a bola amarela).
+    auth_failed: bool,
     /// A interface original do provedor com um comando que só existe nela
     /// (ex.: `/hooks`), para a tela principal rodar fora da tela.
     pending_original: Option<(Command, String)>,
@@ -207,6 +211,8 @@ impl Default for Chat {
             pending_login: None,
             new_login: false,
             many_logins: false,
+            login_provider: None,
+            auth_failed: false,
             pending_original: None,
             open_usage: false,
             default_choice: None,
@@ -317,6 +323,7 @@ impl Chat {
             provider_changed || previous.is_some_and(|p| p.account != settings.account);
         self.account = settings.account.clone();
         if account_changed {
+            self.auth_failed = false;
             // Cada conta (e cada provedor) tem os seus comandos e modelos.
             self.load_catalog();
         }

@@ -4,8 +4,6 @@
 //! então uma extensão nova entra sem mudar a interface: basta implementar o
 //! trait e registrá-la em [`super::extensions::all`].
 
-use std::sync::mpsc::Receiver;
-
 /// Se a extensão está instalada.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -165,43 +163,6 @@ impl Contribution {
     }
 }
 
-/// Um valor do relatório; a tela formata cada tipo.
-#[derive(Debug, Clone, PartialEq)]
-pub enum StatValue {
-    Count(u64),
-    Tokens(u64),
-    /// De 0 a 100.
-    Percent(f64),
-    Bytes(u64),
-    Text(String),
-}
-
-/// Uma linha do relatório (ex.: `Tokens economizados  1.5M`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct Stat {
-    pub label: String,
-    pub value: StatValue,
-}
-
-impl Stat {
-    pub fn new(label: &str, value: StatValue) -> Self {
-        Self {
-            label: label.to_string(),
-            value,
-        }
-    }
-}
-
-/// O que a extensão mostra na aba Extensões.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Report {
-    pub stats: Vec<Stat>,
-    /// Título do gráfico por dia (ex.: `Tokens economizados por dia`).
-    pub daily_title: Option<String>,
-    /// Um valor por dia, o mais antigo primeiro; vazio sem gráfico.
-    pub daily: Vec<(jiff::civil::Date, u64)>,
-}
-
 /// Uma extensão do agente.
 pub trait Extension {
     /// O que fica salvo no `config.json` (ex.: `rtk`).
@@ -220,12 +181,6 @@ pub trait Extension {
 
     /// O que ela acrescenta ao agente quando está ativa no workspace.
     fn contribution(&self) -> Result<Contribution, String>;
-
-    /// Começa a carregar, em segundo plano, o relatório da aba Extensões.
-    /// `None` quando ela não tem relatório.
-    fn load_report(&self) -> Option<Receiver<Result<Report, String>>> {
-        None
-    }
 
     /// O script que instala e configura a extensão neste sistema, para o
     /// [`super::setup_command`] rodar quando ela falta (os mesmos passos do
