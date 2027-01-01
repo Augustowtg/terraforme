@@ -409,8 +409,8 @@ pub fn launch(
             .find(|(k, _)| *k == key)
             .map(|(_, p)| p.clone());
         if let Some(project) = known {
-            if let Some(id) = project {
-                launcher.args.splice(1..1, ["--project-id".to_string(), id]);
+            if let Some(project) = project {
+                launcher.args.splice(1..1, project);
             }
             return true;
         }
@@ -422,16 +422,15 @@ pub fn launch(
         // terra, a mesma do agente.
         let folder = std::env::current_dir().unwrap_or_default();
         let project = chosen_project(&error, &folder);
-        if let Some(id) = &project {
-            args.splice(1..1, ["--project-id".to_string(), id.clone()]);
-            launcher
-                .args
-                .splice(1..1, ["--project-id".to_string(), id.clone()]);
+        if let Some(project) = &project {
+            args.splice(1..1, project.clone());
+            launcher.args.splice(1..1, project.clone());
             timed_out = run_create(&launcher.program, &args, &env).0;
         }
         // Encerrado por tempo, pode não ter criado o workstream, e o
         // `--workstream` só seleciona um que existe.
-        let created = !timed_out || has_workstream(&launcher.program, &workstream, &env);
+        let created =
+            !timed_out || has_workstream(&launcher.program, &workstream, project.as_ref(), &env);
         if created {
             CREATED.lock().unwrap().push((key, project));
         }
@@ -500,21 +499,44 @@ fn project_choices(error: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// O id do projeto que o terra escolhe quando o `ai-memory run` falhou com
-/// `project name is ambiguous`: a opção, se há uma só; com várias, a que tem
-/// o nome da pasta `folder`. Sem nenhuma, `None`: o erro chega ao usuário
+/// O projeto do erro `project 'x' is ambiguous in workspace ...: it is the
+/// name of project 'x' and the legacy key of project 'dono-x'` do `ai-memory`
+/// 3.1: dois projetos atendem por `x`, o nome da pasta. Devolve o `dono-x`,
+/// o único que o `--project` alcança: o nome `x` sempre dá o mesmo erro, e o
+/// `ai-memory run` 3.1 não aceita o id.
+fn same_name_project(error: &str) -> Option<&str> {
+    if !error.contains("is ambiguous in workspace") {
+        return None;
+    }
+    let (_, rest) = error.split_once("legacy key of project '")?;
+    let (name, _) = rest.split_once('\'')?;
+    (!name.is_empty()).then_some(name)
+}
+
+/// A opção do `ai-memory` (`--project` ou `--project-id`, com o valor) para
+/// o projeto que o terra escolhe quando o nome da pasta é ambíguo.
+type ProjectArgs = [String; 2];
+
+/// O projeto que o terra escolhe quando o `ai-memory run` falhou porque o
+/// nome é ambíguo: o de [`same_name_project`] ou, em `project name is
+/// ambiguous`, a opção, se há uma só; com várias, a que tem o nome da pasta
+/// `folder`. Sem nenhuma, `None`: o erro chega ao usuário
 /// ([`explain_failure`]).
-fn chosen_project(error: &str, folder: &Path) -> Option<String> {
+fn chosen_project(error: &str, folder: &Path) -> Option<ProjectArgs> {
+    if let Some(name) = same_name_project(error) {
+        return Some(["--project".to_string(), name.to_string()]);
+    }
+    let by_id = |id: String| ["--project-id".to_string(), id];
     let choices = project_choices(error);
     if let [(id, _)] = choices.as_slice() {
-        return Some(id.clone());
+        return Some(by_id(id.clone()));
     }
     let folder = folder.file_name()?.to_string_lossy().to_lowercase();
     let mut named = choices
         .into_iter()
         .filter(|(_, name)| name.to_lowercase() == folder);
     match (named.next(), named.next()) {
-        (Some((id, _)), None) => Some(id),
+        (Some((id, _)), None) => Some(by_id(id)),
         _ => None,
     }
 }
@@ -541,20 +563,27 @@ pub fn explain_failure(stderr: &str, harness: &str, workstream: &str) -> Option<
 /// Os workstreams (lançador, nome) que [`launch`] já criou nesta execução:
 /// o `create` roda na thread da tela e, no Windows, leva ~0,7 s, então só
 /// roda na primeira mensagem de cada um.
-/// Com o id do projeto que o terra escolheu para o `ai-memory`, se escolheu.
-static CREATED: Mutex<Vec<((String, String), Option<String>)>> = Mutex::new(Vec::new());
+/// Com o projeto que o terra escolheu para o `ai-memory`, se escolheu.
+static CREATED: Mutex<Vec<((String, String), Option<ProjectArgs>)>> = Mutex::new(Vec::new());
 
 /// O quanto [`launch`], que roda na thread da tela, espera cada chamada ao
 /// lançador.
 const CREATE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Se o `ai-memory workstreams` lista `name`; falha ou demora contam como não.
-fn has_workstream(program: &str, name: &str, env: &[(String, String)]) -> bool {
+/// Se o `ai-memory workstreams` lista `name` no projeto `project` (`None` é o
+/// da pasta); falha ou demora contam como não.
+fn has_workstream(
+    program: &str,
+    name: &str,
+    project: Option<&ProjectArgs>,
+    env: &[(String, String)],
+) -> bool {
     let mut list = Command::new(program);
     own_group(&mut list);
     let child = list
         // 100 é o máximo do `--limit`.
         .args(["workstreams", "--json", "--limit", "100"])
+        .args(project.into_iter().flatten())
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -647,19 +676,36 @@ mod project_tests {
         Authorized choices: 01a1f94b-b13c-7fb1-a307-d3654cb0b137 (Administrator), \
         01a27228-0000-7000-8000-000000000000 (projetor)\n";
 
+    const SAME_NAME: &str = "Error: opening managed workstream; the agent was not started\n\
+        Caused by:\n    POST /workstream/runs: server returned 400 Bad Request: \
+        {\"error\":\"project 'kaizen' is ambiguous in workspace 'the resolved workspace': \
+        it is the name of project 'kaizen' and the legacy key of project 'dono-kaizen'\"}\n";
+
+    fn args(option: &str, value: &str) -> ProjectArgs {
+        [option.to_string(), value.to_string()]
+    }
+
+    #[test]
+    fn with_two_projects_of_the_same_name_the_one_with_the_full_name_is_chosen() {
+        assert_eq!(
+            chosen_project(SAME_NAME, Path::new("C:/projetos/kaizen")),
+            Some(args("--project", "dono-kaizen"))
+        );
+    }
+
     #[test]
     fn an_ambiguous_project_with_one_choice_is_chosen() {
         assert_eq!(
-            chosen_project(ONE, Path::new("qualquer")).as_deref(),
-            Some("01a1f94b-b13c-7fb1-a307-d3654cb0b137")
+            chosen_project(ONE, Path::new("qualquer")),
+            Some(args("--project-id", "01a1f94b-b13c-7fb1-a307-d3654cb0b137"))
         );
     }
 
     #[test]
     fn with_several_choices_the_one_named_as_the_folder_is_chosen() {
         assert_eq!(
-            chosen_project(TWO, Path::new("C:/Users/Administrator/Desktop/projetor")).as_deref(),
-            Some("01a27228-0000-7000-8000-000000000000")
+            chosen_project(TWO, Path::new("C:/Users/Administrator/Desktop/projetor")),
+            Some(args("--project-id", "01a27228-0000-7000-8000-000000000000"))
         );
     }
 
