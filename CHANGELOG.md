@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.112] - 2027-01-01
+
+### Corrigido
+
+- O agente volta a iniciar quando dois projetos do ai-memory atendem pelo nome da pasta (`project 'x' is ambiguous in workspace`): o terraforme escolhe sozinho o de nome completo (ex.: `dono-x`), sem mexer nos dois projetos (#285).
+
 ## [0.14.111] - 2027-01-01
 
 ### Alterado
