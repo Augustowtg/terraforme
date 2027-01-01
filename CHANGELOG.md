@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.117] - 2027-01-01
+
+### Corrigido
+
+- Quando o login do Antigravity (`agy`) falha, o motivo fica na tela até o `Enter`. Antes ele sumia na hora, com o link que o Google manda para verificar a conta, e não dava para adicionar a conta (#296).
+
 ## [0.14.116] - 2027-01-01
 
 ### Adicionado
