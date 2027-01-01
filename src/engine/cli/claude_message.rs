@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::agent::adapters::claude::parse_mode;
-use crate::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode, limit};
+use crate::engine::agent::adapters::claude::parse_mode;
+use crate::engine::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode, limit};
 
 /// Tamanho máximo do detalhe de uma ferramenta ou resultado na tela.
 const DETAIL_MAX: usize = 80;
@@ -584,7 +584,9 @@ mod tests {
                 AgentEvent::Init {
                     session_id: "s1".into(),
                     model: "claude-opus-5-5".into(),
-                    permission_mode: ReportedMode::Known(crate::agent::PermissionMode::Agente),
+                    permission_mode: ReportedMode::Known(
+                        crate::engine::agent::PermissionMode::Agente
+                    ),
                 },
                 AgentEvent::TextStart,
                 AgentEvent::TextDelta("o".into()),

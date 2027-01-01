@@ -32,7 +32,7 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 use unicode_width::UnicodeWidthChar;
 
 use self::mention::{Mention, Picker};
-use crate::agent::CommandInfo;
+use crate::engine::agent::CommandInfo;
 use crate::files::{FileEntry, FileIndex};
 use crate::platform::clipboard;
 use crate::theme::{self, Variant};

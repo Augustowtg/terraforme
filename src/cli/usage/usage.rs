@@ -13,8 +13,8 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use crate::agent::{ChatAdapter, ModelTokens, Usage, adapters};
 use crate::cli::chat::compact_count;
+use crate::engine::agent::{ChatAdapter, ModelTokens, Usage, adapters};
 
 /// `provider` e `account` são os do workspace quando a linha de comando não
 /// diz outros.

@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use super::Loading;
-use crate::agent::adapters::antigravity::AntigravityAdapter;
-use crate::agent::{TokenReport, Usage};
+use crate::engine::agent::adapters::antigravity::AntigravityAdapter;
+use crate::engine::agent::{TokenReport, Usage};
 use crate::engine::usage::{agy_daily, agy_usage};
 
 /// As cotas do `/usage` (sem gastar tokens).

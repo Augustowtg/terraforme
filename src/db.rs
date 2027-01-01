@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::agent::UsageWindow;
+use crate::engine::agent::UsageWindow;
 use crate::settings::{ExtensionMode, ExtensionSettings};
 
 /// No Windows a comparação de paths não diferencia maiúsculas/minúsculas.

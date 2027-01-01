@@ -4,9 +4,9 @@ use std::sync::mpsc::TryRecvError;
 
 use super::Chat;
 use super::model_menu::{self, Target, effort_label};
-use crate::agent::{self, Catalog};
 use crate::cli::chat::chat_input::commands;
 use crate::cli::chat::history::Entry;
+use crate::engine::agent::{self, Catalog};
 
 impl Chat {
     /// Começa a carregar os comandos e modelos do agente (da conta atual).

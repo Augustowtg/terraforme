@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use super::Loading;
-use crate::agent::adapters::claude::ClaudeAdapter;
-use crate::agent::{TokenReport, Usage};
+use crate::engine::agent::adapters::claude::ClaudeAdapter;
+use crate::engine::agent::{TokenReport, Usage};
 use crate::engine::usage::{claude_daily, claude_usage};
 
 /// Do endpoint de uso do Claude (sem gastar tokens).

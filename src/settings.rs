@@ -37,8 +37,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
-use crate::agent::{PermissionMode, adapters};
 use crate::cli::teams;
+use crate::engine::agent::{PermissionMode, adapters};
 
 const PROVIDER: &str = "provider";
 

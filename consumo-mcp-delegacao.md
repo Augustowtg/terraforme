@@ -27,7 +27,7 @@ cada uma com 6 chats delegados. O uso de cada mensagem foi contado uma vez só.
 - Os 12 chats começaram com um contexto inicial de 29,5k a 29,8k tokens,
   antes de fazer qualquer coisa.
 - O chat delegado é um `claude -p` com **todo o ambiente do Claude Code do
-  usuário** (`cli_args`, `src/agent/adapters/claude.rs`): todos os servidores
+  usuário** (`cli_args`, `src/engine/agent/adapters/claude.rs`): todos os servidores
   MCP (ai-memory com ~25 ferramentas, git, Claude Docs, postman, o próprio
   terra), a lista de todas as skills e plugins, o CLAUDE.md e os hooks.
 - Com extensões que têm hooks (ai-memory, rtk), `hook_settings` **também liga
@@ -71,7 +71,7 @@ cada uma com 6 chats delegados. O uso de cada mensagem foi contado uma vez só.
 
 ### 6. O chat delegado também recebe o MCP do terra
 
-- `delegated()` (`src/tui/app.rs`) só troca a URL e mantém o servidor `terra`.
+- `delegated()` (`src/cli/app/app.rs`) só troca a URL e mantém o servidor `terra`.
   As ferramentas `spaces`, `chat`, `wait` e `decide` entram no prompt de todo
   delegado, que gasta tokens com elas e pode, inclusive, delegar de novo.
 

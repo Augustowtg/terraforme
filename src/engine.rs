@@ -1,5 +1,9 @@
 //! O que busca e guarda dados por trás da interface, sem desenhar nada.
 
+/// O agente por trás do chat: o contrato com os provedores e o adapter de
+/// cada um.
+pub mod agent;
+
 /// As contas e o login: o contrato ([`auth::login`]) e, por provedor, o login
 /// (`*_login`), as contas e o token dele.
 pub mod auth {

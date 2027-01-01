@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::Loading;
-use crate::agent::TokenReport;
+use crate::engine::agent::TokenReport;
 use crate::engine::usage::opencode_daily;
 
 /// Do banco do OpenCode.

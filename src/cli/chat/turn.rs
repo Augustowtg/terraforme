@@ -3,10 +3,12 @@
 
 use super::permission::{self, Kind};
 use super::{Chat, DEFAULT_CONTEXT_WINDOW};
-use crate::agent::{AgentEvent, CommandRoute, PermissionMode, ReportedMode, Request, limit};
 use crate::cli::chat::chat_input::commands;
 use crate::cli::chat::chat_input::extensions::AgentStatus;
 use crate::cli::chat::history::Entry;
+use crate::engine::agent::{
+    AgentEvent, CommandRoute, PermissionMode, ReportedMode, Request, limit,
+};
 
 impl Chat {
     /// Envia o texto do input ao agente. Ignora texto vazio e, enquanto o
@@ -122,7 +124,7 @@ impl Chat {
             (Some(delegation), Some(role)) => Some(format!("{role}\n\n{delegation}")),
             (delegation, role) => delegation.or_else(|| role.clone()),
         };
-        let delegation = match (delegation, crate::tui::terminals::prompt()) {
+        let delegation = match (delegation, crate::cli::terminals::prompt()) {
             (Some(prompt), Some(terms)) => Some(format!("{prompt}\n\n{terms}")),
             (prompt, terms) => prompt.or_else(|| terms.map(str::to_string)),
         };

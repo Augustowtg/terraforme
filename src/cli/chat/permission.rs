@@ -14,7 +14,7 @@ use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph, Wrap};
 
-use crate::agent::Question;
+use crate::engine::agent::Question;
 use crate::theme::{self, Variant};
 
 const ALLOW_LABEL: &str = " Permitir ";

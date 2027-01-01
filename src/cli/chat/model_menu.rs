@@ -26,7 +26,7 @@ use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
-use crate::agent::{Catalog, ModelInfo};
+use crate::engine::agent::{Catalog, ModelInfo};
 use crate::theme::{self, Variant};
 
 /// Modelos visíveis de cada vez.

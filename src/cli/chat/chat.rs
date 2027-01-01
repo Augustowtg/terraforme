@@ -33,15 +33,15 @@ use self::history::{Entry, History};
 use self::model_menu::ModelMenu;
 use self::permission::Prompts;
 use self::record::Recorder;
-use crate::agent::{
+use crate::cli::widgets::badge;
+use crate::db::history::Conversation;
+use crate::engine::agent::{
     self, AgentEvent, Catalog, ChatAdapter, LoginCommand, PermissionMode, Question, Session,
     UsageWindow,
 };
-use crate::db::history::Conversation;
 use crate::extension::Contribution;
 use crate::platform::{clipboard, opener};
 use crate::settings::{AgentSettings, ContextSettings, StartMode, UsageSettings};
-use crate::tui::widgets::badge;
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 /// Acima disso (em caracteres), um texto colado vira um badge no input.
@@ -893,7 +893,7 @@ impl Chat {
         for event in events {
             self.apply(event);
         }
-        self.resume_after_limit(crate::agent::limit::now());
+        self.resume_after_limit(crate::engine::agent::limit::now());
         for request in self.sudo.as_ref().map(|s| s.poll()).unwrap_or_default() {
             self.agent_activity = Some("Aguardando a senha do sudo...".to_string());
             self.prompts.push(permission::Request {

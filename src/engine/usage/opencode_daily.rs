@@ -18,7 +18,7 @@ use jiff::{Timestamp, ToSpan};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
-use crate::agent::{DailyTokens, ModelTokens, TokenReport};
+use crate::engine::agent::{DailyTokens, ModelTokens, TokenReport};
 
 /// O banco do OpenCode na pasta de dados do usuário.
 pub fn default_file() -> Option<PathBuf> {

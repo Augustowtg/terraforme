@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::config::{Agent, Config, PROVIDERS};
-use crate::agent::adapters::{antigravity, claude, opencode};
+use crate::engine::agent::adapters::{antigravity, claude, opencode};
 use crate::extension::{Contribution, Registry};
 
 /// Onde as execuções ficam, na pasta do terra.

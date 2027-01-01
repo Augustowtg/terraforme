@@ -22,13 +22,13 @@ use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
 use super::chat::history::Entry;
 use super::chat::{Chat, compact_count, is_copy_key};
-use crate::agent::UsageWindow;
+use crate::cli::app::run_viewer;
 use crate::db::history::ChatHistory;
+use crate::engine::agent::UsageWindow;
 use crate::extension::Contribution;
 use crate::orchestrator::run::{self, Run, RunState};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
-use crate::tui::app::run_viewer;
 
 pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
 /// O nome do chat que fala com todos os bots.
@@ -1242,8 +1242,8 @@ fn sidebar_block() -> Block<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::AgentEvent;
     use crate::cli::chat::tests::{done, fake_chat};
+    use crate::engine::agent::AgentEvent;
 
     fn alt(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::ALT)
@@ -1349,7 +1349,7 @@ mod tests {
 
     #[test]
     fn so_o_analista_tem_os_mcps_skills_e_ferramentas_do_usuario() {
-        use crate::agent::adapters::claude::isolation_args;
+        use crate::engine::agent::adapters::claude::isolation_args;
         let ext = Contribution::default();
         for bot in &BOTS {
             let args = isolation_args(&scoped(&ext, bot));
@@ -1375,7 +1375,7 @@ mod tests {
             AgentEvent::Init {
                 session_id: "s1".into(),
                 model: "sonnet".into(),
-                permission_mode: crate::agent::ReportedMode::Unknown(String::new()),
+                permission_mode: crate::engine::agent::ReportedMode::Unknown(String::new()),
             },
             AgentEvent::TextStart,
             AgentEvent::TextDelta("feito".into()),

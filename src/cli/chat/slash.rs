@@ -5,9 +5,9 @@ use std::process::Command;
 
 use super::Chat;
 use super::model_menu::ModelMenu;
-use crate::agent::{CommandRoute, Interactive, LoginCommand};
 use crate::cli::chat::chat_input::extensions::AgentStatus;
 use crate::cli::chat::history::{Entry, History};
+use crate::engine::agent::{CommandRoute, Interactive, LoginCommand};
 
 impl Chat {
     /// Executa um comando da `/`. A função de cada um é uma interface do
@@ -221,7 +221,7 @@ impl Chat {
     }
 
     /// Um erro de autenticação do agente: sugere o `/login`. As palavras que
-    /// denunciam o erro são do provedor ([`ChatAdapter::login_error_words`](crate::agent::ChatAdapter::login_error_words)).
+    /// denunciam o erro são do provedor ([`ChatAdapter::login_error_words`](crate::engine::agent::ChatAdapter::login_error_words)).
     pub(super) fn hint_login(&mut self, message: &str) {
         let lower = message.to_lowercase();
         let auth = self.adapter.as_deref().is_some_and(|adapter| {

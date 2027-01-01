@@ -21,9 +21,9 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
 use super::patterns;
+use crate::cli::widgets::popup;
 use crate::files::FileEntry;
 use crate::theme;
-use crate::tui::widgets::popup;
 
 /// Primeiro caractere usado para menções (área de uso privado suplementar A).
 const TOKEN_BASE: u32 = 0xF0000;

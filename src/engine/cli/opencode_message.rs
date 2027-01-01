@@ -17,7 +17,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode};
+use crate::engine::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode};
 
 /// Até quantos caracteres vão no resumo de uma ferramenta.
 const DETAIL_MAX: usize = 80;
