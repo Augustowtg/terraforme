@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::token::{self, Credentials};
+use crate::agent::adapters::claude::token::{self, Credentials};
 use crate::agent::{Usage, UsageWindow};
 
 const URL: &str = "https://api.anthropic.com/api/oauth/usage";

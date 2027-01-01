@@ -16,8 +16,8 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use super::daily::Spend;
 use crate::agent::{AgentEvent, CHARS_PER_TOKEN, ReportedMode};
+use crate::engine::usage::agy_daily::Spend;
 
 /// Até quantos caracteres vão no resumo de uma ferramenta.
 const SUMMARY_MAX: usize = 80;

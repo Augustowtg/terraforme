@@ -12,7 +12,7 @@ Este documento mapeia todos os pontos em que o terraforme fala com o provedor de
 | --- | --- | --- |
 | [Contrato e execução](#contrato-do-provedor-e-execução) | `ChatAdapter`, `Session`, `Request`, `AgentEvent` (`src/agent/adapter.rs`, `src/agent/event.rs`) | `src/agent/adapters/claude.rs` + `claude/stream.rs`: um `claude -p` em stream-json por mensagem |
 | [Comandos `/` e menções `@`](#comandos--e-menções-) | `Catalog`, `CommandRoute`, `ModelMenu` (`src/tui/chat/`) | `claude/catalog.rs` (`initialize` do Agent SDK) e `claude/interactive.rs` (comandos do modo interativo) |
-| [Consumo](#consumo) | `load_usage`, `load_daily`, eventos `Context`/`Done` | `claude/usage.rs` (`/api/oauth/usage`) e `claude/daily.rs` (`projects/**/*.jsonl`) |
+| [Consumo](#consumo) | `load_usage`, `load_daily`, eventos `Context`/`Done` | `claude_usage.rs` (`/api/oauth/usage`) e `claude_daily.rs` (`projects/**/*.jsonl`) |
 | [Extensões, MCP e skills](#extensões-mcp-e-skills) | `Contribution` (hooks, MCPs, env) e `mcp_servers`/`skills` | `--settings`, `--mcp-config`, env; `claude/mcp.rs` e `claude/skills.rs` |
 | [Orquestrador](#orquestrador) | `OrchestratorSettings` (`src/settings.rs`) e a aba `src/tui/orchestrator.rs` | por enquanto, só configurações salvas; não há delegação |
 | [Configurações, contas e login](#configurações-contas-e-login) | `AgentSettings`, `OrchestratorSettings`, `accounts`, `login` | `CLAUDE_CONFIG_DIR`, pastas `~/.claude*`, `claude auth login` |
@@ -87,8 +87,6 @@ Ainda não dá para trocar de provedor na tela. O botão do router mostra só `n
 | `model_label(id)` | Nome do modelo para a tela | o próprio `id` | `claude-opus-5-5` → `Opus - 5.5` (`display_model`, `:685`) |
 | `model_with_effort(id, effort)` | Id do modelo com o nível, onde o nível faz parte do id (as opções dos bots do Teams e dos sub agentes) | `None` | `None` (no Antigravity, `gemini-3.8-flash` + `low` → `gemini-3.8-flash-low`) |
 | `load_catalog(account)` | Carrega comandos e modelos em segundo plano (`Receiver<Result<Catalog>>`) | `None` | Manda o `initialize` do protocolo do Agent SDK, sem chamar a API (`catalog::load`, `:210`) |
-| `load_usage(account)` | Consumo da conta (aba Consumo) | `None` | Endpoint de uso do Claude (`usage::load`, `:217`) |
-| `load_daily(account, days)` | Tokens por dia e por hora | `None` | Lê os transcripts na pasta da conta (`daily::load`, `:226`) |
 | `login(account)` | Comando interativo de login | `None` | `claude auth login [--email …]` com `CLAUDE_CONFIG_DIR` (`:134`) |
 | `interactive(cwd, Interactive)` | Abre a interface original do provedor | `None` | O `claude` interativo, descrito mais abaixo (`:168`) |
 | `start(Request)` | Começa uma resposta e devolve `Box<dyn Session>`. No Yolo, o adapter tem que aprovar tudo. | — (obrigatório) | `Run::start`: um processo `claude -p` por mensagem (`:255`, `:523`) |
@@ -199,7 +197,7 @@ O que precisa ser implementado nesta área:
 5. Permissões: emitir `PermissionRequest` e implementar `respond`. Se o provedor bloqueia ferramentas sem perguntar, emitir `Blocked` com uma regra `allow` que ele aceite em `allowed_tools`.
 6. Uso: emitir `Context` e `Compacted` quando o provedor informar, e preencher `tokens`, `cache_tokens` e `denied` no `Done`.
 7. Traduzir `Contribution` (hooks, MCPs e env das extensões), `subagent_model`, `effort` e `account` para o mecanismo do provedor, ou ignorá-los.
-8. Opcionais: `interactive` + `command_route`, `login`, `load_catalog`, `load_usage`, `load_daily`, `accounts`, `skills`, `configured_mode`, `models`, `model_label`.
+8. Opcionais: `interactive` + `command_route`, `login`, `load_catalog`, `accounts`, `skills`, `configured_mode`, `models`, `model_label`.
 
 O que hoje é específico do Claude fora do adapter:
 - **Hooks das extensões**: `Hook::event` usa os nomes de evento do Claude Code (ex.: `PreToolUse`, `src/extension/contract.rs:25`). A extensão RTK registra `rtk hook claude` (`src/extension/extensions/rtk.rs:68`), e a ai-memory gera os hooks e o MCP com `--agent claude-code` / `--client claude-code` (`src/extension/extensions/ai_memory.rs:41-42`).
@@ -343,40 +341,40 @@ O terra mostra o consumo do provedor em três lugares: a **aba Consumo** (os lim
 | `UsageWindow` | `src/agent/adapter.rs:116` | `label`, `percent` (0–100 usado), `resets_at` (Unix s, opcional), `detail` (texto no lugar do reset), `session` (marca a janela da barra do chat) |
 | `Usage` | `src/agent/adapter.rs:133` | `plan` opcional e `windows`; `session()` acha a janela com `session = true` (`:141`) |
 | `HourTokens` / `DailyTokens` | `src/agent/adapter.rs:148`, `:157` | tokens (entrada+saída) e cache (criação+leitura) por dia, com 24 horas no fuso local; `DailyTokens::empty` (`:170`) |
-| `fn load_usage(account)` | `src/agent/adapter.rs:270` | `Option<Receiver<Result<Usage, String>>>`; o padrão é `None` (sem consumo) |
-| `fn load_daily(account, days)` | `src/agent/adapter.rs:292` | `Option<Receiver<Result<Vec<DailyTokens>, String>>>`: `days` dias até hoje, o mais antigo primeiro, dias vazios com 0; o padrão é `None` |
+| `fn load_usage(account)` | `src/cli/usage/facade.rs` | `Option<Receiver<Result<Usage, String>>>`; o padrão é `None` (sem consumo) |
+| `fn load_daily(account, days)` | `src/cli/usage/facade.rs` | `Option<Receiver<Result<Vec<DailyTokens>, String>>>`: `days` dias até hoje, o mais antigo primeiro, dias vazios com 0; o padrão é `None` |
 | `AgentEvent::Context { tokens, window }` | `src/agent/event.rs:56` | tamanho do contexto na última chamada e o limite do modelo, quando o provedor informa |
 | `AgentEvent::Compacted { tokens }` | `src/agent/event.rs:59` | a conversa foi compactada (tamanho depois, se o provedor informa) |
 | `AgentEvent::Done { tokens, cache_tokens, .. }` | `src/agent/event.rs:61` | tokens da resposta, com o cache separado |
 
-O `guard` envolve `load_usage` e `load_daily` em `catch`: se o adapter der pânico, o resultado vira `None` (`src/agent/guard.rs:145`, `:159`).
+A fachada (`src/cli/usage/facade.rs`) escolhe o provedor pelo `id` e chama `load_usage` e `load_daily` dentro do `catch` do `guard`: se der pânico, o resultado vira `None`.
 
 ### De onde o Claude tira o consumo
 
 **Conta → pasta.** As duas funções resolvem a pasta da conta com `account_dir` (`src/agent/adapters/claude.rs:61`, que valida `~/.claude-<nome>` por `accounts::config_dir` em `src/agent/adapters/claude/accounts.rs:106`). Sem conta escolhida, usam `default_config_dir()`: `$CLAUDE_CONFIG_DIR` ou `~/.claude` (`src/agent/adapters/claude.rs:481`). Se a conta não existe, o resultado é `None` (`src/agent/adapters/claude.rs:217`, `:226`).
 
-**Limites (`load_usage` → `usage::load`, `src/agent/adapters/claude/usage.rs:40`):**
-- **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` com o header `anthropic-beta: oauth-2025-04-20` (`src/agent/adapters/claude/usage.rs:24-25`). Não chama o modelo nem gasta tokens.
-- **Credencial:** `<pasta>/.credentials.json` → `claudeAiOauth.accessToken`. O plano vem de `subscriptionType`, com a inicial maiúscula (`src/agent/adapters/claude/usage.rs:178`).
-- **Chamada:** feita pelo `curl` com `--max-time 10`. Os headers vão pelo stdin (`-H @-`) para o token não aparecer no `ps` (`src/agent/adapters/claude/usage.rs:125`).
+**Limites (`load_usage` → `claude_usage::load`, `src/engine/usage/claude_usage.rs:40`):**
+- **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` com o header `anthropic-beta: oauth-2025-04-20` (`src/engine/usage/claude_usage.rs:24-25`). Não chama o modelo nem gasta tokens.
+- **Credencial:** `<pasta>/.credentials.json` → `claudeAiOauth.accessToken`. O plano vem de `subscriptionType`, com a inicial maiúscula (`src/engine/usage/claude_usage.rs:178`).
+- **Chamada:** feita pelo `curl` com `--max-time 10`. Os headers vão pelo stdin (`-H @-`) para o token não aparecer no `ps` (`src/engine/usage/claude_usage.rs:125`).
 - **Status HTTP:**
   - 200: faz o parse;
   - 429: espera de 60 s, que dobra a cada 429 seguido, até 15 min;
   - 401/403: "o login do Claude expirou… use /login";
-  - outros: o erro é repassado à tela (`src/agent/adapters/claude/usage.rs:162-169`).
-- **Cache por pasta de conta:** a resposta vale 50 s (`FRESH`), então a aba e a barra, que pedem juntas, recebem a mesma resposta (`src/agent/adapters/claude/usage.rs:50-102`).
-- **Parse (`src/agent/adapters/claude/usage.rs:203`):**
-  - As chaves `five_hour`, `seven_day`, `seven_day_opus` e `seven_day_sonnet` viram janelas, nesta ordem, com `utilization` e `resets_at` em ISO 8601. Só `five_hour` tem `session = true` (`src/agent/adapters/claude/usage.rs:31-36`, `:218`).
+  - outros: o erro é repassado à tela (`src/engine/usage/claude_usage.rs:162-169`).
+- **Cache por pasta de conta:** a resposta vale 50 s (`FRESH`), então a aba e a barra, que pedem juntas, recebem a mesma resposta (`src/engine/usage/claude_usage.rs:50-102`).
+- **Parse (`src/engine/usage/claude_usage.rs:203`):**
+  - As chaves `five_hour`, `seven_day`, `seven_day_opus` e `seven_day_sonnet` viram janelas, nesta ordem, com `utilization` e `resets_at` em ISO 8601. Só `five_hour` tem `session = true` (`src/engine/usage/claude_usage.rs:31-36`, `:218`).
   - Janelas `null` são ignoradas.
-  - `extra_usage` só entra se `is_enabled`. Vira "Crédito extra (mensal)", com `detail` em dinheiro (`src/agent/adapters/claude/usage.rs:228`).
+  - `extra_usage` só entra se `is_enabled`. Vira "Crédito extra (mensal)", com `detail` em dinheiro (`src/engine/usage/claude_usage.rs:228`).
 
-**Por dia (`load_daily` → `daily::load`, `src/agent/adapters/claude/daily.rs:31`):**
-- **Fonte:** os transcripts do Claude Code em `<pasta da conta>/projects/**/*.jsonl`, em qualquer profundidade, inclusive `subagents/` (`src/agent/adapters/claude/daily.rs:146`). As conversas que o terra roda pelo `claude` também entram.
-- **Arquivos lidos:** os que não mudaram desde antes do primeiro dia são pulados (pelo `mtime`, `src/agent/adapters/claude/daily.rs:49-59`).
-- **Linhas lidas:** só as do tipo `assistant` com `message.usage` (`src/agent/adapters/claude/daily.rs:112`).
-- **Sem contagem dupla:** cada resposta conta uma vez por `message.id:requestId` (`src/agent/adapters/claude/daily.rs:119-126`).
+**Por dia (`load_daily` → `claude_daily::load`, `src/engine/usage/claude_daily.rs:31`):**
+- **Fonte:** os transcripts do Claude Code em `<pasta da conta>/projects/**/*.jsonl`, em qualquer profundidade, inclusive `subagents/` (`src/engine/usage/claude_daily.rs:146`). As conversas que o terra roda pelo `claude` também entram.
+- **Arquivos lidos:** os que não mudaram desde antes do primeiro dia são pulados (pelo `mtime`, `src/engine/usage/claude_daily.rs:49-59`).
+- **Linhas lidas:** só as do tipo `assistant` com `message.usage` (`src/engine/usage/claude_daily.rs:112`).
+- **Sem contagem dupla:** cada resposta conta uma vez por `message.id:requestId` (`src/engine/usage/claude_daily.rs:119-126`).
 - **Tokens:** `input_tokens + output_tokens`.
-- **Cache:** `cache_creation_input_tokens + cache_read_input_tokens` (`src/agent/adapters/claude/daily.rs:27-28`).
+- **Cache:** `cache_creation_input_tokens + cache_read_input_tokens` (`src/engine/usage/claude_daily.rs:27-28`).
 - **Dia e hora:** pelo `timestamp`, no fuso local.
 - **Erros:** essa função nunca devolve `Err`.
 
@@ -408,7 +406,7 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
 
 ### Barra de consumo (janela de 5 h)
 
-- **`SessionUsage` (`src/tui/usage.rs`):** chama só `load_usage` e guarda `usage.session()`. Com erro, mantém a última janela.
+- **`SessionUsage` (`src/cli/usage/view.rs`):** chama só `load_usage` e guarda `usage.session()`. Com erro, mantém a última janela.
 - **Salvo no banco:** a tabela `session_usage` do `terra.sqlite` guarda a janela por conta (`provedor:pasta`, a mesma chave das extensões) e quando foi consultada (`Db::session_usage` / `save_session_usage`, `src/db.rs`). Ao abrir o terra ou trocar de conta, vale o salvo.
 - **Quando consulta:**
   - quando uma resposta do agente termina, em qualquer chat (`Chat::take_turn_finished`);
@@ -416,19 +414,19 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
   - depois de login, da interface original ou do terminal (`invalidate`).
 - **Quando zera:** se o `resets_at` passou, a janela vira 0% usado sem consultar, até a próxima consulta.
 - **Quem chama:** `App::tick` (com a barra visível ou não); a janela é repassada a todos os chats.
-- **Desenho:** `usage_bar` mostra quanto **resta** (`100 − percent`), com o texto de `session_label`, por exemplo `58% · reseta 15:00` (`src/tui/chat.rs:1313`, `src/tui/usage.rs:688`). Ela fica à esquerda da barra de contexto (`src/tui/chat.rs:1390`).
+- **Desenho:** `usage_bar` mostra quanto **resta** (`100 − percent`), com o texto de `session_label`, por exemplo `58% · reseta 15:00` (`src/tui/chat.rs:1313`, `src/cli/usage/view.rs:688`). Ela fica à esquerda da barra de contexto (`src/tui/chat.rs:1390`).
 - **Sem janela `session`, a barra não aparece.**
 
-### Aba Consumo (`src/tui/usage.rs`)
+### Aba Consumo (`src/cli/usage/view.rs`)
 
-- **Carga:** `UsageView` só carrega com a aba aberta (`src/tui/app.rs:858-863`). `refresh` chama `load_usage(account)` e `load_daily(account, 14)` (`src/tui/usage.rs:131-156`), só se `is_available()`.
+- **Carga:** `UsageView` só carrega com a aba aberta (`src/tui/app.rs:858-863`). `refresh` chama `load_usage(account)` e `load_daily(account, 14)` (`src/cli/usage/view.rs:131-156`), só se `is_available()`.
 - **Atualização:**
   - a cada 60 s;
   - ao trocar de conta;
   - quando uma janela zera;
   - com `r`, na hora.
 - **Invalidação:** `invalidate()` depois de login, da interface original ou do terminal (`src/tui/app.rs:597-608`, `:659`).
-- **Mensagens na tela (`src/tui/usage.rs:462-525`):**
+- **Mensagens na tela (`src/cli/usage/view.rs:462-525`):**
 
   | Caso | O que aparece |
   |---|---|
@@ -438,10 +436,10 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
   | `load_usage` = `None` | "Este provedor não informa consumo." |
   | Erro | texto em vermelho |
 
-- **Gráfico "Consumo por dia":** vem do `load_daily`. Clicar num dia mostra as horas dele; `c` ou os botões alternam sem/com cache (`src/tui/usage.rs:259`). Se `load_daily` der `None` ou erro, o gráfico some e as barras ficam (`src/tui/usage.rs:168-182`).
+- **Gráfico "Consumo por dia":** vem do `load_daily`. Clicar num dia mostra as horas dele; `c` ou os botões alternam sem/com cache (`src/cli/usage/view.rs:259`). Se `load_daily` der `None` ou erro, o gráfico some e as barras ficam (`src/cli/usage/view.rs:168-182`).
 - **Atalho:** o `/usage` do chat abre a aba (`src/tui/chat.rs:499`).
 
-**No Antigravity** (`src/agent/adapters/antigravity/daily.rs`, `stream.rs`), medido no `agy` 1.4.8:
+**No Antigravity** (`src/engine/usage/agy_daily.rs`, `stream.rs`), medido no `agy` 1.4.8:
 
 - **Onde o `agy` guarda o uso:** em `~/.gemini/antigravity-cli/conversations/<id>.db` (SQLite com WAL; tabelas `steps`, `gen_metadata`, `executor_metadata`...). As colunas são protobuf sem esquema público e sem datas legíveis; o `gen_metadata` traz os contadores de cada chamada e a janela do modelo, mas só por campos numerados que a Google pode mudar. O `conversation_summaries.db` tem só título, contagem de passos e hora. O terra **não** lê esses bancos.
 - **Tokens por dia:** o terra registra o que ele mesmo vê. O parser do stream junta o `usage` de cada `agent_response` terminado (`StreamParser::take_spends`), e a thread da resposta grava na hora uma linha em `~/.terraforme/antigravity-usage.jsonl` (`at` em Unix s, `conversation`, `step`, `model`, `tokens` = entrada + saída, `cache` = leitura de cache). `load_daily` soma o arquivo por dia e hora no fuso local, como o do Claude, contando uma vez cada (conversa, passo). Não entra o uso fora do terra (a interface original do `agy`) nem o anterior ao arquivo. A linha guarda a conta (`account`; sem ele, a Default), e a soma é por conta.
@@ -794,7 +792,7 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 | `login` | opcional | Sem ele, o `/login` mostra o `login_help` do adapter (ou "não tem login pelo terra") |
 | `login_error_words` | opcional | Trechos de erro que fazem o chat sugerir o `/login`; vazio, nunca sugere |
 | `interactive` | opcional | Sem ele, a Interface "Original do provedor" mostra um erro (`src/tui/app.rs:638-644`) |
-| `load_usage`, `load_daily` | opcional | Consumo (fora desta seção) |
+| `load_usage`, `load_daily` | opcional | Consumo: na fachada `src/cli/usage/facade.rs`, fora do `ChatAdapter` |
 
 **O que hoje é específico do Claude e precisa ser revisto:**
 

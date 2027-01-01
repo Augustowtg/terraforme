@@ -10,13 +10,11 @@
 
 mod accounts;
 mod catalog;
-mod daily;
 mod interactive;
 mod login;
 pub(super) mod skills;
 mod stream;
-mod token;
-mod usage;
+pub mod token;
 
 use std::collections::HashMap;
 use std::env;
@@ -33,8 +31,8 @@ use serde_json::Value;
 use self::stream::{StreamParser, text, tool_detail};
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, ModelOption,
-    PermissionMode, ProviderSkill, Question, Request, Session, TokenReport, Usage, explain_failure,
-    kill_tree, launch, own_group,
+    PermissionMode, ProviderSkill, Question, Request, Session, explain_failure, kill_tree, launch,
+    own_group,
 };
 use crate::extension::{Contribution, Hook};
 
@@ -78,6 +76,20 @@ impl ClaudeAdapter {
             .default_dir()
             .is_some_and(|default| accounts::same_dir(&dir, &default));
         Ok((!is_default).then_some(dir))
+    }
+
+    /// A pasta dos dados da conta: a dela ou, na Default, a do `claude`.
+    pub fn data_dir(&self, account: Option<&str>) -> Option<PathBuf> {
+        match self.account_dir(account).ok()? {
+            Some(dir) => Some(dir),
+            None => default_config_dir(),
+        }
+    }
+
+    /// O `claude auth status` da conta, que renova o token vencido.
+    pub fn refresh_command(&self, account: Option<&str>) -> Option<Command> {
+        let dir = self.account_dir(account).ok()?;
+        Some(refresh_command(self.bin.as_ref()?, dir.as_deref()))
     }
 
     /// A pasta que o `claude` usa sem conta escolhida.
@@ -215,31 +227,6 @@ impl ChatAdapter for ClaudeAdapter {
         let bin = self.bin.clone()?;
         let dir = self.account_dir(account).ok().flatten();
         Some(catalog::load(bin, dir))
-    }
-
-    /// O consumo da conta, do endpoint de uso do Claude (sem gastar tokens).
-    fn load_usage(&self, account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
-        let account_dir = self.account_dir(account).ok()?;
-        let refresh = refresh_command(self.bin.as_ref()?, account_dir.as_deref());
-        let dir = match account_dir {
-            Some(dir) => dir,
-            None => default_config_dir()?,
-        };
-        Some(usage::load(dir, refresh))
-    }
-
-    /// Os tokens por dia, dos transcripts do Claude Code na pasta da conta.
-    fn load_daily(
-        &self,
-        account: Option<&str>,
-        days: usize,
-        workspace: &Path,
-    ) -> Option<Receiver<Result<TokenReport, String>>> {
-        let dir = match self.account_dir(account).ok()? {
-            Some(dir) => dir,
-            None => default_config_dir()?,
-        };
-        Some(daily::load(dir, days, workspace.to_path_buf()))
     }
 
     /// Os apelidos que o `claude --model` aceita.

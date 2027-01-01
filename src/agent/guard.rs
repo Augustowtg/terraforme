@@ -17,7 +17,7 @@ use std::thread::{self, ThreadId};
 
 use super::{
     AccountOption, AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginCommand,
-    ModelOption, PermissionMode, ProviderSkill, Request, Session, TokenReport, Usage,
+    ModelOption, PermissionMode, ProviderSkill, Request, Session,
 };
 
 thread_local! {
@@ -167,10 +167,6 @@ impl ChatAdapter for Guarded {
         catch(|| self.inner.load_catalog(account)).ok().flatten()
     }
 
-    fn load_usage(&self, account: Option<&str>) -> Option<Receiver<Result<Usage, String>>> {
-        catch(|| self.inner.load_usage(account)).ok().flatten()
-    }
-
     fn login(&self, account: Option<&str>) -> Option<LoginCommand> {
         catch(|| self.inner.login(account)).ok().flatten()
     }
@@ -189,17 +185,6 @@ impl ChatAdapter for Guarded {
 
     fn interactive(&self, cwd: &Path, options: Interactive<'_>) -> Option<Command> {
         catch(|| self.inner.interactive(cwd, options))
-            .ok()
-            .flatten()
-    }
-
-    fn load_daily(
-        &self,
-        account: Option<&str>,
-        days: usize,
-        workspace: &Path,
-    ) -> Option<Receiver<Result<TokenReport, String>>> {
-        catch(|| self.inner.load_daily(account, days, workspace))
             .ok()
             .flatten()
     }
