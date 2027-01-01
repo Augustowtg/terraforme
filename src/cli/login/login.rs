@@ -42,7 +42,13 @@ pub fn run(
     let _ = writeln!(out, "terra · login na conta {account}\n");
     let result = match login.flow {
         LoginFlow::PastedCode => with_pasted_code(login.command, input, out),
-        LoginFlow::Terminal => in_terminal(login.command),
+        LoginFlow::Terminal => {
+            let result = in_terminal(login.command);
+            if result.is_err() {
+                wait_read(input, out);
+            }
+            result
+        }
     };
     if result.is_ok()
         && let Some(on_success) = login.on_success
@@ -62,6 +68,19 @@ fn in_terminal(mut login: Command) -> Result<(), String> {
         .success()
         .then_some(())
         .ok_or_else(|| "o login terminou sem concluir".to_string())
+}
+
+/// O comando explicou a falha no terminal, às vezes com um link (ex.: o Google
+/// pede para verificar a conta): espera o Enter, porque a tela do terra apaga
+/// tudo ao voltar.
+fn wait_read(input: &mut impl BufRead, out: &mut impl Write) {
+    let _ = write!(
+        out,
+        "\nO login não terminou: o motivo está acima. Se há um link, abra-o, conclua o que ele \
+         pede e faça o login de novo.\nEnter para voltar ao terra. "
+    );
+    let _ = out.flush();
+    let _ = input.read_line(&mut String::new());
 }
 
 /// O terra fica entre o comando e o terminal (veja o módulo).
@@ -284,11 +303,13 @@ mod another_tests {
             let mut login = LoginCommand::new(cmd, LoginFlow::Terminal);
             let on_success = Rc::clone(&saved);
             login.on_success = Some(Box::new(move || on_success.set(true)));
-            let result = run(login, "nova", &mut "".as_bytes(), &mut Vec::new());
-            (result.is_ok(), saved.get())
+            let mut input = "\n".as_bytes();
+            let result = run(login, "nova", &mut input, &mut Vec::new());
+            // Na falha, espera o Enter para o usuário ler o motivo.
+            (result.is_ok(), saved.get(), input.is_empty())
         };
-        assert_eq!(login("0"), (true, true));
-        assert_eq!(login("1"), (false, false));
+        assert_eq!(login("0"), (true, true, false));
+        assert_eq!(login("1"), (false, false, true));
     }
 
     #[test]
