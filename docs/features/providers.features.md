@@ -10,8 +10,8 @@ Este documento mapeia todos os pontos em que o terraforme fala com o provedor de
 
 | Área | O terra usa | Onde o Claude entra |
 | --- | --- | --- |
-| [Contrato e execução](#contrato-do-provedor-e-execução) | `ChatAdapter`, `Session`, `Request`, `AgentEvent` (`src/agent/adapter.rs`, `src/agent/event.rs`) | `src/agent/adapters/claude.rs` + `claude/stream.rs`: um `claude -p` em stream-json por mensagem |
-| [Comandos `/` e menções `@`](#comandos--e-menções-) | `Catalog`, `CommandRoute`, `ModelMenu` (`src/tui/chat/`) | `claude/catalog.rs` (`initialize` do Agent SDK) e `claude/interactive.rs` (comandos do modo interativo) |
+| [Contrato e execução](#contrato-do-provedor-e-execução) | `ChatAdapter`, `Session`, `Request`, `AgentEvent` (`src/agent/adapter.rs`, `src/engine/cli/message.rs`) | `src/agent/adapters/claude.rs` + `src/engine/cli/claude_message.rs`: um `claude -p` em stream-json por mensagem |
+| [Comandos `/` e menções `@`](#comandos--e-menções-) | `Catalog`, `CommandRoute`, `ModelMenu` (`src/cli/chat/`) | `claude/catalog.rs` (`initialize` do Agent SDK) e `claude/interactive.rs` (comandos do modo interativo) |
 | [Consumo](#consumo) | `load_usage`, `load_daily`, eventos `Context`/`Done` | `claude_usage.rs` (`/api/oauth/usage`) e `claude_daily.rs` (`projects/**/*.jsonl`) |
 | [Extensões, MCP e skills](#extensões-mcp-e-skills) | `Contribution` (hooks, MCPs, env) e `mcp_servers`/`skills` | `--settings`, `--mcp-config`, env; `claude/mcp.rs` e `claude/skills.rs` |
 | [Orquestrador](#orquestrador) | `OrchestratorSettings` (`src/settings.rs`) e a aba `src/tui/orchestrator.rs` | por enquanto, só configurações salvas; não há delegação |
@@ -38,7 +38,7 @@ Este documento mapeia todos os pontos em que o terraforme fala com o provedor de
 
 **Acoplamentos ao Claude fora do adapter, para resolver antes ou junto:**
 - **Escolha do provedor:**
-  - não há troca de provedor: só se usa `adapters::default()`, e o router não troca (`src/tui/chat.rs:1356`);
+  - não há troca de provedor: só se usa `adapters::default()`, e o router não troca (`src/cli/chat/chat.rs:1356`);
   - `AgentSettings` e `OrchestratorSettings` não guardam de qual provedor são a conta, o modelo e o esforço.
 - **Hooks e extensões:**
   - `Hook.event` e `matcher` usam os nomes do Claude Code;
@@ -68,9 +68,9 @@ O chat só conhece o contrato de `src/agent.rs`: `ChatAdapter`, `Session`, `Requ
 |---|---|---|
 | `adapters::all()` | `src/agent/adapters.rs:11` | Lista os provedores em ordem de preferência. Hoje é só `ClaudeAdapter::detect()`. |
 | `adapters::default()` | `src/agent/adapters.rs:18` | Pega o primeiro que responde `is_available()`. Se nenhum responde, pega o primeiro da lista, e o chat fica Desconectado com a dica dele. Tudo isso passa por `guard::guarded`. |
-| `Chat::new` / `with_adapter` | `src/tui/chat.rs:206`, `src/tui/chat.rs:210` | O chat guarda um `Option<Box<dyn ChatAdapter>>` e escolhe o status inicial pelo `is_available()`. |
+| `Chat::new` / `with_adapter` | `src/cli/chat/chat.rs:206`, `src/cli/chat/chat.rs:210` | O chat guarda um `Option<Box<dyn ChatAdapter>>` e escolhe o status inicial pelo `is_available()`. |
 
-Ainda não dá para trocar de provedor na tela. O botão do router mostra só `name()` (`src/tui/chat.rs:1356`, TODO).
+Ainda não dá para trocar de provedor na tela. O botão do router mostra só `name()` (`src/cli/chat/chat.rs:1356`, TODO).
 
 ### O trait `ChatAdapter` (`src/agent/adapter.rs:210-303`)
 
@@ -129,7 +129,7 @@ O ambiente do usuário continua ligado: não vão `--strict-mcp-config` nem `--d
 | AcceptEdits | `acceptEdits` | `acceptEdits` | `acceptEdits` |
 | Plan | `plan` | `plan` | `plan` |
 
-Um modo que o terra não conhece (ex.: `dontAsk`) vira `ReportedMode::Unknown`, e um modo ausente vira `Missing` (`src/agent/event.rs:8`). O chat sincroniza o modo mostrado com o que o agente informou (`sync_mode`, `src/tui/chat.rs`). No Yolo o modo não é sincronizado.
+Um modo que o terra não conhece (ex.: `dontAsk`) vira `ReportedMode::Unknown`, e um modo ausente vira `Missing` (`src/engine/cli/message.rs:8`). O chat sincroniza o modo mostrado com o que o agente informou (`sync_mode`, `src/cli/chat/chat.rs`). No Yolo o modo não é sincronizado.
 
 Os pedidos de permissão seguem três caminhos (`Run::start`, `claude.rs:528-555`):
 - **Yolo**: `--permission-prompt-tool stdio`. A thread de leitura aprova cada `control_request/can_use_tool` na hora.
@@ -139,16 +139,16 @@ Qualquer outro `control_request` recebe uma resposta de erro (`unsupported_respo
 
 ### Fluxo de uma mensagem
 
-1. **Envio**: `Chat::start` (`src/tui/chat.rs:882`) monta o `Request` com sessão, modelo, esforço, conta e extensões, e chama `adapter.start`. O resultado vai para `self.run`, e o status passa a "Pensando".
+1. **Envio**: `Chat::start` (`src/cli/chat/chat.rs:882`) monta o `Request` com sessão, modelo, esforço, conta e extensões, e chama `adapter.start`. O resultado vai para `self.run`, e o status passa a "Pensando".
 2. **Processo**: `Run::start` (`claude.rs:523`) cria o processo com stdin, stdout e stderr em pipe. Uma thread grava o `user_message` e lê o stdout linha a linha (`:583-624`):
    - os pedidos `can_use_tool` são aprovados (Yolo) ou guardados em `pending` e viram `PermissionRequest`;
    - os outros `control_request` recebem erro;
    - o resto passa por `StreamParser::parse`;
    - no `Done`, o stdin fecha, e é isso que encerra o `claude`;
    - se o stdout acabar sem `Done`, a thread manda `Failed` com as 3 últimas linhas do stderr.
-3. **Tradução**: `StreamParser` (`src/agent/adapters/claude/stream.rs:16-145`) converte o stream-json em eventos:
+3. **Tradução**: `StreamParser` (`src/engine/cli/claude_message.rs:16-145`) converte o stream-json em eventos:
 
-| Linha do stream-json | `AgentEvent` (`src/agent/event.rs:17-72`) |
+| Linha do stream-json | `AgentEvent` (`src/engine/cli/message.rs:17-72`) |
 |---|---|
 | `system/init` | `Init { session_id, model, permission_mode }` |
 | `system/compact_boundary` | `Compacted { tokens: post_tokens }` |
@@ -159,7 +159,7 @@ Qualquer outro `control_request` recebe uma resposta de erro (`unsupported_respo
 | `result` | `Context` com `window` (do `modelUsage[..].contextWindow`), depois `Done { is_error, message, tokens, cache_tokens, denied }` |
 
    Em `tokens` entram só `input` e `output`; o cache fica em `cache_tokens`.
-4. **Tela**: a cada tick, `Chat::tick` chama `session.poll()` (`src/tui/chat.rs:1172`), e `Chat::apply` (`:997-1090`) atualiza o histórico, o status, o modo, a barra de contexto e a fila de permissões (`prompts`).
+4. **Tela**: a cada tick, `Chat::tick` chama `session.poll()` (`src/cli/chat/chat.rs:1172`), e `Chat::apply` (`:997-1090`) atualiza o histórico, o status, o modo, a barra de contexto e a fila de permissões (`prompts`).
    - Quando o usuário responde a um pedido `Ask`, o chat chama `run.respond`.
    - Quando permite um `Blocked`, a regra vai para `self.allowed`. Depois do `Done`, `resume_allowed` manda uma mensagem nova com `allowed_tools` (`:948-975`).
    - Se a mensagem de erro fala em autenticação, o chat sugere `/login` (`hint_login`, `:651`).
@@ -170,7 +170,7 @@ Qualquer outro `control_request` recebe uma resposta de erro (`unsupported_respo
 
 - `COMMANDS` (`:29`) lista os comandos que só existem no `claude` interativo e que o `initialize` do `-p` não informa (tirados do Claude Code 2.1.308). Eles completam a lista da `/`.
 - `opens_original` (`:24`) decide se um comando está nessa lista. `BILLING` (`:14`) tem os comandos de pagamento e plano, que o terra não mostra nem roda.
-- Quando `command_route` devolve `Original`, `Chat::route_to_provider` (`src/tui/chat.rs:526-570`) monta um `Interactive` (`src/agent/adapter.rs:182`) com conta, modelo, esforço, sub agente, modo, extensões, `session_id` e o comando. Depois guarda o `Command` de `adapter.interactive()` em `pending_original`.
+- Quando `command_route` devolve `Original`, `Chat::route_to_provider` (`src/cli/chat/chat.rs:526-570`) monta um `Interactive` (`src/agent/adapter.rs:182`) com conta, modelo, esforço, sub agente, modo, extensões, `session_id` e o comando. Depois guarda o `Command` de `adapter.interactive()` em `pending_original`.
 - O loop principal roda esse comando fora da tela (`src/tui.rs:182`, `run_original` em `:115`). Na volta, `finish_original` recarrega o catálogo.
 - No Claude, o comando fica `claude [--permission-mode …] [--model] [--effort] [--settings] [--mcp-config] [--resume <sessão>] <comando>`, com `CLAUDE_CODE_SUBAGENT_MODEL` e `CLAUDE_CONFIG_DIR` (`claude.rs:168-206`). No Yolo vai `bypassPermissions`, porque fora da tela o terra não tem como aprovar os pedidos.
 
@@ -201,12 +201,12 @@ O que precisa ser implementado nesta área:
 
 O que hoje é específico do Claude fora do adapter:
 - **Hooks das extensões**: `Hook::event` usa os nomes de evento do Claude Code (ex.: `PreToolUse`, `src/extension/contract.rs:25`). A extensão RTK registra `rtk hook claude` (`src/extension/extensions/rtk.rs:68`), e a ai-memory gera os hooks e o MCP com `--agent claude-code` / `--client claude-code` (`src/extension/extensions/ai_memory.rs:41-42`).
-- **`/compact`**: a compactação manual manda o texto `/compact` como prompt e conta que o agente compacte (`src/tui/chat.rs:809`). `INTERFACES` e `TERRA_COMMANDS` partem do princípio de que existem `/compact` e `/login` do Claude (`src/tui/input/commands.rs:15-40`).
-- **Login**: `src/tui/login.rs:19-23` procura na saída do `claude auth login` o texto `visit: `, `Invalid code` e o prompt `Paste code here if prompted >`. `hint_login` procura as palavras `authenticate`, `oauth` e `log in again` nas mensagens de erro (`src/tui/chat.rs:651`).
+- **`/compact`**: a compactação manual manda o texto `/compact` como prompt e conta que o agente compacte (`src/cli/chat/chat.rs:809`). `INTERFACES` e `TERRA_COMMANDS` partem do princípio de que existem `/compact` e `/login` do Claude (`src/cli/chat/input/commands.rs:15-40`).
+- **Login**: `src/tui/login.rs:19-23` procura na saída do `claude auth login` o texto `visit: `, `Invalid code` e o prompt `Paste code here if prompted >`. `hint_login` procura as palavras `authenticate`, `oauth` e `log in again` nas mensagens de erro (`src/cli/chat/chat.rs:651`).
 - **Contas e config**: a conta é o nome de uma pasta `.claude-*` (`src/settings.rs:13`), e `settings.rs:43` fala do `defaultMode` do Claude.
 - **Interface original**: o pseudo-terminal foi ajustado para o `claude` interativo (`src/tui/term.rs:2`, `:105`).
 - **Aba Orquestrador**: as configurações dos chats delegados ficam em `src/tui/orchestrator.rs` (por enquanto, só salvas).
-- **Troca de provedor**: ainda não existe. Só o `default()` é usado (`src/tui/chat.rs:206`), e o router não troca de provedor (`src/tui/chat.rs:1356`).
+- **Troca de provedor**: ainda não existe. Só o `default()` é usado (`src/cli/chat/chat.rs:206`), e o router não troca de provedor (`src/cli/chat/chat.rs:1356`).
 
 ## Comandos / e menções @
 
@@ -226,7 +226,7 @@ O catálogo (`Catalog`: `commands`, `models`, `default_model`, em `src/agent/ada
 | `models[]` com `value == "default"` | `default_model = resolvedModel` | O "default" não vira um modelo da lista. |
 | demais `models[]` | `ModelInfo` | `id = value`, `label = displayName`, `description`, `resolved = resolvedModel`, `efforts = supportedEffortLevels`. |
 
-**Cache.** Não há cache em disco. O catálogo fica em memória no `Chat` (`catalog` e `catalog_loading`, `src/tui/chat.rs:151-153`) e vale para a conta atual. Ele é recarregado quando:
+**Cache.** Não há cache em disco. O catálogo fica em memória no `Chat` (`catalog` e `catalog_loading`, `src/cli/chat/chat.rs:151-153`) e vale para a conta atual. Ele é recarregado quando:
 - o chat é criado (`chat.rs:222`);
 - a conta muda (`chat.rs:236-239`);
 - um login termina bem (`chat.rs:641`);
@@ -235,7 +235,7 @@ O catálogo (`Catalog`: `commands`, `models`, `default_model`, em `src/agent/ada
 
 `poll_catalog` (`chat.rs:472-489`) recebe o resultado. Se der erro, fica um `Catalog::default()` vazio e o chat continua funcionando. O `guard` protege a chamada contra panic (`src/agent/guard.rs:141`).
 
-**O que o terra acrescenta** (`src/tui/input/commands.rs`):
+**O que o terra acrescenta** (`src/cli/chat/input/commands.rs`):
 - `INTERFACES = clear, compact, model, login, usage` (`commands.rs:17`): são os comandos com interface própria do terra.
 - `TERRA_COMMANDS` (`commands.rs:20`): só o `/login`. Ele entra via `with_terra` (`commands.rs:32`) quando o agente não o informa; se o agente informar, fica a versão dele. No Claude ele já vem pelo `interactive::COMMANDS`.
 - Filtro da lista (`commands.rs:47`): primeiro o começo do nome, depois parte do nome, depois parte da descrição; os que têm interface vêm antes. Os sem interface aparecem esmaecidos com "· padrão do router" (`commands.rs:119-122`).
@@ -288,7 +288,7 @@ O que cada badge manda ao agente (`mention::prompt_text`, `mention.rs:83`, chama
 
 ### Menu do `/model`
 
-Fica em `src/tui/chat/model_menu.rs`. A tela é do terra; os modelos e os níveis de esforço vêm de `catalog.models`.
+Fica em `src/cli/chat/model_menu.rs`. A tela é do terra; os modelos e os níveis de esforço vêm de `catalog.models`.
 
 - **Itens.** Primeiro "Default (\<modelo padrão\>)", depois `N. <label> - <description>`, com até 5 visíveis por vez (`model_menu.rs:140`, `model_menu.rs:311-326`). O modelo padrão é o salvo na Config ou o `catalog.default_model` (`chat.rs:306`). Os ids casam por `id` ou por `resolved` (`model_menu.rs:397`).
 - **Esforço.** ←/→ percorrem o `ModelInfo::efforts` do modelo em foco (`model_menu.rs:241`). `fit_effort` (`model_menu.rs:165`) garante um nível que o modelo aceite: o atual, senão `high` (`PREFERRED_EFFORT`), senão o último da lista. Os rótulos em português saem de `effort_label` (`low→baixo`, `medium→médio`, `high→alto`, `xhigh→muito alto`, `max→máximo`, `model_menu.rs:402`).
@@ -298,7 +298,7 @@ Fica em `src/tui/chat/model_menu.rs`. A tela é do terra; os modelos e os nívei
 |---|---|---|---|
 | `Session` | `/model` (`chat.rs:504`) | `session_model` e `session_effort` desta conversa (`chat.rs:685-693`) | sim |
 | `Default` | Enter no Default do menu da conversa (`model_menu.rs:213`) | `default_choice`, que vai para a Config via `take_default_choice` (`chat.rs:694-702`, `chat.rs:713`). Esc volta ao menu da conversa. | sim |
-| `Subagent` | Config (`src/tui/config.rs:276`, `ModelMenu::subagents`) | modelo dos sub agentes; no Claude vai em `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`). Default é "o agente escolhe" (`Outcome::Unset`). | não |
+| `Subagent` | Config (`src/cli/config/config.rs:276`, `ModelMenu::subagents`) | modelo dos sub agentes; no Claude vai em `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`). Default é "o agente escolhe" (`Outcome::Unset`). | não |
 
 - **Para o provedor.** O modelo e o esforço vão no `Request.model`/`effort`: primeiro os da sessão, senão os da Config (`chat.rs:886-899`). No Claude viram `--model` e `--effort` (`claude.rs:336-339`), e também na interface original (`claude.rs:180-185`).
 - **Rótulos.** `Chat::model_label_of` (`chat.rs:734-748`): se o `ModelInfo` tem `resolved`, usa `adapter.model_label(resolved)`; senão, o `label` do catálogo; senão, o próprio id. No Claude, `display_model` transforma `claude-opus-5-5` em `Opus - 5.5` e tira as datas do id (`claude.rs:249`, `claude.rs:685-702`). O padrão do trait devolve o id (`adapter.rs:258`).
@@ -343,15 +343,15 @@ O terra mostra o consumo do provedor em três lugares: a **aba Consumo** (os lim
 | `HourTokens` / `DailyTokens` | `src/agent/adapter.rs:148`, `:157` | tokens (entrada+saída) e cache (criação+leitura) por dia, com 24 horas no fuso local; `DailyTokens::empty` (`:170`) |
 | `fn load_usage(account)` | `src/cli/usage/facade.rs` | `Option<Receiver<Result<Usage, String>>>`; o padrão é `None` (sem consumo) |
 | `fn load_daily(account, days)` | `src/cli/usage/facade.rs` | `Option<Receiver<Result<Vec<DailyTokens>, String>>>`: `days` dias até hoje, o mais antigo primeiro, dias vazios com 0; o padrão é `None` |
-| `AgentEvent::Context { tokens, window }` | `src/agent/event.rs:56` | tamanho do contexto na última chamada e o limite do modelo, quando o provedor informa |
-| `AgentEvent::Compacted { tokens }` | `src/agent/event.rs:59` | a conversa foi compactada (tamanho depois, se o provedor informa) |
-| `AgentEvent::Done { tokens, cache_tokens, .. }` | `src/agent/event.rs:61` | tokens da resposta, com o cache separado |
+| `AgentEvent::Context { tokens, window }` | `src/engine/cli/message.rs:56` | tamanho do contexto na última chamada e o limite do modelo, quando o provedor informa |
+| `AgentEvent::Compacted { tokens }` | `src/engine/cli/message.rs:59` | a conversa foi compactada (tamanho depois, se o provedor informa) |
+| `AgentEvent::Done { tokens, cache_tokens, .. }` | `src/engine/cli/message.rs:61` | tokens da resposta, com o cache separado |
 
 A fachada (`src/cli/usage/facade.rs`) escolhe o provedor pelo `id` e chama `load_usage` e `load_daily` dentro do `catch` do `guard`: se der pânico, o resultado vira `None`.
 
 ### De onde o Claude tira o consumo
 
-**Conta → pasta.** As duas funções resolvem a pasta da conta com `account_dir` (`src/agent/adapters/claude.rs:61`, que valida `~/.claude-<nome>` por `accounts::config_dir` em `src/agent/adapters/claude/accounts.rs:106`). Sem conta escolhida, usam `default_config_dir()`: `$CLAUDE_CONFIG_DIR` ou `~/.claude` (`src/agent/adapters/claude.rs:481`). Se a conta não existe, o resultado é `None` (`src/agent/adapters/claude.rs:217`, `:226`).
+**Conta → pasta.** As duas funções resolvem a pasta da conta com `account_dir` (`src/agent/adapters/claude.rs:61`, que valida `~/.claude-<nome>` por `accounts::config_dir` em `src/engine/auth/claude_accounts.rs:106`). Sem conta escolhida, usam `default_config_dir()`: `$CLAUDE_CONFIG_DIR` ou `~/.claude` (`src/agent/adapters/claude.rs:481`). Se a conta não existe, o resultado é `None` (`src/agent/adapters/claude.rs:217`, `:226`).
 
 **Limites (`load_usage` → `claude_usage::load`, `src/engine/usage/claude_usage.rs:40`):**
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` com o header `anthropic-beta: oauth-2025-04-20` (`src/engine/usage/claude_usage.rs:24-25`). Não chama o modelo nem gasta tokens.
@@ -380,29 +380,29 @@ A fachada (`src/cli/usage/facade.rs`) escolhe o provedor pelo `id` e chama `load
 
 ### Tokens da sessão e contexto (stream do `claude -p`)
 
-O `StreamParser` (`src/agent/adapters/claude/stream.rs`) emite os eventos assim:
+O `StreamParser` (`src/engine/cli/claude_message.rs`) emite os eventos assim:
 
 | Evento | Origem no stream | Linha |
 |---|---|---|
-| `Context { tokens, window: None }` | `usage` de cada mensagem `assistant` | `src/agent/adapters/claude/stream.rs:87` |
-| `Context { tokens, window }` | no `result`: a última de `usage.iterations` (ou o próprio `usage`); `window` = `modelUsage[<modelo do init>].contextWindow`, ou o maior dos modelos usados; não sai depois de uma compactação | `src/agent/adapters/claude/stream.rs:129-162` |
-| `Compacted { tokens }` | `system/compact_boundary`, `compact_metadata.post_tokens` | `src/agent/adapters/claude/stream.rs:46` |
-| `Done { tokens, cache_tokens }` | `usage` do `result`: entrada+saída, e o cache à parte | `src/agent/adapters/claude/stream.rs:185-211` |
+| `Context { tokens, window: None }` | `usage` de cada mensagem `assistant` | `src/engine/cli/claude_message.rs:87` |
+| `Context { tokens, window }` | no `result`: a última de `usage.iterations` (ou o próprio `usage`); `window` = `modelUsage[<modelo do init>].contextWindow`, ou o maior dos modelos usados; não sai depois de uma compactação | `src/engine/cli/claude_message.rs:129-162` |
+| `Compacted { tokens }` | `system/compact_boundary`, `compact_metadata.post_tokens` | `src/engine/cli/claude_message.rs:46` |
+| `Done { tokens, cache_tokens }` | `usage` do `result`: entrada+saída, e o cache à parte | `src/engine/cli/claude_message.rs:185-211` |
 
-`context_tokens` soma `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens` (`src/agent/adapters/claude/stream.rs:149`).
+`context_tokens` soma `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens` (`src/engine/cli/claude_message.rs:149`).
 
 Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`. Sem o cache (v0.5.11 a v0.13.0), a barra mostrava só o trecho novo e parecia zerar a cada mensagem, e a auto compactação quase nunca disparava. O consumo (`Done`) continua sem o cache.
 
-**Como o chat usa (`src/tui/chat.rs`):**
+**Como o chat usa (`src/cli/chat/chat.rs`):**
 - **Eventos:**
-  - `Context` grava `context` e, quando vem, `context_window` (`src/tui/chat.rs:1042`);
-  - `Compacted` troca o `context` e desarma a auto compactação (`src/tui/chat.rs:1049`);
-  - `Done` soma em `tokens_used` e `cache_tokens_used` (`src/tui/chat.rs:1058-1066`).
-- **Badge "Consumo: N Tokens":** mostra `tokens_used`, sem o cache (`src/tui/chat.rs:1259`).
+  - `Context` grava `context` e, quando vem, `context_window` (`src/cli/chat/chat.rs:1042`);
+  - `Compacted` troca o `context` e desarma a auto compactação (`src/cli/chat/chat.rs:1049`);
+  - `Done` soma em `tokens_used` e `cache_tokens_used` (`src/cli/chat/chat.rs:1058-1066`).
+- **Badge "Consumo: N Tokens":** mostra `tokens_used`, sem o cache (`src/cli/chat/chat.rs:1259`).
 - **Consumo geral ao lado do "Sair":** a soma de todos os chats, inclusive os fechados (`src/tui/app.rs:1021`).
 - **MCP:** `chat_stats` expõe `tokens` e `cache_tokens` (`src/tui/app.rs:1176`).
-- **Janela de contexto:** `context_window()` usa a informada ou `DEFAULT_CONTEXT_WINDOW = 200_000` (`src/tui/chat.rs:61`, `:1267`).
-- **Barra de contexto:** `context / compact_tokens` (`src/tui/chat.rs:1295`). O ponto de compactar é `limit (Config ou janela) × compact_at%` (`src/settings.rs:136-144`). Ao chegar nele, a auto compactação roda (`src/tui/chat.rs:1281`).
+- **Janela de contexto:** `context_window()` usa a informada ou `DEFAULT_CONTEXT_WINDOW = 200_000` (`src/cli/chat/chat.rs:61`, `:1267`).
+- **Barra de contexto:** `context / compact_tokens` (`src/cli/chat/chat.rs:1295`). O ponto de compactar é `limit (Config ou janela) × compact_at%` (`src/settings.rs:136-144`). Ao chegar nele, a auto compactação roda (`src/cli/chat/chat.rs:1281`).
 
 ### Barra de consumo (janela de 5 h)
 
@@ -414,7 +414,7 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
   - depois de login, da interface original ou do terminal (`invalidate`).
 - **Quando zera:** se o `resets_at` passou, a janela vira 0% usado sem consultar, até a próxima consulta.
 - **Quem chama:** `App::tick` (com a barra visível ou não); a janela é repassada a todos os chats.
-- **Desenho:** `usage_bar` mostra quanto **resta** (`100 − percent`), com o texto de `session_label`, por exemplo `58% · reseta 15:00` (`src/tui/chat.rs:1313`, `src/cli/usage/view.rs:688`). Ela fica à esquerda da barra de contexto (`src/tui/chat.rs:1390`).
+- **Desenho:** `usage_bar` mostra quanto **resta** (`100 − percent`), com o texto de `session_label`, por exemplo `58% · reseta 15:00` (`src/cli/chat/chat.rs:1313`, `src/cli/usage/view.rs:688`). Ela fica à esquerda da barra de contexto (`src/cli/chat/chat.rs:1390`).
 - **Sem janela `session`, a barra não aparece.**
 
 ### Aba Consumo (`src/cli/usage/view.rs`)
@@ -437,7 +437,7 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
   | Erro | texto em vermelho |
 
 - **Gráfico "Consumo por dia":** vem do `load_daily`. Clicar num dia mostra as horas dele; `c` ou os botões alternam sem/com cache (`src/cli/usage/view.rs:259`). Se `load_daily` der `None` ou erro, o gráfico some e as barras ficam (`src/cli/usage/view.rs:168-182`).
-- **Atalho:** o `/usage` do chat abre a aba (`src/tui/chat.rs:499`).
+- **Atalho:** o `/usage` do chat abre a aba (`src/cli/chat/chat.rs:499`).
 
 **No Antigravity** (`src/engine/usage/agy_daily.rs`, `stream.rs`), medido no `agy` 1.4.8:
 
@@ -473,8 +473,8 @@ Com o prompt caching, a maior parte do contexto vem em `cache_read_input_tokens`
 - Nos textos da tela:
   - o rótulo "Sessão (5 h)" e a ideia de uma janela de sessão (`UsageWindow.session`);
   - a mensagem de 429 ("o Claude limitou…");
-  - as palavras que `hint_login` procura para sugerir o `/login` (`authenticate`, `oauth`, `log in again`, `src/tui/chat.rs:651`).
-- O `DEFAULT_CONTEXT_WINDOW = 200_000`, tirado dos modelos Claude (`src/tui/chat.rs:61`).
+  - as palavras que `hint_login` procura para sugerir o `/login` (`authenticate`, `oauth`, `log in again`, `src/cli/chat/chat.rs:651`).
+- O `DEFAULT_CONTEXT_WINDOW = 200_000`, tirado dos modelos Claude (`src/cli/chat/chat.rs:61`).
 
 ## Extensões, MCP e skills
 
@@ -495,10 +495,10 @@ Cada extensão é uma estratégia que implementa o trait `Extension` (`src/exten
 
 ### Da extensão ao processo do agente
 
-1. A Config muda o modo de uma extensão (inativa → ativa nesta conta → usar sempre): `handle_extension_key` faz `settings.toggle(id)` (`src/tui/config.rs`). Os ids ficam em `ExtensionSettings.enabled` (da conta) e `ExtensionSettings.always`, no banco (`Db::extension_settings` / `Db::set_extension`, `src/db.rs`), por conta do agente (`App::extension_account`).
+1. A Config muda o modo de uma extensão (inativa → ativa nesta conta → usar sempre): `handle_extension_key` faz `settings.toggle(id)` (`src/cli/config/config.rs`). Os ids ficam em `ExtensionSettings.enabled` (da conta) e `ExtensionSettings.always`, no banco (`Db::extension_settings` / `Db::set_extension`, `src/db.rs`), por conta do agente (`App::extension_account`).
 2. `App::apply_extensions` (`src/tui/app.rs`) chama `registry.contribution(&extensions.active())`.
-   - O resultado vai para cada chat com `chat.set_extensions` (`src/tui/chat.rs:351`).
-3. O chat passa a Contribution em `Request.extensions` (`src/agent/adapter.rs:52`, `src/tui/chat.rs:900`). A interface original recebe a mesma coisa em `Interactive.extensions` (`adapter.rs:190`, `app.rs:629`).
+   - O resultado vai para cada chat com `chat.set_extensions` (`src/cli/chat/chat.rs:351`).
+3. O chat passa a Contribution em `Request.extensions` (`src/agent/adapter.rs:52`, `src/cli/chat/chat.rs:900`). A interface original recebe a mesma coisa em `Interactive.extensions` (`adapter.rs:190`, `app.rs:629`).
 
 
 ### Tradução para o Claude (`src/agent/adapters/claude.rs`)
@@ -647,7 +647,7 @@ O orquestrador é o **MCP do terra**: um servidor MCP (JSON-RPC 2.0 sobre HTTP) 
 |---|---|---|
 | Provedor | `McpSettings.provider` (`mcp.provider` no `config.json` global): `None` é o do chat do workspace; senão, o `id` de um adapter, escolhido na linha "Provedor" da aba (`←`/`→`). `delegated_settings()` troca `AgentSettings.provider` e zera conta, modelo, esforço e sub agentes (ids do outro provedor); `Chat::connect` usa `adapters::select` | `src/settings.rs:359`, `src/tui/app.rs` (`open_chat`, `delegated_settings`), `src/tui/mcp.rs` (`Setting::Provider`) |
 | Modelo / esforço | `McpSettings.model` / `effort`, escolhidos no menu do `/model` da aba Orquestrador, com o catálogo do provedor dos delegados: o do chat do workspace ou, com outro provedor, o que o terra carrega para ele (`tui::mcp::Delegated`, `load_catalog` do adapter). `valid_choice` descarta o modelo/esforço que o catálogo não tem. Sem modelo, fica o padrão | `src/tui/app.rs` (`open_chat`, `sync_delegated`), `src/tui/mcp.rs` (`Delegated`, `valid_choice`) |
-| Modo | `McpSettings.spawn_mode` (padrão Accept Edits) | `src/tui/app.rs:295`, `src/tui/chat.rs:290`, `src/settings.rs:355` |
+| Modo | `McpSettings.spawn_mode` (padrão Accept Edits) | `src/tui/app.rs:295`, `src/cli/chat/chat.rs:290`, `src/settings.rs:355` |
 | Extensões | As do chat do terra, com a URL do servidor `terra` trocada por `delegated_url(pid, id)` (`delegated()`) | `src/tui/app.rs:293`, `src/tui/app.rs:1199` |
 | Prompt | `ChatRequest::prompt()` acrescenta o cabeçalho "[Tarefa delegada pelo agente do workspace …]" | `src/mcp.rs:274` |
 | Aba | Título = `title`, ou "De {from}", ou "Chat N". Fica em segundo plano, a não ser com `focus_delegated` | `src/tui/app.rs:298-306` |
@@ -657,7 +657,7 @@ A resposta volta assim: `chat_stats` só manda `id` e `reply` nos chats delegado
 
 ### Permissões do chat delegado → quem delegou
 
-1. `Chat::start` preenche `Request.permission_tool = Some(("terra", "permission"))` quando o chat tem `delegation` e o servidor `terra` está nas extensões (`src/tui/chat.rs:903-911`, `src/agent/adapter.rs:56`).
+1. `Chat::start` preenche `Request.permission_tool = Some(("terra", "permission"))` quando o chat tem `delegation` e o servidor `terra` está nas extensões (`src/cli/chat/chat.rs:903-911`, `src/agent/adapter.rs:56`).
 2. No Claude (`Run::start`, `src/agent/adapters/claude.rs:523`):
    - Se o modo não é Yolo e há `permission_tool`, o `--permission-prompt-tool stdio` sai (`src/agent/adapters/claude.rs:529`, `src/agent/adapters/claude.rs:332`) e entra `--permission-prompt-tool mcp__terra__permission` (`src/agent/adapters/claude.rs:550-554`).
    - No Yolo, o terra aprova tudo e não pergunta a ninguém.
@@ -708,37 +708,37 @@ A resposta volta assim: `chat_stats` só manda `id` e `reply` nos chats delegado
 | `~/.terraforme/config.json` | um por máquina | `mcp` (`McpSettings`) | `src/settings.rs:443` |
 
 - O app carrega os dois arquivos ao abrir (`src/tui/app.rs:203-216`). Se o arquivo do workspace não existir, vale `AgentSettings::default()`, em que tudo fica com o provedor (`src/settings.rs:230-247`).
-- Cada mudança na aba Config chega em `handle_config_key` (`src/tui/app.rs:416`). Ela é gravada com `save_file`, que mantém as outras chaves (`src/settings.rs:274`, `src/settings.rs:430`), e aplicada a todos os chats com `Chat::apply_settings` (`src/tui/app.rs:564-572`, `src/tui/chat.rs:233`).
+- Cada mudança na aba Config chega em `handle_config_key` (`src/tui/app.rs:416`). Ela é gravada com `save_file`, que mantém as outras chaves (`src/settings.rs:274`, `src/settings.rs:430`), e aplicada a todos os chats com `Chat::apply_settings` (`src/tui/app.rs:564-572`, `src/cli/chat/chat.rs:233`).
 - Os valores dinâmicos de cada campo vêm de `App::choices()` (`src/tui/app.rs:463`): contas, modelos, catálogo, servidores MCP e skills. Tudo isso é pedido ao adapter (`ChatAdapter`, `src/agent/adapter.rs:210`).
 
 ### Campos que dependem do provedor
 
 | Campo (rótulo na Config) | Chave no JSON | Valor salvo | De onde vêm as opções | Como chega ao provedor (Claude) |
 |---|---|---|---|---|
-| Conta | `agent.account` | id da conta (nome da pasta, ex.: `.claude-trabalho`); `null` é a Default | `adapter.accounts()` (`src/tui/app.rs:465`). A Config percorre as opções (`src/tui/config.rs:695-707`); sem contas, só a Default existe | `ClaudeAdapter::account_dir` resolve a pasta (`src/agent/adapters/claude.rs:62`), que vira `CLAUDE_CONFIG_DIR` no `start` (`claude.rs:558`), no `interactive` (`claude.rs:202`) e no `login` (`claude.rs:146`). Trocar de conta recarrega o catálogo e começa uma conversa nova (`src/tui/chat.rs:234-249`) |
+| Conta | `agent.account` | id da conta (nome da pasta, ex.: `.claude-trabalho`); `null` é a Default | `adapter.accounts()` (`src/tui/app.rs:465`). A Config percorre as opções (`src/cli/config/config.rs:695-707`); sem contas, só a Default existe | `ClaudeAdapter::account_dir` resolve a pasta (`src/agent/adapters/claude.rs:62`), que vira `CLAUDE_CONFIG_DIR` no `start` (`claude.rs:558`), no `interactive` (`claude.rs:202`) e no `login` (`claude.rs:146`). Trocar de conta recarrega o catálogo e começa uma conversa nova (`src/cli/chat/chat.rs:234-249`) |
 | Modo inicial | `agent.start_mode` | `provider` ou a chave de um `PermissionMode` | `StartMode::ALL`, com "Do provedor" mais os 5 modos (`src/settings.rs:50`) | Ver o modo "Do provedor" abaixo. Um modo fixo vira `--permission-mode` (`cli_mode`, `claude.rs:265`) |
-| Modelo | `agent.model` | id do modelo; `null` é o "Padrão" | `Chat::model_options()`: os modelos do catálogo ou, enquanto ele não chega, `adapter.models()` (`src/tui/chat.rs:758`). No Claude, os modelos fixos são `opus`, `sonnet` e `haiku` (`claude.rs:239`) | `--model` (`claude.rs:335`, `claude.rs:180`). Também é gravado pelo `/model` → "default" (`src/tui/app.rs:575-582`) |
-| Esforço | `agent.effort` | nível; `null` é o do provedor | Não aparece na Config. É escolhido no menu do `/model` entre os `ModelInfo::efforts` do catálogo (`src/agent/adapter.rs:103`) | `--effort` (`claude.rs:338`, `claude.rs:183`). O chat usa o esforço da sessão ou, sem ele, o padrão (`src/tui/chat.rs:503`) |
-| Sub agentes | `agent.subagent_model` | id do modelo; `null` deixa o agente decidir | Com outro provedor nos sub agentes, percorre os modelos do catálogo dele (`src/tui/app/team_models.rs`); com o do chat, percorre os modelos ou abre, com Enter, o menu do `/model` sobre o catálogo (`src/tui/config.rs:274-279`, `src/tui/config.rs:208-216`) | Variável `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`, `claude.rs:186`, `claude.rs:542`) |
+| Modelo | `agent.model` | id do modelo; `null` é o "Padrão" | `Chat::model_options()`: os modelos do catálogo ou, enquanto ele não chega, `adapter.models()` (`src/cli/chat/chat.rs:758`). No Claude, os modelos fixos são `opus`, `sonnet` e `haiku` (`claude.rs:239`) | `--model` (`claude.rs:335`, `claude.rs:180`). Também é gravado pelo `/model` → "default" (`src/tui/app.rs:575-582`) |
+| Esforço | `agent.effort` | nível; `null` é o do provedor | Não aparece na Config. É escolhido no menu do `/model` entre os `ModelInfo::efforts` do catálogo (`src/agent/adapter.rs:103`) | `--effort` (`claude.rs:338`, `claude.rs:183`). O chat usa o esforço da sessão ou, sem ele, o padrão (`src/cli/chat/chat.rs:503`) |
+| Sub agentes | `agent.subagent_model` | id do modelo; `null` deixa o agente decidir | Com outro provedor nos sub agentes, percorre os modelos do catálogo dele (`src/tui/app/team_models.rs`); com o do chat, percorre os modelos ou abre, com Enter, o menu do `/model` sobre o catálogo (`src/cli/config/config.rs:274-279`, `src/cli/config/config.rs:208-216`) | Variável `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`, `claude.rs:186`, `claude.rs:542`) |
 | Interface | `agent.interface` | `terraforme` ou `provider` | `Interface::ALL` (`src/settings.rs:91`) | Em `provider`, o terra abre `adapter.interactive(...)` com conta, modelo, esforço, sub agentes, modo e extensões (`src/tui/app.rs:613-636`, `claude.rs:168`) |
 | MCP › Conectados | (não é salvo) | — | `adapter.mcp_servers(cwd, conta)` somado aos servidores das extensões e do MCP do terra (`src/tui/app.rs:528-561`). No Claude, vêm do `.claude.json` da conta (do usuário e o `projects[cwd]`) e do `.mcp.json` do cwd (`claude.rs:102`, `claude/mcp.rs:14-17`) | Só exibição: o próprio `claude` carrega esses servidores. Os das extensões vão por `mcp_args` (`claude.rs:372`) |
 | Skills › Instaladas | (não é salvo) | — | `adapter.skills(cwd, conta)` mais as skills que só o catálogo informa (`src/tui/app.rs:496-523`). No Claude, vêm de `<pasta da conta>/skills`, `skills/synced/*`, plugins, `~/.agents/skills` e `.claude/skills` do cwd e das pastas acima (`claude.rs:117`, `claude/skills.rs:25-44`) | Só exibição |
-| MCP › Modo dos chats, modelo e esforço dos delegados | `mcp.spawn_mode`, `mcp.model`, `mcp.effort` (no config global) | `StartMode` e ids do catálogo | `StartMode::ALL` (`src/tui/config.rs:243-252`); modelo e esforço vêm do `/model` da aba Orquestrador (`src/tui/mcp.rs:313-320`) | São aplicados ao chat delegado (`src/tui/app.rs:295-296`) |
+| MCP › Modo dos chats, modelo e esforço dos delegados | `mcp.spawn_mode`, `mcp.model`, `mcp.effort` (no config global) | `StartMode` e ids do catálogo | `StartMode::ALL` (`src/cli/config/config.rs:243-252`); modelo e esforço vêm do `/model` da aba Orquestrador (`src/tui/mcp.rs:313-320`) | São aplicados ao chat delegado (`src/tui/app.rs:295-296`) |
 
 Contexto, Consumo e Extensões não dependem do provedor. A única exceção é o limite "Do modelo", que usa `Chat::context_window()` (`src/tui/app.rs:472`).
 
 ### Modo inicial "Do provedor"
 
-- `Chat::start_mode` (`src/tui/chat.rs:337-347`) chama `adapter.configured_mode(cwd, conta)`. Se o provedor responder Yolo ou nada, o chat começa em Agente.
+- `Chat::start_mode` (`src/cli/chat/chat.rs:337-347`) chama `adapter.configured_mode(cwd, conta)`. Se o provedor responder Yolo ou nada, o chat começa em Agente.
 - No Claude (`claude.rs:87`, `claude.rs:463-502`), o modo é o `permissions.defaultMode` do primeiro arquivo que o definir, nesta ordem:
   1. `<cwd>/.claude/settings.local.json`
   2. `<cwd>/.claude/settings.json`
   3. `<pasta da conta>/settings.json`
 - A pasta da conta é `CLAUDE_CONFIG_DIR` ou `~/.claude` (`default_config_dir`, `claude.rs:481`).
 - `parse_mode` faz o mapa: `auto`→Agente, `manual`/`default`→Manual, `acceptEdits`, `plan`. `bypassPermissions` não tem equivalente (`claude.rs:277`).
-- Como cada conta tem seu próprio `settings.json`, trocar de conta recalcula o modo (`src/tui/chat.rs:250-255`).
+- Como cada conta tem seu próprio `settings.json`, trocar de conta recalcula o modo (`src/cli/chat/chat.rs:250-255`).
 
-### Contas do Claude (`src/agent/adapters/claude/accounts.rs`)
+### Contas do Claude (`src/engine/auth/claude_accounts.rs`)
 
 | Item | Regra | Linha |
 |---|---|---|
@@ -749,24 +749,24 @@ Contexto, Consumo e Extensões não dependem do provedor. A única exceção é 
 | Ordem | Default primeiro, depois as pessoais e por fim as de trabalho | `accounts.rs:89-96` |
 | Segurança | `config_dir` só aceita nomes de conta sem `/` nem `..` e que sejam pastas existentes. Uma conta salva que sumiu dá o erro "Conta do Claude não encontrada" | `accounts.rs:106-109`, `claude.rs:62-71` |
 
-O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat (`src/tui/chat.rs:269`, `src/tui/app.rs:1108`).
+O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat (`src/cli/chat/chat.rs:269`, `src/tui/app.rs:1108`).
 
 ### Como o `/login` funciona
 
-1. O `/login` chama `Chat::start_login` (`src/tui/chat.rs:497`, `src/tui/chat.rs:597`), que pede `adapter.login(conta)`. Se o adapter devolver `None`, o chat mostra "Este provedor não tem login pelo terra."
+1. O `/login` chama `Chat::start_login` (`src/cli/chat/chat.rs:497`, `src/cli/chat/chat.rs:597`), que pede `adapter.login(conta)`. Se o adapter devolver `None`, o chat mostra "Este provedor não tem login pelo terra."
 2. No Claude, o comando é `claude auth login [--email <e-mail da conta>]` com `CLAUDE_CONFIG_DIR=<pasta>` quando a conta não é a Default (`claude.rs:134-150`).
 3. O loop principal pega o comando com `take_login` e o roda fora da tela do terra (`src/tui.rs:178-180`, `src/tui.rs:103-112`). Ele passa por `login::run` (`src/tui/login.rs:32`), que:
    - mostra o link que vem depois de `visit: ` como hiperlink OSC 8 e o copia para a área de transferência (`login.rs:20`, `login.rs:163-175`, `login.rs:205`);
    - esconde o prompt do Claude, `Paste code here if prompted >` (`login.rs:23`), e lê o código com eco, sem espaços (`login.rs:84-111`);
    - pede o código de novo quando a saída traz `Invalid code` (`login.rs:21`, `login.rs:115-120`);
    - usa os tempos limite de 15 s para o link e 60 s para a resposta (`login.rs:25-27`).
-4. No fim, `login_finished` avisa no chat, recarrega o catálogo e invalida o consumo (`src/tui/app.rs:605-609`, `src/tui/chat.rs:635-648`).
-5. Quando uma resposta do agente falha com um texto que contém `authenticate`, `oauth` ou `log in again`, o chat sugere o `/login` (`src/tui/chat.rs:651-662`, chamado em `src/tui/chat.rs:1075` e `src/tui/chat.rs:1086`).
+4. No fim, `login_finished` avisa no chat, recarrega o catálogo e invalida o consumo (`src/tui/app.rs:605-609`, `src/cli/chat/chat.rs:635-648`).
+5. Quando uma resposta do agente falha com um texto que contém `authenticate`, `oauth` ou `log in again`, o chat sugere o `/login` (`src/cli/chat/chat.rs:651-662`, chamado em `src/cli/chat/chat.rs:1075` e `src/cli/chat/chat.rs:1086`).
 
 ### Detecção do Claude e instaladores
 
 - O terra procura o executável no `PATH` (`claude`; no Windows, `claude.exe` ou `claude.cmd`) em `find_claude` (`claude.rs:288-297`). A busca roda no `ClaudeAdapter::detect`, que também guarda a home (`claude.rs:54`).
-- Sem o executável, `is_available()` é falso, o chat fica Desconectado e mostra o link de instalação (`claude.rs:39`, `src/tui/chat.rs:211-215`).
+- Sem o executável, `is_available()` é falso, o chat fica Desconectado e mostra o link de instalação (`claude.rs:39`, `src/cli/chat/chat.rs:211-215`).
 - Os adapters ficam registrados em `adapters::all()`, e `default()` escolhe o primeiro disponível (`src/agent/adapters.rs:11-24`).
 - **Os instaladores (`install-linux.sh`, `install-win.sh`, `install.sh`, `install.ps1`) não detectam nem instalam o Claude.** O texto "claude" não aparece neles. Eles cuidam de:
   - o binário do terra;
@@ -784,7 +784,7 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 |---|---|---|
 | `name`, `is_available`, `start` | sim | Nome no título; estado Desconectado; envio das mensagens com `Request` (modelo, conta, esforço e sub agentes) |
 | `unavailable_hint` | recomendado | Dica de instalação |
-| `login_strategy` | opcional | A `LoginStrategy` do provedor (`src/agent/login.rs`): `accounts`, `login`, `new_login`, `login_error_words` e `login_help` vêm dela |
+| `login_strategy` | opcional | A `LoginStrategy` do provedor (`src/engine/auth/login.rs`): `accounts`, `login`, `new_login`, `login_error_words` e `login_help` vêm dela |
 | `accounts` | opcional | Sem ele, só existe a Default. O `id` é opaco para o terra: é salvo em `agent.account` e volta em todos os métodos que recebem `account` |
 | `configured_mode` | opcional | Sem ele, "Do provedor" começa em Agente |
 | `models`, `model_label`, `load_catalog` | opcional | Modelos da Config e do `/model`. Os esforços vêm só de `ModelInfo::efforts`, no catálogo |
@@ -801,7 +801,7 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 - **Dica de login:** as palavras vêm do adapter (`login_error_words`: Claude `authenticate`, `oauth`, `log in again`; Antigravity `not logged in`, `authentication failed` e `authentication required`).
 - **Modo:** o `permissions.defaultMode` e a ordem dos arquivos do Claude (`claude.rs:489`), mais o mapa de nomes `cli_mode` e `parse_mode`.
 - **Sub agentes:** a variável `CLAUDE_CODE_SUBAGENT_MODEL` (`claude.rs:42`).
-- **Configuração:** resolvido. `agent.provider` (e `mcp.provider`) guarda o provedor; `adapters::select` escolhe o adapter por ele, e a Config limpa conta, modelo, esforço e sub agentes ao trocar de provedor (`change` em `src/tui/config.rs`).
+- **Configuração:** resolvido. `agent.provider` (e `mcp.provider`) guarda o provedor; `adapters::select` escolhe o adapter por ele, e a Config limpa conta, modelo, esforço e sub agentes ao trocar de provedor (`change` em `src/cli/config/config.rs`).
 - **Textos de exemplo e documentação** que citam o Claude: `src/settings.rs:13` (`".claude-trabalho"`) e a doc de `StartMode::Provider` (`src/settings.rs:43`).
 - **Instaladores:** se o provedor novo precisar de um CLI instalado, os instaladores não têm hoje nenhum passo para provedores. Seria preciso criar um, seguindo o modelo de `install_rtk`/`install_ai_memory`, ou deixar só a dica do `unavailable_hint`.
 
@@ -809,6 +809,6 @@ O rótulo exibido (`AccountOption.label`) aparece na Config e no título do chat
 
 Conferido no `agy` real:
 
-- **Contas: uma pasta por conta** (`antigravity/login.rs`, conferido no 1.6.6). A Default é a `~/.gemini`, com o token no chaveiro do sistema, que só guarda um. As outras são as `~/.gemini-conta-N`: o terra passa `--gemini_dir=<pasta>` (antes do subcomando) e `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, e o `agy` guarda o token em `<pasta>/antigravity-cli/antigravity-oauth-token`, sem tocar no chaveiro nem no `HOME`. As duas opções não estão no `--help`, então podem mudar. `ANTIGRAVITY_GEMINI_DIR` não muda nada. O e-mail vem do `agy login --status`, depois do login, e fica em `<pasta>/terraforme-email`. Os bots e as execuções do orquestrador usam a Default.
+- **Contas: uma pasta por conta** (`src/engine/auth/agy_login.rs`, conferido no 1.6.6). A Default é a `~/.gemini`, com o token no chaveiro do sistema, que só guarda um. As outras são as `~/.gemini-conta-N`: o terra passa `--gemini_dir=<pasta>` (antes do subcomando) e `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, e o `agy` guarda o token em `<pasta>/antigravity-cli/antigravity-oauth-token`, sem tocar no chaveiro nem no `HOME`. As duas opções não estão no `--help`, então podem mudar. `ANTIGRAVITY_GEMINI_DIR` não muda nada. O e-mail vem do `agy login --status`, depois do login, e fica em `<pasta>/terraforme-email`. Os bots e as execuções do orquestrador usam a Default.
 - **Login: `agy login`**, no terminal normal (`LoginFlow::Terminal`): ele abre o navegador e, se precisar, pede o código. Os marcadores de `src/tui/login.rs` (`URL_MARKER`, `INVALID_MARKER`, `PROMPT`) valem só para o `LoginFlow::PastedCode`, o do Claude.
 - **Instaladores: só a dica.** `install-linux.sh`, `install-win.sh`, `install.sh` e `install.ps1` não instalam o Claude; instalar o `agy` (Google, com login interativo no navegador) seria o mesmo caso, e o `agy` é opcional. Fica o `unavailable_hint` do adapter, com o link de instalação.

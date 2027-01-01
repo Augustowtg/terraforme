@@ -1,7 +1,7 @@
 //! Eventos de uma resposta do agente: o contrato entre quem fala com o agente
 //! e a interface.
 
-use super::PermissionMode;
+use crate::agent::PermissionMode;
 
 /// Modo em que o agente disse estar, já traduzido pelo adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]

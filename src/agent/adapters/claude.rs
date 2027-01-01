@@ -8,13 +8,9 @@
 //! chegam pela mesma saída: no modo Yolo, a thread aprova; nos outros, viram
 //! [`AgentEvent::PermissionRequest`] e o usuário decide no chat.
 
-mod accounts;
 mod catalog;
 mod interactive;
-mod login;
 pub(super) mod skills;
-mod stream;
-pub mod token;
 
 use std::collections::HashMap;
 use std::env;
@@ -28,12 +24,15 @@ use std::thread;
 
 use serde_json::Value;
 
-use self::stream::{StreamParser, text, tool_detail};
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, ModelOption,
     PermissionMode, ProviderSkill, Question, Request, Session, explain_failure, kill_tree, launch,
     own_group,
 };
+use crate::engine::auth::{
+    claude_accounts as accounts, claude_login as login, claude_token as token,
+};
+use crate::engine::cli::claude_message::{StreamParser, text, tool_detail};
 use crate::extension::{Contribution, Hook};
 
 const NOT_FOUND: &str =
@@ -44,9 +43,9 @@ const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// O Claude CLI do `PATH` como provedor do chat.
 pub struct ClaudeAdapter {
     /// Executável; `None` quando não está instalado.
-    bin: Option<PathBuf>,
+    pub(crate) bin: Option<PathBuf>,
     /// Onde ficam as pastas das contas.
-    home: Option<PathBuf>,
+    pub(crate) home: Option<PathBuf>,
 }
 
 impl ClaudeAdapter {
@@ -63,7 +62,7 @@ impl ClaudeAdapter {
     /// `claude` já usa sem `CLAUDE_CONFIG_DIR` (a `~/.claude`) também é a
     /// Default: as credenciais são as mesmas, e o `claude` roda do mesmo
     /// jeito que nela, com o mesmo `.claude.json`.
-    fn account_dir(&self, account: Option<&str>) -> Result<Option<PathBuf>, String> {
+    pub(crate) fn account_dir(&self, account: Option<&str>) -> Result<Option<PathBuf>, String> {
         let Some(id) = account else {
             return Ok(None);
         };
@@ -93,7 +92,7 @@ impl ClaudeAdapter {
     }
 
     /// A pasta que o `claude` usa sem conta escolhida.
-    fn default_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn default_dir(&self) -> Option<PathBuf> {
         env::var_os("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
             .or_else(|| self.home.as_ref().map(|home| home.join(".claude")))
@@ -268,7 +267,7 @@ fn cli_mode(mode: PermissionMode) -> &'static str {
 /// Modo a partir do nome do Claude (no `init` e no `defaultMode` dos
 /// settings). `default` é o nome antigo de `manual`. O Yolo nunca vem do
 /// Claude: `bypassPermissions` não tem equivalente.
-fn parse_mode(name: &str) -> Option<PermissionMode> {
+pub(crate) fn parse_mode(name: &str) -> Option<PermissionMode> {
     Some(match name {
         "auto" => PermissionMode::Agente,
         "manual" | "default" => PermissionMode::Manual,
@@ -532,7 +531,7 @@ fn configured_mode(cwd: &Path, account_dir: Option<&Path>) -> Option<String> {
 }
 
 /// O `.claude.json` da conta Default (com o e-mail dela).
-fn default_json(home: &Path) -> PathBuf {
+pub(crate) fn default_json(home: &Path) -> PathBuf {
     env::var_os("CLAUDE_CONFIG_DIR")
         .map(|dir| PathBuf::from(dir).join(".claude.json"))
         .unwrap_or_else(|| home.join(".claude.json"))
@@ -815,7 +814,7 @@ const HARNESS: &str = "claude";
 
 /// O processo do `claude`. Instalado pelo npm no Windows, ele é um `.cmd`:
 /// direto, sem `cmd /C`, para o std escapar os argumentos (ou recusar).
-fn command(claude: &Path) -> Command {
+pub(crate) fn command(claude: &Path) -> Command {
     Command::new(claude)
 }
 

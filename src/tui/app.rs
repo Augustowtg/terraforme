@@ -24,16 +24,16 @@ mod tests;
 use std::path::PathBuf;
 
 use super::auto_answer::AutoAnswer;
-use super::chat::Chat;
-use super::config::ConfigView;
 use super::docs::DocsView;
 use super::extensions::ExtensionsView;
 use super::orchestrator::{self as orchestrator_tab, OrchestratorView};
-use super::teams::TeamsView;
 use super::term::Term;
 use super::terminals::Terminals;
 use super::update::UpdateView;
 use crate::agent::adapters::ProviderOption;
+use crate::cli::chat::Chat;
+use crate::cli::config::ConfigView;
+use crate::cli::teams::TeamsView;
 use crate::cli::usage::view::{SessionUsage, UsageView};
 use crate::db::Db;
 use crate::extension::Registry;
@@ -454,7 +454,7 @@ impl App {
         let tick = self
             .auto_answer
             .tick(std::time::Instant::now(), wait, &mut chats, || {
-                super::teams::decider(settings, &extensions)
+                crate::cli::teams::decider(settings, &extensions)
             });
         for (chat, note) in chats.into_iter().zip(tick.notes) {
             chat.auto_note = note;

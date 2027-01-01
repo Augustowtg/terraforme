@@ -1,5 +1,5 @@
 //! Testes do Chat: envio, eventos do agente, sincronia do modo, badges e
-//! seleção no histórico. A edição do texto é testada em [`super::input`].
+//! seleção no histórico. A edição do texto é testada em [`super::chat_input`].
 //!
 //! O agente é um [`FakeAdapter`]: o chat só conhece o contrato
 //! [`ChatAdapter`], então qualquer provedor serve.

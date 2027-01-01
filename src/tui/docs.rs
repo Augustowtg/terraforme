@@ -16,7 +16,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
-use super::history::{Entry, History};
+use crate::cli::chat::history::{Entry, History};
 use crate::platform::clipboard;
 use crate::platform::host::Host;
 use crate::theme;

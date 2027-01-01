@@ -3,10 +3,10 @@
 
 use super::App;
 use super::team_models::{self, Models};
+use crate::cli::config;
 use crate::orchestrator::config::Config;
 use crate::orchestrator::edit::Editor;
 use crate::settings::{AgentSettings, ExtensionSettings};
-use crate::tui::config;
 
 impl App {
     /// A conta das extensões: o provedor e a conta do agente (ex.:
@@ -75,7 +75,7 @@ impl App {
     pub(super) fn team_provider(&self) -> Option<&str> {
         self.settings
             .teams
-            .get(crate::tui::teams::BOTS[self.config_view.team_bot()].id)
+            .get(crate::cli::teams::BOTS[self.config_view.team_bot()].id)
             .and_then(|b| b.provider.as_deref())
             .filter(|id| Some(*id) != self.chat.provider_id())
     }

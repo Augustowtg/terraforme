@@ -556,7 +556,7 @@ fn history_in(home: &Path, instances: &[Value], tab: &str) -> Result<Vec<Value>>
 /// Os bots do Teams de cada instância, cada um com as execuções que mandou
 /// (as de hoje e as que não terminaram, como na aba Teams).
 fn teams(home: &Path, instances: &[Value]) -> Value {
-    let runs = crate::tui::teams::runs_today(home);
+    let runs = crate::cli::teams::runs_today(home);
     let instances: Vec<Value> = instances
         .iter()
         .filter_map(|i| {

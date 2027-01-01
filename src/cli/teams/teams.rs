@@ -20,15 +20,15 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 
-use super::app::run_viewer;
+use super::chat::history::Entry;
 use super::chat::{Chat, compact_count, is_copy_key};
-use super::history::Entry;
 use crate::agent::UsageWindow;
 use crate::db::history::ChatHistory;
 use crate::extension::Contribution;
 use crate::orchestrator::run::{self, Run, RunState};
 use crate::settings::AgentSettings;
 use crate::theme::{self, Variant};
+use crate::tui::app::run_viewer;
 
 pub const HELP: &str = "Alt+↑/↓ trocar chat · Alt+S parar todos";
 /// O nome do chat que fala com todos os bots.
@@ -1243,7 +1243,7 @@ fn sidebar_block() -> Block<'static> {
 mod tests {
     use super::*;
     use crate::agent::AgentEvent;
-    use crate::tui::chat::tests::{done, fake_chat};
+    use crate::cli::chat::tests::{done, fake_chat};
 
     fn alt(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::ALT)
@@ -1251,7 +1251,7 @@ mod tests {
 
     /// O time com bots de mentira: o Diretor responde `director` e os outros
     /// "feito"; o que cada um recebeu fica em `sent`.
-    fn team(director: &str) -> (TeamsView, Vec<crate::tui::chat::tests::Sent>) {
+    fn team(director: &str) -> (TeamsView, Vec<crate::cli::chat::tests::Sent>) {
         let (members, sent) = BOTS
             .iter()
             .enumerate()

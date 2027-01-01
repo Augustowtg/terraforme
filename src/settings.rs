@@ -38,7 +38,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::agent::{PermissionMode, adapters};
-use crate::tui::teams;
+use crate::cli::teams;
 
 const PROVIDER: &str = "provider";
 

@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::login::Agy;
 use crate::agent::{Catalog, CommandInfo, ModelInfo};
+use crate::engine::auth::agy_login::Agy;
 
 /// Quanto esperar um comando do `agy` antes de desistir dele.
 const TIMEOUT: Duration = Duration::from_secs(20);

@@ -14,7 +14,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::agent::{ChatAdapter, ModelTokens, Usage, adapters};
-use crate::tui::compact_count;
+use crate::cli::chat::compact_count;
 
 /// `provider` e `account` são os do workspace quando a linha de comando não
 /// diz outros.

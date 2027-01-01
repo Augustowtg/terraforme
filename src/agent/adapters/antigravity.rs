@@ -37,10 +37,8 @@
 pub mod catalog;
 mod channel;
 mod config;
-pub mod login;
 pub mod permission;
 mod plugin;
-mod stream;
 
 use std::collections::{HashMap, HashSet};
 use std::env;
@@ -52,14 +50,14 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use self::catalog::{Families, Labels};
-use self::login::{Agy, AntigravityLogin};
 use self::permission::Gate;
 use self::plugin::Overlay;
-use self::stream::StreamParser;
 use crate::agent::{
     AgentEvent, Catalog, ChatAdapter, CommandRoute, Interactive, LoginStrategy, PermissionMode,
     ProviderSkill, Request, Session, explain_failure, kill_tree, launch, own_group,
 };
+use crate::engine::auth::agy_login::{self as login, Agy, AntigravityLogin};
+use crate::engine::cli::agy_message::StreamParser;
 use crate::engine::usage::agy_daily;
 use crate::extension::Contribution;
 
@@ -426,7 +424,7 @@ pub fn follow(path: &Path) -> Box<dyn Session> {
 const HARNESS: &str = "antigravity";
 
 /// O processo do `agy`. Um `.cmd` no Windows precisa do `cmd.exe`.
-fn command(agy: &Path) -> Command {
+pub(crate) fn command(agy: &Path) -> Command {
     if agy.extension().is_some_and(|ext| ext == "cmd") {
         let mut cmd = Command::new("cmd");
         cmd.arg("/C").arg(agy);

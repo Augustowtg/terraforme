@@ -24,7 +24,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// O markdown das respostas como no terra do PC (src/tui/history/markdown.rs e
+// O markdown das respostas como no terra do PC (src/cli/chat/history/markdown.rs e
 // code.rs): títulos, listas, citações, **negrito**, *itálico* e `código`, e os
 // blocos ``` numa caixa com a linguagem em cima e o código realçado.
 
@@ -178,7 +178,7 @@ internal fun inline(text: String, base: SpanStyle): AnnotatedString = buildAnnot
     }
 }
 
-// Realce dos blocos de código, como o src/tui/history/code.rs.
+// Realce dos blocos de código, como o src/cli/chat/history/code.rs.
 
 private class Lang(val line: List<String>, val block: Pair<String, String>?, val keywords: Set<String>)
 

@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::chat::Chat;
 use crate::agent::Question;
+use crate::cli::chat::Chat;
 
 const PROMPT: &str = "Um agente fez as perguntas abaixo e o usuário está há um tempo sem \
 responder. Responda por ele, escolhendo a opção mais segura que deixa o trabalho andar. Não use \
@@ -181,7 +181,7 @@ fn parse(questions: &[Question], reply: &str) -> Option<Vec<(String, String)>> {
 mod tests {
     use super::*;
     use crate::agent::AgentEvent;
-    use crate::tui::chat::tests::{done, fake_chat};
+    use crate::cli::chat::tests::{done, fake_chat};
 
     fn asking(id: &str) -> Chat {
         let (mut asker, _) = fake_chat(

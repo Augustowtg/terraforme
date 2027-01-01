@@ -12,9 +12,13 @@
 //! - [`extensions`]: o que aparece na borda e embaixo do input, como o nome
 //!   do provedor, o modelo, o status do agente e a cor do modo.
 
+#[path = "input/commands.rs"]
 pub mod commands;
+#[path = "input/extensions.rs"]
 pub mod extensions;
+#[path = "input/mention.rs"]
 mod mention;
+#[path = "input/patterns.rs"]
 mod patterns;
 
 use std::cell::Cell;

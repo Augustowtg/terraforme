@@ -4,9 +4,9 @@
 use super::permission::{self, Kind};
 use super::{Chat, DEFAULT_CONTEXT_WINDOW};
 use crate::agent::{AgentEvent, CommandRoute, PermissionMode, ReportedMode, Request, limit};
-use crate::tui::history::Entry;
-use crate::tui::input::commands;
-use crate::tui::input::extensions::AgentStatus;
+use crate::cli::chat::chat_input::commands;
+use crate::cli::chat::chat_input::extensions::AgentStatus;
+use crate::cli::chat::history::Entry;
 
 impl Chat {
     /// Envia o texto do input ao agente. Ignora texto vazio e, enquanto o
