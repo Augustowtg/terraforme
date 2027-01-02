@@ -17,7 +17,8 @@
 //!     "context": { "display": "hidden", "auto_compact": false, "limit": 200000, "compact_at": 75 },
 //!     "usage": { "display": "hidden", "total_display": "visible" },
 //!     "teams": { "dev": { "provider": "claude", "account": ".claude-trabalho", "model": "opus", "simultaneous": 2 } },
-//!     "team_chat": false
+//!     "team_chat": false,
+//!     "anti_sabedoria": false
 //!   }
 //! }
 //! ```
@@ -264,6 +265,8 @@ pub struct AgentSettings {
     pub auto_answer: Option<u8>,
     /// A mensagem do chat principal vai ao time da aba Teams, e não ao agente.
     pub team_chat: bool,
+    /// "Anti sabedoria": os atalhos mostrados na interface ficam em amarelo.
+    pub anti_sabedoria: bool,
 }
 
 /// O provedor, a conta e o modelo de um bot da aba Teams; `None` é o do chat
@@ -417,6 +420,7 @@ impl AgentSettings {
                 .and_then(|m| u8::try_from(m).ok())
                 .filter(|m| Self::AUTO_ANSWER.contains(m)),
             team_chat: agent["team_chat"] == true,
+            anti_sabedoria: agent["anti_sabedoria"] == true,
         })
     }
 
@@ -435,6 +439,7 @@ impl AgentSettings {
                 "interface": self.interface.key(),
                 "auto_answer_minutes": self.auto_answer,
                 "team_chat": self.team_chat,
+                "anti_sabedoria": self.anti_sabedoria,
                 "context": self.context.to_json(),
                 "usage": self.usage.to_json(),
                 "teams": self
@@ -691,6 +696,7 @@ mod tests {
             )]),
             auto_answer: Some(10),
             team_chat: true,
+            anti_sabedoria: true,
         };
         settings.save_file(&path).unwrap();
         assert_eq!(AgentSettings::load_file(&path), Some(settings.clone()));
@@ -711,10 +717,9 @@ mod tests {
 
         // Chaves de fora do agente ficam no arquivo.
         fs::write(&path, r#"{"outra": 1, "agent": {"model": "opus"}}"#).unwrap();
-        assert_eq!(
-            AgentSettings::load_file(&path).unwrap().model.as_deref(),
-            Some("opus")
-        );
+        let old = AgentSettings::load_file(&path).unwrap();
+        assert_eq!(old.model.as_deref(), Some("opus"));
+        assert!(!old.anti_sabedoria, "o arquivo antigo fica no padrão");
         settings.save_file(&path).unwrap();
         let json: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(json["outra"], 1);

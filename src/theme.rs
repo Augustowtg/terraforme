@@ -3,9 +3,12 @@
 //! Todas as cores da aplicação saem daqui. Para trocar de variante basta
 //! alterar [`FLAVOR`].
 
+use std::cell::Cell;
+
 use catppuccin::{ColorName, FlavorName, PALETTE};
 use crossterm::style::{Color as TermColor, Stylize};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::Span;
 
 /// Variante ativa do Catppuccin.
 pub const FLAVOR: FlavorName = FlavorName::Mocha;
@@ -36,6 +39,59 @@ pub fn section_title() -> Style {
 
 pub fn path() -> Style {
     Style::new().fg(color(ColorName::Subtext0))
+}
+
+thread_local! {
+    /// A opção "Anti sabedoria": os atalhos em amarelo. A tela principal a
+    /// atualiza a cada desenho.
+    static YELLOW_SHORTCUTS: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_yellow_shortcuts(on: bool) {
+    YELLOW_SHORTCUTS.set(on);
+}
+
+pub fn yellow_shortcuts() -> bool {
+    YELLOW_SHORTCUTS.get()
+}
+
+/// Um texto com atalhos (`Enter enviar · Esc voltar`), em `style`; com a
+/// "Anti sabedoria", as teclas ficam em amarelo.
+pub fn hints(text: impl Into<String>, style: Style) -> Vec<Span<'static>> {
+    let text = text.into();
+    if !yellow_shortcuts() {
+        return vec![Span::styled(text, style)];
+    }
+    let key_style = style.patch(variant(Variant::Warning));
+    let mut spans = Vec::new();
+    for word in text.split_inclusive(' ') {
+        let key = word.trim_matches(|c: char| " ():,.?".contains(c));
+        if !is_shortcut(key) {
+            spans.push(Span::styled(word.to_string(), style));
+            continue;
+        }
+        let (before, after) = word.split_once(key).unwrap_or_default();
+        spans.push(Span::styled(before.to_string(), style));
+        spans.push(Span::styled(key.to_string(), key_style));
+        spans.push(Span::styled(after.to_string(), style));
+    }
+    spans
+}
+
+/// `Enter`, `Shift+←/→`, `n/Esc`, `i`...: todas as partes são teclas.
+fn is_shortcut(word: &str) -> bool {
+    const KEYS: [&str; 18] = [
+        "Enter", "Esc", "Tab", "Espaço", "PgUp", "PgDn", "↑", "↓", "←", "→", "@", "i", "s", "n",
+        "c", "v", "r", "q",
+    ];
+    // O `/` sozinho abre os comandos.
+    word == "/"
+        || word.split('/').all(|part| {
+            KEYS.contains(&part)
+                || ["Ctrl+", "Alt+", "Shift+"]
+                    .iter()
+                    .any(|modifier| part.len() > modifier.len() && part.starts_with(modifier))
+        })
 }
 
 /// Linha inteira do item em foco (fundo + texto).

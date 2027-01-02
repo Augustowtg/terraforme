@@ -218,6 +218,7 @@ As configurações ficam em `~/.terraforme/workspace/<nome do workspace>/config.
 | --- | --- |
 | Provedor | Qual agente o chat usa. `Enter` (ou um clique na linha) abre a **página do provedor**; `Esc` volta |
 | Agente | Com quem o chat fala e os bots do Teams. `Enter` (ou um clique na linha) abre a **página do Agente**; `Esc` volta |
+| Anti sabedoria | Na última linha: `true` mostra os atalhos da interface em amarelo; `false` (o padrão) mantém as cores |
 
 Na página do provedor, à esquerda, ficam as contas de cada provedor com uma bola de status: **verde** (ok), **amarela** (precisa de login: as credenciais venceram sem como renovar, o `agy` não responde com o login, ou a última resposta do chat falhou por falta dele) ou **cinza** (desconectado: sem login ou com o provedor não instalado). No Claude, as contas são a Default (a do `claude`, que é a da `~/.claude`) e as encontradas em `~/.claude-*`, como Pessoal e Trabalho; no Antigravity, a Default é a do `agy` (`~/.gemini`) e as outras são as `~/.gemini-conta-N`. `Enter` (ou um clique) usa a conta no chat e, se ela não está verde, faz o login. **Adicionar nova conta** faz o login numa conta nova, como o `/new-login`; com `v`, adiciona várias: quando um login dá certo, o terra pergunta se há outra (`Enter` continua, `n` termina).
 

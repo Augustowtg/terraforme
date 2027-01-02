@@ -283,10 +283,10 @@ impl Terminals {
         match self.list.get(self.selected) {
             Some((_, term)) => term.draw(frame, main, self.focus),
             None => {
-                let mut lines = vec![Line::styled(
+                let mut lines = vec![Line::from(theme::hints(
                     " Enter ou Alt+N abre um terminal com o seu shell.",
                     theme::muted(),
-                )];
+                ))];
                 if let Some(err) = &self.error {
                     lines.push(Line::from(Span::styled(format!(" {err}"), theme::error())));
                 }

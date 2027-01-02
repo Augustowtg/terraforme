@@ -136,15 +136,18 @@ impl UpdateView {
                     ),
                     theme::muted(),
                 ),
-                Some(Err(err)) => Line::styled(
+                Some(Err(err)) => Line::from(theme::hints(
                     format!(" A instalação falhou: {err}. Enter tenta de novo."),
                     theme::error(),
-                ),
+                )),
                 None if self.installing => Line::styled(
                     format!(" Instalando a {} em segundo plano...", update.version),
                     theme::muted(),
                 ),
-                None => Line::styled(" Enter instala a versão nova.", theme::muted()),
+                None => Line::from(theme::hints(
+                    " Enter instala a versão nova.",
+                    theme::muted(),
+                )),
             },
             Line::raw(""),
         ];

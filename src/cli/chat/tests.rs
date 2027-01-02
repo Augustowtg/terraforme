@@ -285,6 +285,7 @@ fn settings_choose_start_mode_and_model() {
         teams: Default::default(),
         auto_answer: None,
         team_chat: false,
+        anti_sabedoria: false,
     };
     let (mut chat, sent) = fake_chat_with(true, vec![done(1)], &settings);
     assert_eq!(chat.permission_mode, PermissionMode::Plan);

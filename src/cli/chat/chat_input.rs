@@ -1135,7 +1135,7 @@ impl InputBox {
         });
 
         let lines = if !inserting && self.buffer.is_empty() {
-            vec![Line::styled(PLACEHOLDER, theme::muted())]
+            vec![Line::from(theme::hints(PLACEHOLDER, theme::muted()))]
         } else {
             rows.iter()
                 .skip(scroll)

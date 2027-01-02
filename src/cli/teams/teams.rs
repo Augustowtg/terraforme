@@ -1295,7 +1295,10 @@ impl TeamsView {
         if lines.is_empty() {
             lines.push(Line::styled("Nenhum trabalhando.", theme::muted()));
         } else {
-            block = block.title_bottom(Line::styled(format!(" {HELP_STOP} "), theme::muted()));
+            block = block.title_bottom(Line::from(theme::hints(
+                format!(" {HELP_STOP} "),
+                theme::muted(),
+            )));
         }
         frame.render_widget(Paragraph::new(lines).block(block), area);
     }

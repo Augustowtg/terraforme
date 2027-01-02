@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use jiff::tz::TimeZone;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Gauge, Paragraph};
 
@@ -112,7 +113,7 @@ impl Chat {
         };
         let empty = vec![
             Line::styled("Chat", theme::section_title()),
-            Line::styled(hint, theme::muted()),
+            Line::from(theme::hints(hint, theme::muted())),
         ];
         self.history.draw(frame, area, empty);
     }
@@ -246,7 +247,11 @@ impl Chat {
                 .style(theme::screen());
             frame.render_widget(Clear, area);
             frame.render_widget(
-                Paragraph::new(" Interromper o agente? (Enter/s sim · Esc/n não)").block(block),
+                Paragraph::new(Line::from(theme::hints(
+                    " Interromper o agente? (Enter/s sim · Esc/n não)",
+                    Style::new(),
+                )))
+                .block(block),
                 area,
             );
         }

@@ -37,6 +37,7 @@ const SAVE_LABELS: [&str; 3] = ["  Sim  ", "  Não  ", "  Não (não perguntar n
 
 impl App {
     pub fn draw(&self, frame: &mut Frame) {
+        theme::set_yellow_shortcuts(self.settings.anti_sabedoria);
         let area = frame.area();
         frame.render_widget(Block::new().style(theme::screen()), area);
         let [nav, content, footer] = layout(area);
@@ -71,7 +72,7 @@ impl App {
             Focus::Confirm(_) | Focus::SaveAsk(_) => HELP_CONFIRM.into(),
         };
         frame.render_widget(
-            Paragraph::new(Span::styled(format!(" {help}"), theme::muted())),
+            Paragraph::new(Line::from(theme::hints(format!(" {help}"), theme::muted()))),
             footer,
         );
         match self.focus {
@@ -254,10 +255,10 @@ impl App {
                 Span::styled(format!(" · {}", self.chat.account_label()), theme::muted()),
             ]),
             Line::default(),
-            Line::styled(
+            Line::from(theme::hints(
                 format!("  Enter abre o chat do {name} neste workspace, aqui na aba Chat."),
                 theme::muted(),
-            ),
+            )),
             Line::styled(
                 "  Para usar o chat do terra, troque a Interface na aba Configurações.",
                 theme::muted(),
