@@ -5,6 +5,7 @@ use std::process::Command;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
+use ratatui::{Terminal, backend::TestBackend};
 
 use super::draw::{CONFIRM_TEXT, SAVE_TEXT};
 use super::*;
@@ -795,4 +796,24 @@ fn ctrl_c_sem_shift_copia_a_selecao_no_teams() {
     }
     chat.handle_key(KeyEvent::new(KeyCode::Home, KeyModifiers::SHIFT));
     assert!(app.copy_ambient_selection());
+}
+
+#[test]
+fn anti_sabedoria_pinta_os_atalhos_de_amarelo_na_hora() {
+    let mut app = App::default();
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    // O rodapé começa com "i escrever": a tecla e o começo do texto.
+    let mut colors = |app: &App| {
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(1, 29)].symbol(), "i");
+        (buffer[(1, 29)].fg, buffer[(3, 29)].fg)
+    };
+    let muted = theme::muted().fg.unwrap();
+    let yellow = theme::variant(theme::Variant::Warning).fg.unwrap();
+    assert_eq!(colors(&app), (muted, muted));
+    app.settings.anti_sabedoria = true;
+    assert_eq!(colors(&app), (yellow, muted));
+    app.settings.anti_sabedoria = false;
+    assert_eq!(colors(&app), (muted, muted));
 }

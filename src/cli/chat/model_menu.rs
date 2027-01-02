@@ -385,13 +385,14 @@ impl ModelMenu {
         let bar_on = "█".repeat(filled * LEVEL_WIDTH);
         let bar_off = "░".repeat((levels.len() - filled) * LEVEL_WIDTH);
         let name = self.effort.as_deref().map_or("", effort_label);
-        Line::from(vec![
+        let mut spans = vec![
             label,
             Span::styled(bar_on, theme::variant(Variant::Success)),
             Span::styled(bar_off, theme::muted()),
             Span::styled(format!("  {name}"), theme::variant(Variant::Success)),
-            Span::styled("   ←/→", theme::muted()),
-        ])
+        ];
+        spans.extend(theme::hints("   ←/→", theme::muted()));
+        Line::from(spans)
     }
 }
 

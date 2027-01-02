@@ -177,6 +177,8 @@ pub struct History {
     starts: RefCell<Vec<usize>>,
     /// Largura em que `rows` foi quebrado.
     laid_width: Cell<u16>,
+    /// Se `rows` foi quebrado com os atalhos em amarelo ("Anti sabedoria").
+    laid_yellow: Cell<bool>,
     /// Seleção: ponta fixa e ponta que segue o mouse.
     selection: Option<(Point, Point)>,
     /// Botão esquerdo pressionado sobre o histórico (arrastando).
@@ -580,11 +582,17 @@ impl History {
     }
 
     /// Quebra em `width` colunas, em `self.rows`, as entradas que ainda não
-    /// estão lá (as novas e a que mudou); em outra largura, todas.
+    /// estão lá (as novas e a que mudou); em outra largura, ou com a
+    /// "Anti sabedoria" trocada, todas.
     fn layout(&self, width: u16) {
         let mut rows = self.rows.borrow_mut();
         let mut starts = self.starts.borrow_mut();
-        if self.laid_width.replace(width) != width {
+        let yellow = theme::yellow_shortcuts();
+        let old = (
+            self.laid_width.replace(width),
+            self.laid_yellow.replace(yellow),
+        );
+        if old != (width, yellow) {
             rows.clear();
             starts.clear();
         }
@@ -760,7 +768,16 @@ fn logical_lines(entry: &Entry) -> Vec<(Vec<Glyph>, Vec<Glyph>)> {
             )]
         }
         Entry::Error(text) => prefixed(text, "✘ ", theme::error(), theme::error()),
-        Entry::Info(text) => prefixed(text, "· ", theme::muted(), theme::muted()),
+        Entry::Info(text) => {
+            let mut lines = prefixed(text, "· ", theme::muted(), theme::muted());
+            for ((_, body), line) in lines.iter_mut().zip(text.split('\n')) {
+                *body = theme::hints(line, theme::muted())
+                    .iter()
+                    .flat_map(|span| glyphs(&span.content, span.style, true))
+                    .collect();
+            }
+            lines
+        }
         Entry::Step(text) if is_thought(entry) => prefixed(
             text.strip_prefix(THOUGHT_PREFIX).unwrap_or(text),
             "💡 ",

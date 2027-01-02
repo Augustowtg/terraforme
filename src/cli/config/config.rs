@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::Modifier;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Padding, Paragraph};
 
@@ -78,9 +78,11 @@ enum Field {
     /// Em quantos minutos o Analista responde uma pergunta parada.
     AutoAnswer,
     Skills,
+    /// Os atalhos da interface em amarelo.
+    AntiSabedoria,
 }
 
-const FIELDS: [Field; 9] = [
+const FIELDS: [Field; 10] = [
     Field::Provider,
     Field::Agents,
     Field::ContextDisplay,
@@ -90,6 +92,7 @@ const FIELDS: [Field; 9] = [
     Field::UsageDisplay,
     Field::TotalUsageDisplay,
     Field::Skills,
+    Field::AntiSabedoria,
 ];
 /// Onde começa a seção Contexto em [`FIELDS`].
 const CONTEXT_START: usize = 2;
@@ -97,6 +100,8 @@ const CONTEXT_START: usize = 2;
 const USAGE_START: usize = 6;
 /// Onde começa a seção Skills em [`FIELDS`].
 const SKILLS_START: usize = 8;
+/// A última linha, a da "Anti sabedoria", em [`FIELDS`].
+const LAST_START: usize = 9;
 
 /// As opções que vêm do provedor: os provedores conhecidos (e o `id` do que
 /// o chat usa), modelos (e o catálogo, para o menu do `/model`), e
@@ -482,6 +487,8 @@ impl ConfigView {
         let width = width.max(skill_lines.iter().map(Line::width).max());
         lines.push(Line::default());
         lines.extend(skill_lines);
+        lines.push(Line::default());
+        lines.extend(rows(LAST_START..FIELDS.len()));
 
         let mut extension_lines = self.extension_lines(extensions, &choices.extensions);
         extension_lines.push(Line::default());
@@ -661,7 +668,10 @@ impl ConfigView {
             Some(notice) => notice.as_str(),
             None => "c instala e configura as marcadas que faltam",
         };
-        lines.push(Line::styled(format!("  {hint}"), theme::muted()));
+        lines.push(Line::from(theme::hints(
+            format!("  {hint}"),
+            theme::muted(),
+        )));
         lines
     }
 }
@@ -720,6 +730,7 @@ fn field_label(field: Field) -> &'static str {
         Field::UsageDisplay => "Display",
         Field::TotalUsageDisplay => "Consumo geral",
         Field::Skills => "Instaladas",
+        Field::AntiSabedoria => "Anti sabedoria",
     }
 }
 
@@ -770,6 +781,7 @@ fn value_label(field: Field, settings: &AgentSettings, choices: &Choices) -> Str
             format!("{}% · {} tokens", context.compact_at, compact_count(tokens))
         }
         Field::Skills => String::new(),
+        Field::AntiSabedoria => settings.anti_sabedoria.to_string(),
         Field::Model => model_label(&settings.model, models),
         Field::SubagentProvider => {
             let id = settings
@@ -878,6 +890,7 @@ fn change(field: Field, settings: &mut AgentSettings, choices: &Choices, step: i
             settings.auto_answer = Some(all[cycle(i, all.len(), step)]);
         }
         Field::TeamChat => settings.team_chat = !settings.team_chat,
+        Field::AntiSabedoria => settings.anti_sabedoria = !settings.anti_sabedoria,
         // Abre a página do Agente.
         Field::Agents => {}
         Field::StartMode => {
@@ -986,18 +999,19 @@ fn info_row(label: &str, value: Span<'static>) -> Line<'static> {
 /// Uma configuração; em foco, com o marcador, o destaque e `‹ valor ›`.
 fn field_row(label: &str, value: String, focused: bool) -> Line<'static> {
     if focused {
-        Line::from(vec![
+        let mut spans = vec![
             Span::raw(format!("{} ", theme::FOCUS_MARKER)),
             Span::raw(label_span(label)),
-            Span::raw(format!("‹ {value} ›")),
-        ])
-        .style(theme::focused())
+        ];
+        spans.extend(theme::hints(format!("‹ {value} ›"), Style::new()));
+        Line::from(spans).style(theme::focused())
     } else {
-        Line::from(vec![
+        let mut spans = vec![
             Span::raw("  "),
             Span::styled(label_span(label), theme::text()),
-            Span::styled(format!("  {value}"), theme::path()),
-        ])
+        ];
+        spans.extend(theme::hints(format!("  {value}"), theme::path()));
+        Line::from(spans)
     }
 }
 
@@ -1455,6 +1469,7 @@ mod tests {
             teams: Default::default(),
             auto_answer: None,
             team_chat: false,
+            anti_sabedoria: false,
         };
         let mut terminal = Terminal::new(TestBackend::new(60, 33)).unwrap();
         terminal
@@ -1495,7 +1510,7 @@ mod tests {
     }
 
     #[test]
-    fn skills_are_the_last_setting() {
+    fn anti_sabedoria_is_the_last_setting() {
         let mut view = ConfigView::default();
         let press = |view: &mut ConfigView, code: KeyCode| {
             view.handle_key(
@@ -1508,10 +1523,10 @@ mod tests {
         for _ in 0..FIELDS.len() {
             press(&mut view, KeyCode::Down);
         }
-        assert_eq!(view.focus, SKILLS_START, "a última fica");
-        assert_eq!(FIELDS[view.focus], Field::Skills);
+        assert_eq!(view.focus, LAST_START, "a última fica");
+        assert_eq!(FIELDS[view.focus], Field::AntiSabedoria);
         assert_eq!(press(&mut view, KeyCode::Up), Outcome::Moved);
-        assert_eq!(FIELDS[view.focus], Field::TotalUsageDisplay);
+        assert_eq!(FIELDS[view.focus], Field::Skills);
     }
 
     #[test]

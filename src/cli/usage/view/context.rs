@@ -116,7 +116,7 @@ pub(super) fn lines(skills: &[SkillCost], page: usize, with_cache: bool) -> Vec<
     for _ in skills.len().saturating_sub(page * PER_PAGE).min(PER_PAGE)..PER_PAGE {
         lines.push(Line::default());
     }
-    lines.push(Line::from(vec![
+    let mut pager = vec![
         Span::raw("  "),
         Span::styled(PREV, theme::show_more()),
         Span::styled(
@@ -124,8 +124,9 @@ pub(super) fn lines(skills: &[SkillCost], page: usize, with_cache: bool) -> Vec<
             theme::muted(),
         ),
         Span::styled(NEXT, theme::show_more()),
-        Span::styled("  ←/→ muda de página", theme::muted()),
-    ]));
+    ];
+    pager.extend(theme::hints("  ←/→ muda de página", theme::muted()));
+    lines.push(Line::from(pager));
     lines
 }
 

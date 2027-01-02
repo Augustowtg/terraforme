@@ -4,6 +4,12 @@ Todas as mudanças relevantes do terraforme-cli. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.14.122] - 2027-01-01
+
+### Adicionado
+
+- **Anti sabedoria**, na última linha da seção Geral das Configurações: com `true`, os atalhos mostrados na interface (rodapés, menus, abas e popups) ficam em amarelo, na hora. O padrão é `false` (#306).
+
 ## [0.14.121] - 2027-01-01
 
 ### Adicionado
